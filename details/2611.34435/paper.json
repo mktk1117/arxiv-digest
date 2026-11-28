@@ -1,0 +1,130 @@
+{
+ "title_ja": "強力な動画事前学習モデルを行動条件付きワールドモデルへ変換する最小レシピ",
+ "tldr_ja": "33Bパラメータの大規模動画基盤モデルを凍結し、わずか0.34%のパラメータと約65時間のロボット動画だけで、高精度な行動条件付き世界モデル「Dianjing」を構築できることを実証しました。複雑なロボット専用アーキテクチャを追加しなくても、運動や大域配置が決まる高ノイズ段階に学習を集中させることで、実機予測ベンチマークでトップクラスの性能を達成しています。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "強力な動画事前学習モデルと本手法Dianjingの比較です。(a)ウェブ動画で事前学習されたモデルは豊かな映像知識を持っていますが、(b)具体的なロボットの行動と物理結果が結びついておらず物理的不整合を起こします。(c)Dianjingはわずか0.34%のパラメータを追加して行動に接地させることで、ゼロショット予測を大幅に改善し、実機実行と忠実に一致する予測を可能にしました。",
+  "caption": "Figure 1 : Most of the way there: from rich video priors to action-grounded prediction. (a) Modern video generators exhibit rich visual and semantic capabilities acquired through large-scale pretraining. (b) Yet visually plausible interactions can still exhibit physical inconsistencies and do not guarantee faithful prediction of specific executions. (c) The zero-shot TI2V prior generates a visually plausible but action-inconsistent future, whereas Dianjing grounds its predictions in temporally aligned robot actions with only 0.34% trainable parameters, improving the episode-level SV from 31.99 to 76.74 and producing a prediction more faithful to the paired real-world execution.",
+  "image": "details/2611.34435/F1.jpg"
+ },
+ "overview_ja": "近年、大規模動画生成モデルの進化には目覚ましいものがあります。豊かな見た目や物理的な動きの事前知識（ビデオプライア）を備えており、「これをロボットの世界モデル（ACWM: 行動を入力として未来の状態を予測するシミュレータ）として使えないか？」と考えるのは自然な流れです。しかし、既存の動画生成モデルはテキストや画像プロンプトから「それらしい未来」を作るだけで、ロボットの具体的なミリ単位の操作が引き起こす物理的な結果までは保証してくれません。\n\nこれまで、このギャップを埋めるためには、ロボット視点での大規模な再事前学習や、カメラキャリブレーションに基づく複雑な3Dアクションマップの描画、専用のメモリ機構の追加など、重厚な作り込みが必要だと考えられてきました。しかし、ベースとなる動画モデルが330億パラメータ（33B）級へと巨大化した今、本当にそこまで大掛かりな改造が必要なのでしょうか？\n\n著者らは「動画モデルはすでに世界の動かし方の大部分（Most of the Way）を知っているのではないか」という仮説を立て、最小限の適応レシピ「Dianjing（点睛）」を提案しました。33BモデルのMiniMax H3を完全に凍結し、共通の手先表現（EEF30）による行動注入、物体の配置や動きが決まる「高ノイズレベル」への学習の集中、そしてモデル標準のリファレンス機構の再利用という3点のみを導入しました。\n\n実機の実行結果と予測を突き合わせる過酷なベンチマーク「WorldOracle」で評価したところ、学習パラメータわずか0.34%、ロボット動画たったの約65時間にもかかわらず、5つのトラック中4つで最高スコアを獲得しました。凝ったアクションモジュールを設計するよりも、拡散モデルのどのノイズ段階で学習させるかの方がはるかに重要であるという、驚くべき事実を明らかにしています。",
+ "contributions_ja": [
+  "大規模動画事前学習モデル（33BのMiniMax H3）をバックボーンとして凍結したまま、わずか0.34%の追加パラメータと約65時間のロボットデータで実用的な世界モデルを構築できることを示しました。",
+  "異種ロボット間で共通利用できる30次元の手先行動表現（EEF30）とAdaLNを介した軽量な注入手法を導入し、カメラキャリブレーションや専用の画像描画パイプラインを不要にしました。",
+  "拡散モデルにおける大域的な配置や運動が決まる「高ノイズ領域」に学習ステップを集中させることで、複雑なモデル構造を追加するよりも大幅に予測精度が向上することを発見しました。",
+  "実実機比較ベンチマークWorldOracleにおいて、専用に何千時間もロボット学習を行ったベースラインを上回り、全5トラック中4トラックでSOTA（最高性能）を達成しました。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "強力な動画事前学習モデルは、すでに世界モデルの「一歩手前」にある",
+   "summary_ja": "動画生成モデルは優れた映像・運動事前知識を持っていますが、特定の物理行動に対する正確な結果を予測する保証はありません。本章では、モデルをゼロから再構築するのではなく、最小限の接地（グラウンディング）でその潜在能力を引き出すアプローチ「Dianjing」の動機と全体像を述べています。",
+   "details_ja": "ウェブ規模の大規模動画で学習された動画基盤モデルは、多様なシーンや物理的相互作用に関する驚くべき事前知識を持っています。もしこれをロボットの「行動条件付き世界モデル（Action-Conditioned World Model: ACWM）」として活用できれば、高コストな実機実験を行わずに方策の評価や改善が可能になります。\n\nしかし、見た目の妥当性と物理的な忠実性は別物です。一般的な動画生成モデルはテキストや画像を入力としており、時間的に揃った物理行動を入力としていません。そのため、グラスを掴むという同じ指示でも、掴みに成功したのか空振りしたのかといった、具体的な操作に応じた分岐を正確にシミュレートすることは困難でした。\n\n既存のロボット世界モデルは、この問題を解決するために、数千時間に及ぶロボットデータの追加学習や、カメラキャリブレーションを前提とした軌跡の画像描画（アクションマップ）、特殊なメモリ構造などを導入してきました。しかし、動画生成モデル自体の性能が向上した現在、問うべきは「何を足すか」ではなく「どれだけ手を加えずにおくか」です。\n\nそこで著者らは、画竜点睛の故事にちなんで名付けた最小限の適応手法「Dianjing」を提案しました。33B動画基盤モデル「MiniMax H3」のパラメータを完全に凍結し、わずか0.34%のパラメータを追加して約65時間のロボット動画で学習させるだけで、強力な世界モデルへと変貌させることに成功しています。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "ウェブ動画で学習したベースモデルの豊かな知識(a)と、物理的な不整合(b)、そしてDianjingによる行動接地(c)の対比です。0.34%のパラメータ適応だけで、実機GT（Ground Truth）のタオル操作と見事に一致する物理挙動が得られています。",
+     "caption": "Figure 1 : Most of the way there: from rich video priors to action-grounded prediction. (a) Modern video generators exhibit rich visual and semantic capabilities acquired through large-scale pretraining. (b) Yet visually plausible interactions can still exhibit physical inconsistencies and do not guarantee faithful prediction of specific executions. (c) The zero-shot TI2V prior generates a visually plausible but action-inconsistent future, whereas Dianjing grounds its predictions in temporally aligned robot actions with only 0.34% trainable parameters, improving the episode-level SV from 31.99 to 76.74 and producing a prediction more faithful to the paired real-world execution.",
+     "image": "details/2611.34435/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "行動条件付き世界モデルと動画プライアの適応：ボトルネックの変遷",
+   "summary_ja": "行動条件付き世界モデルの歴史と近年の動画生成プライアの発展を整理しています。従来の弱かったベースモデルに対する重厚なアプローチから、超大規模動画モデルの潜在能力を引き出すための軽量なアプローチへのパラダイムシフトを位置づけています。",
+   "details_ja": "### 2.1 行動条件付き世界モデル（ACWM）\nACWMは、エージェントの行動に応じて世界がどう変化するかを予測するモデルです。かつては画素空間での単純な動画予測から始まりましたが、近年では学習済みシミュレータ上でロボットの方策（ポリシー）を評価・改善したり、学習用データを合成したりするレベルに達しています。評価軸も単なる画質の良さから、実機実行との一致度や機能的有用性へと移行しています。\n\n### 2.2 動画生成プライア（Video Generation Priors）\n動画拡散モデルはインターネット規模のデータで学習され、数十億〜数百億パラメータに達しています。最近のオープンモデルであるMiniMax H3は、テキスト・画像・動画・音声を1つのストリームで処理する33Bの巨大トランスフォーマーです。これらは強力な物理・映像プライアを持ちますが、物理的に正しいロボットシミュレータにするには、スケールだけでなく行動データによる適切な事後学習が鍵を握ります。\n\n### 2.3 動画モデルの世界モデル化における従来手法と課題\n既存のロボットACWMは、バックボーン全体をファインチューニングしたり、カメラ校正を必須とする画像描画による行動入力を用いたり、独自のメモリモジュールを組み込んだりしてきました。しかし、これらはベースモデルが比較的小規模（最大でも14B程度）だった時代の設計です。元モデルがすでに高い生成能力を持っている場合、過剰な改造はモデルが元々持っている知識を破壊する恐れがあります。今必要なのは、連続値である低レベルな手先行動をいかにシンプルに結びつけるかです。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "Dianjingの手法設計：モデルを壊さず、物理行動を「点睛」する3つの原則",
+   "summary_ja": "Dianjingの核となる3つのシンプルな設計原則を詳述しています。(1) 異種ロボット対応の30次元手先表現によるAdaLN注入、(2) 運動と大域配置が決まる「高ノイズ領域」に特化した学習、(3) 既存のリファレンス機構を用いた長期予測の実現です。",
+   "details_ja": "### 3.1 全体構成\n初期画像 $I_{0}$、任意のテキスト指示 $c$、ロボットの行動列 $A_{1:T}$ から未来の映像 $V_{1:T}$ を予測します。MiniMax H3（33B）のバックボーンパラメータ $\\theta$ は完全に固定し、Rank-32のLoRAとAdaLN変調モジュールからなる適応パラメータ $\\phi$（約114M、全体の0.34%）のみを学習させます。\n\n### 3.2 物理行動の接地（Physical Action Grounding）\nロボットの関節空間は機種ごとに異なるため、著者らは30次元の統一手先表現「EEF30」を採用しました。これはロボット基準座標系における両腕の手先位置・姿勢（オイラー角およびクォータニオン）とグリッパー開閉度を、相対変化量（14次元）と絶対値（16次元）の組み合わせとして表したものです。未来状態の漏洩を防ぐため、センサ値ではなく指令値（コマンド）を使用します。\nこのEEF30ベクトルを、トランスフォーマー各層のAdaptive Layer Normalization（AdaLN）の変調信号として注入します。元のノイズ変調 $\\mathbf{m}_{\\ell}(\\sigma)$ に対して、学習可能なゼロ初期化の線形射影層 $W_{\\ell}$ を通した行動ベクトルを加算する残差形式としました。これにより、初期状態では元の動画生成能力を完全に保ったまま、徐々に行動の影響を反映させることができます。\n\n### 3.3 出来事が決まる「高ノイズ領域」での学習\n拡散モデルにおけるデノイズ過程では、大域的な構図や運動（物体の接触や移動などの「何が起きるか」）は高ノイズ段階で決まり、低ノイズ段階ではテクスチャなどの細部が描画されます。事前学習済みモデルは細部の描き方をすでに知っているため、ロボット学習で本当に教え込むべきは高ノイズ段階です。\nそこで本手法では、損失関数やパラメータを増やすことなく、学習時のタイムステップ分布を高ノイズ側に偏らせました。具体的には、学習信号の半分以上がノイズレベル $\\sigma \\ge 0.9$ に集中するようにサンプリング分布を変更しています。この工夫だけで、後述のアブレーションにある通り性能が跳ね上がります。\n\n### 3.4 ネイティブリファレンスを用いた長期予測（Rollout）\n長時間のタスクをシミュレートするため、124フレーム（1チャンク）ごとの自己回帰的な生成を行います。ここで専用の外部メモリを作るのではなく、MiniMax H3が元から持っている「画像リファレンス機構」をそのまま活用します。直前のチャンクで生成された最後の3フレームのクリーンな潜在変数（Latent）を、次のチャンクのリファレンストークンとしてそのまま渡します。RGB画像へのデコード・再エンコードを挟まないため、誤差の蓄積を抑えつつシームレスに長時間の予測をつなぐことができます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "Dianjingのシステムアーキテクチャです。(a) ロボット指令を共通のEEF30表現に変換し、AdaLNへ残差として注入。(b) タイムステップを高ノイズ領域（σ≧0.9）へ偏らせてサンプリング。(c) 長期生成時は過去チャンクの末尾3フレームの潜在変数を、ネイティブのリファレンス機構経由で次チャンクへ渡します。",
+     "caption": "Figure 2 : Dianjing: minimal adaptation of a strong video prior for action-conditioned world modeling. Starting from an initial observation and native text conditioning, we retain the frozen video prior and introduce only 0.34% trainable parameters for action-conditioned rollout. (a) Shared EEF30: robot commands across embodiments are converted to a common, temporally aligned end-effector representation and injected through additive AdaLN residuals. (b) High-noise sampling: training emphasizes high noise levels to improve action-conditioned adaptation. …",
+     "image": "details/2611.34435/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実機ベンチマークでの実証：最小限の適応が専用世界モデルを凌駕する",
+   "summary_ja": "実機実行と動画予測の一致度を測るベンチマーク「WorldOracle」において評価を行いました。わずか65時間のデータ学習で、何千時間も学習した既存の専門モデルを破り4トラックで1位を獲得したほか、アブレーションにより高ノイズ学習の重要性を定量的に示しました。",
+   "details_ja": "### 4.1 実験設定\n実ロボットの実行と予測動画の一致度を検証するベンチマーク「WorldOracle」を使用します。評価指標は単一視点スコア（SV）で、物理状態の正しさ（PSC）、相互作用領域の忠実度（KIAF）、空間的一致度（ISA）の平均です。2種類のロボット（AgiBot G2、YAM）と、短時間（Core）、長時間（Long）、方策による行動（Policy）の計5トラックで評価されます。\n学習データはWorldOracleで提供されるAgiBot G2の1,779エピソードと、ABC-130Kから選定したYAMの2,089エピソード、合計わずか約65時間です。カメラキャリブレーションは一切行っていません。\n\n### 4.2 主要結果とベースライン比較\n公式リーダーボード（Table 2）において、Dianjing（登録名: HWM-AC）は全5トラック中4トラック（AgiBot-Core: 73.48、YAM-Core: 70.71、Policy: 64.25、YAM-Long: 54.76）でトップスコアをマークし、AgiBot-Longでも2位（56.43）につけました。\n数千時間のロボットデータで事前学習された「GE-Sim 2.0」や、44,000時間の人体動画を用いた「DreamDojo」といった強力な専用モデルに対し、わずか65時間の適応で大幅に上回ったことは、基盤動画モデルのプライアがいかに強力であるかを物語っています。\n\n### 4.3 アブレーション研究：何が効いたのか？\nステップごとのアブレーション（Table 3）により、各要素の寄与が明らかになりました。\n- ゼロショットH3の平均SVは24.49点。\n- 行動なしでロボット動画のみに適応させると38.65点に向上（見た目の適応）。\n- EEF30による行動条件付け（AdaLN）を追加すると52.69点へ跳ね上がり、特にPolicyトラックが37.99から64.37へ劇的に改善。\n- さらに「高ノイズ重視の学習」を導入することで、モデル構造を一切変えずに平均スコアが61.15点へと約8.5ポイントも向上しました。特にLongトラックでは12ポイント以上の改善が見られました。\n\n### 4.4 他の設計パラダイムとの比較検証\nアクションマップ（軌跡の画像描画）やMLPによるトークン化など、先行研究で用いられていた凝った入力方式を同じベースライン上で比較しました（Table 4）。その結果、それらの複雑な仕組みを追加しても性能向上はほとんど見られず、むしろノイズ配分の最適化の方が圧倒的に重要であることが確認されました。\n\n### 4.5 定性評価と限界\n定性的な結果（Fig. 3, 4）では、タオルを2枚順番にかけるタスクにおいて、GE-Sim 2.0が腕を動かしつつもタオルを机に残してしまうのに対し、Dianjingは正しい順序でタオルをかける物理的結果をシミュレートできていました。また、単一のモデルチェックポイントでAgiBotとYAMという全く異なるロボットの自律操作・遠隔操作の両方を高精度に予測できています。\n一方で、長時間のロールアウトになると物体位置の微小なズレが蓄積していくという課題も残されています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "AgiBotによるタオル掛けタスクの予測比較です。先行モデルGE-Sim 2.0は腕の動き自体は追従していますが、黄色いタオルを机に置き去りにして失敗しています。対してDianjingは、黄色・ピンクのタオルを順番にかけるという物理的インタラクションの結果を正しく予測できています。",
+     "caption": "Figure 3 : Qualitative comparison on a WorldOracle validation episode (AgiBot Core, hang towel), in which the robot hangs the yellow towel and then the pink one. GE-Sim 2.0 is run with its released WorldOracle checkpoint and inference script. It moves the arms as commanded but leaves the yellow towel on the table; Dianjing reproduces both hanging events.",
+     "image": "details/2611.34435/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "異なるロボットと操作形態におけるDianjingの予測結果です。左はAgiBotによる自律方策（Policy）での果物把持、右はYAMを用いた人間による遠隔操作での果物操作です。同一の学習済み重みで、両方のロボットの接触・把持・配置を高精度にシミュレートできています。",
+     "caption": "Figure 4 : Additional predictions on WorldOracle validation episodes. Top: AgiBot G2 policy rollout (pick fruit). Bottom: human-operated YAM episode (pick fruit). In each block, the top row shows the real execution and the bottom row shows Dianjing’s prediction.",
+     "image": "details/2611.34435/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：動画基盤モデルの力を信じ、最小限の手入れで世界を開く",
+   "summary_ja": "本研究は、強力な動画事前学習モデルがあれば、大掛かりなロボット専用設計を行わなくても高度な世界モデルが作れることを証明しました。残された長期一貫性の課題とともに、今後の展望をまとめています。",
+   "details_ja": "本論文では、「強力な動画プライアを行動条件付き世界モデルへと変えるには、どれほど最小限の適応で十分か」という根本的な問いに取り組みました。\n提案手法Dianjingは、33BのMiniMax H3を固定したまま、(1) 共通の手先表現（EEF30）のAdaLNによる注入、(2) 運動や配置が決まる高ノイズ段階への学習の集中、(3) ネイティブの参照機能によるコンテキスト伝達、という極めてシンプルなレシピを採用しました。\nその結果、わずか0.34%の学習パラメータと約65時間のロボット動画だけで、WorldOracleベンチマークの大多数のトラックでSOTAを達成しました。\nこの結果は、私たちがこれまで「ロボット専用の世界モデル」を一から、あるいは重厚な適応機構で作ろうとしていた労力の多くが、実は基盤動画モデルの適切な活用によって劇的に削減できる可能性を示唆しています。長期の一貫性維持という課題は残るものの、今後のロボティクス世界モデルの研究において極めて重要かつ実用的な指針となる一撃です。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "動画基盤モデルには物理世界の運動や配置に関する知識がすでに高度に蓄積されており、ゼロからロボットシミュレータを学習し直す必要はありません。",
+  "行動の入力方法（複雑なトークン化や軌跡マップ描画）に凝るよりも、拡散モデルの「高ノイズ領域（σ≧0.9）」に学習リソースを集中させる方が、物理的なイベント予測の改善にはるかに効果的です。",
+  "カメラキャリブレーションを前提としたピクセル座標系ではなく、ロボットのベース座標系における手先表現（EEF30）を用いることで、マルチエンボディメント（異種ロボット）にも単一モデルで柔軟に対応できます。",
+  "長時間の予測においては、RGB画像を再エンコードして渡すよりも、クリーンな潜在変数（Latent）をそのままリファレンスとして次チャンクに渡す方が誤差蓄積を防げます。"
+ ],
+ "limitations_ja": [
+  "チャンクをまたぐ超長期のロールアウトにおいて、物体の微細な位置や姿勢の誤差が徐々に蓄積し、一貫性が損なわれる現象が依然として残っています。",
+  "大まかな接触や移動イベントの予測は極めて正確ですが、ミリ単位の接触動力学や変形といった厳密な物理状態の完全な一致にはまだ開きがあります。",
+  "検証がマニピュレーション（2種類のアーム型ロボット）に限定されており、移動ロボットや四足歩行、より自由度の高い全身協調動作への適用性は今後の検証課題です。"
+ ],
+ "keywords": [
+  "World Model",
+  "Video Foundation Model",
+  "Action-Conditioned Prediction",
+  "Diffusion Models",
+  "Robot Manipulation",
+  "Parameter-Efficient Fine-Tuning"
+ ],
+ "id": "2611.34435",
+ "title": "Most of the Way There: Turning a Strong Video Prior into an Action-Conditioned World Model",
+ "authors": [
+  "Zanyi Wang",
+  "Xia Chen",
+  "Liu Liu",
+  "Xianglong Guo",
+  "Dengyang Jiang",
+  "Haodong Li",
+  "Tingyang Xiao",
+  "Wenhao Hu",
+  "Zhizhong Su"
+ ],
+ "date": "2026-11-28",
+ "group": "focus",
+ "tags": [
+  "world-model",
+  "simulation"
+ ],
+ "categories": [
+  "cs.CV",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2611.34435",
+ "pdf_url": "https://arxiv.org/pdf/2611.34435",
+ "summary_ja": "実機展開を伴わない方策評価に向けて、動画生成モデルの強力な視覚事前分布を物理法則に整合した行動条件付きワールドモデルへ変換する軽量手法Dianjingを提案。生成の視覚的妥当性と物理的な行動結果の忠実度の乖離を、最小限の適合設計によって解消し、ロボットの動作に対する高精度な世界予測を可能にした。",
+ "generated": "2026-11-28",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2611.34435"
+}
