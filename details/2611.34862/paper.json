@@ -1,0 +1,131 @@
+{
+ "title_ja": "BOP-Refer: 単眼3Dおよび2D物体グラウンディングのベンチマーク",
+ "tldr_ja": "最新のVLM（視覚言語モデル）は言葉で指示された物体を画像上で見つける「2Dグラウンディング」は得意ですが、単眼画像から実世界の3次元位置や姿勢を当てる「3Dグラウンディング」では精度が12%台まで急落することが、BOPデータセットを基にした新ベンチマークで明らかになりました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "単眼カメラ画像と内部パラメータ、テキスト指示を入力として、対象物体の3次元バウンディングボックスを予測するBOP-Referの概要です。緑色が真値（正解）、赤色が今回評価された17種類のVLMの中で最高性能を示したGemini 4 Carbonの予測結果を表しています。",
+  "caption": "Figure 1 : Monocular 3D object grounding on BOP-Refer. Given an image with known intrinsics and a query referring to potentially multiple objects, the task is to predict their 3D bounding boxes (2D grounding can be evaluated too). This figure shows sample images with the ground-truth boxes in green and predictions in red by Gemini 4 Carbon, currently the best in 3D and 2D of the 17 VLMs we evaluated.",
+  "image": "details/2611.34862/F1.jpg"
+ },
+ "overview_ja": "ロボットが人間と協調して物理世界で作業するためには、「テーブルの上の赤いマグカップ」と言われたときに、その物体を画像上で見つけるだけでなく、把持できるように実世界の3次元位置・姿勢・サイズ（3Dバウンディングボックス）として推定する「3Dグラウンディング」が欠かせません。\n\nこれまで、画像平面上で物体を囲む「2Dグラウンディング」はVLM（視覚言語モデル）の進化により大きく発展してきました。しかし、単眼カメラ画像だけから3次元の空間位置を当てるタスクは、物体の絶対サイズと奥行き距離が幾何学的に不可分（奥行きとサイズの曖昧さ）であることや、高精度なアノテーションが難しいことから、十分に検証されてきませんでした。\n\nそこで著者らは、6自由度（6DoF）姿勢推定の標準ベンチマーク「BOP」の正確な3Dモデルと姿勢アノテーションを活用し、家庭用品から産業用部品まで225種類の物体を含む初の単眼3D・2D統合ベンチマーク「BOP-Refer」を構築しました。最新の商用・オープンウェイトVLM計17モデルを徹底評価したところ、最高峰のGemini 4 Carbonでさえ、2Dの検出精度（$AP_{\\text{IoU2D}}$）は72.6%と高精度なのに、3Dの精度（$AP_{\\text{IoU3D}}$）はわずか12.4%に激減することが判明しました。\n\n詳細な誤差分析から、VLMは「物体が画像のどの方向にあるか」はほぼ正確に捉えているものの、奥行き距離を物体のサイズ以上に誤認していることが主な原因だと突き止められました。物体の物理サイズに関する事前知識をVLMがまだ獲得しきれていない現状と、今後のロボティクス向け基盤モデルの明確な課題を浮き彫りにした研究です。",
+ "contributions_ja": [
+  "9つのBOPデータセットにまたがる225種類の日常・産業用物体を対象とした、初の単眼3D・2D統合グラウンディングベンチマーク「BOP-Refer」を構築した点",
+  "Gemini、GPT、Claude、Qwen、Gemmaなど商用・オープン計17種類の最新フロンティアVLMを同一基準で網羅的に評価した点",
+  "物体の回転対称性や鏡映対称性を正当に評価できる新たな評価指標「対称性対応IoU3D」および「正規化コーナー距離（NCD）」を提案した点",
+  "アブレーション実験により、VLMにおける3Dグラウンディングの失敗原因が視線方向の特定ではなく、単眼視特有の「距離と物理サイズの誤認」にあることを突き止めた点"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜロボットには単眼での3Dグラウンディングが必要なのか？",
+   "summary_ja": "物理世界で動くロボットには、自然言語で指示された物体の3次元位置を特定する能力が必須です。本研究は、特別な3Dスキャナを使わず、日常的な単眼カメラ画像1枚から3Dバウンディングボックスを予測する新ベンチマーク「BOP-Refer」を提案します。",
+   "details_ja": "### 単眼3Dグラウンディングの重要性と課題\nロボットが物体を把持したり、ARグラスが仮想物体を重畳したりする際、自然言語の指示から対象物体の3次元位置を特定する「3Dグラウンディング」が必要になります。多くの先行研究ではRGB-Dカメラや再構成された点群を前提としていますが、本研究ではスマートフォンのカメラやロボットの単眼アイハンドカメラを想定し、内部パラメータ既知の単眼RGB画像1枚から予測する設定にフォーカスしています。\n\n2Dグラウンディングは近年のVLM（Vision-Language Model）の進歩によって解かれつつありますが、単眼3Dグラウンディングは以下の3つの理由から未開拓の難問でした。\n- 軸平行な四角形ではなく、向き（回転）を持った3次元ボックスを出力する必要があること\n- 大規模かつ高精度な3次元の正解データ（グラウンドトゥルース）の収集が極めて困難であること\n- 視点が1つしかない単眼画像では、物体の物理サイズとカメラからの距離が不可分（スケールと距離の曖昧性）になること\n\n### BOP-Referのアプローチ\nこれらを解決するため、著者らは6DoF（位置3自由度＋姿勢3自由度）姿勢推定で定評のある「BOPベンチマーク」の3D CADモデルと高精度なアノテーションを利用しました。225種類の物体を含む9つのデータセットから、検証用・テスト用それぞれ1,400組の画像・テキストクエリのペアを構築しています。同一データ上で2Dと3Dの両方を評価できるため、「物体そのものを見失っているのか、それとも3次元位置の推定を外しているのか」を明確に切り分けられるのが大きな強みです。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related work",
+   "heading_ja": "部屋全体や自動運転から、手元で扱う多様な物体へ",
+   "summary_ja": "従来の3Dグラウンディング研究は、部屋全体の大規模屋内シーンや自動運転の車道シーンに偏っていました。BOP-Referは、ロボットの手元作業に直結する日常用品や産業用部品を対象とし、2Dと3Dを同一枠組みで扱える点で先行研究と一線を画しています。",
+   "details_ja": "### 既存ベンチマークの偏りとBOP-Referの立ち位置\n従来の3Dグラウンディングベンチマークは、ScanNetの点群を用いたScanReferやReferIt3Dのように部屋スケールの屋内環境を扱うものか、KITTIをベースにしたMono3DReferのように自動運転シーンを扱うものが主流でした。また、オープンボキャブラリ3D検出器の評価も「左にある椅子」といった定型的なカテゴリ・位置プロンプトに留まり、自由な自然言語表現（Referring Expressions）への対応は不十分でした。\n\n### 2Dの飽和と3Dの未開拓領域\nRefCOCOなどの代表的な2Dグラウンディングベンチマークでは、最新モデルの精度が約90%に達して頭打ちになりつつあります。一方、VLMの空間推論に関する先行研究（SpatialVLMなど）はテキストでの問答や2Dの座標指定（ポインティング）にとどまっており、自由記述テキストから直接3Dボックスを予測させる評価はほとんど行われていませんでした。\n\nBOP-Referは、高精度なCADメッシュと6DoF姿勢アノテーションから真値を導出しているため、LiDARによる点群抽出や人手による大雑把な直方体アノテーションにありがちなラベル誤差を最小限に抑えています。さらに、円筒や対称部品のような回転対称性・鏡映対称性を持つ物体に対しても、幾何学的に正当な評価を行える仕組みを取り入れています。",
+   "figures": []
+  },
+  {
+   "heading": "3 BOP-Refer benchmark",
+   "heading_ja": "ベンチマークの設計：高精度な正解生成と対称性を考慮した新評価指標",
+   "summary_ja": "BOPの9データセットから構築されたBOP-Referは、単眼画像と既知のカメラ内部パラメータ、テキスト指示を入力として3D/2Dボックスを出力させます。物体の対称性に対応した新しい評価尺度IoU3DとNCDを導入し、厳密かつ公平な評価を実現しています。",
+   "details_ja": "### 3.1 3Dグラウンディングの入出力と新評価指標\n入力は単眼画像とカメラ内部パラメータ$\\mathbf{K}$、そして対象物体を指し示す自然言語クエリです。出力すべき3Dボックスは、カメラ座標系での中心位置$\\mathbf{t}$、回転行列$\\mathbf{R}$、および3軸の寸法サイズ$\\mathbf{s}$で定義される9自由度の有向バウンディングボックスです。オクルージョン（遮蔽）された隠れ部分も含むアモーダル（全体を包含する）なボックスとして定義されます。\n\n評価指標には、以下の2種類のAverage Precision（AP）を採用しています。\n- **対称性を考慮したIoU3D（Intersection over Union 3D）**：円筒などの対称物体では、軸まわりに何度回転させても幾何学的に同等です。従来の指標では回転のずれでスコアが落ちてしまうため、物体の対称変換群$\\mathcal{S}$の中で最も重なりが大きくなる変換を採用して体積重複率を計算します。\n- **正規化コーナー距離（NCD: Normalized Corner Distance）**：IoU3Dはボックスが少しでも離れて重なりがゼロになるとスコアが0になってしまい、「惜しい予測」と「大外れ」を区別できません。そこで、予測ボックスと正解ボックスの8隅のコーナー間L2距離の平均を、正解ボックスの対角線長で割ったNCDを提案しました。軸のラベリング順序の曖昧さ（24通りの順列）と物体の対称性を考慮した最小値を採用しています。\n\n### 3.2 2Dグラウンディング\n2Dではカメラ内部パラメータは与えず、画像全体における物体の2Dアモーダル矩形を予測させ、COCO形式の$AP_{\\text{IoU2D}}$（閾値0.50〜0.95）で評価します。\n\n### 3.3 データセットと分割\n家庭用品を扱う6データセット（HOT3D, HANDAL, HOPEv2, LM, HB, YCB-V）と、産業用部品を扱う3データセット（T-LESS, ITODD, IPD）の計9データセットを使用しています。合計225種類の物体が含まれ、検証用1,400サンプル（正解公開）、テスト用1,400サンプル（正解非公開、オンラインリーダーボードで評価）を用意しました。\n\n### 3.4 VLMによるクエリ生成と厳格な人間検証\nテキストクエリは、シーンの幾何学的関係（前後・左右・サイズ比較など）をまとめたシーングラフと、3Dモデルからレンダリングした外観記述をもとに、GPT-5.4とGemini 3.1 Proが生成しました。その後、Claude Opus 4.7による14項目の自動検証（曖昧さの排除など）と、25人のレビュアーによる全件の人手確認・修正を経て、高品質な指示文のみを残しています。",
+   "figures": []
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "17種類の最新VLMを評価：なぜ3Dになると急激に失敗するのか？",
+   "summary_ja": "Gemini、GPT、Claude、Qwen、Gemmaの計17モデルを評価したところ、2Dでは72%超のモデルでも3DのIoU指標では12%台に激減しました。詳細な実験から、物体の方向は合っているものの、単眼視特有の「距離とサイズの誤認」が致命的な誤差を生んでいることが明らかになりました。",
+   "details_ja": "### 4.1 評価対象とプロンプト設計\n商用12モデル（Gemini 4 Carbon, Claude Opus 5.5, GPT-6 Astraなど）とオープンウェイト5モデル（Qwen3.5, Gemma 4など）に加え、専門の3D検出パイプライン（WildDet3D, Boxer, SAM 3Dなど）を比較しました。3Dタスクでは全VLMに対し、カメラ内部パラメータと5つのインコンテクスト用テキスト例を与えて、カメラ座標系での中心・サイズ・オイラー角を出力させています。\n\n### 4.2 実験結果：2Dの成功と3Dの惨敗\n結果は衝撃的でした。\n- **2Dグラウンディング**：Gemini 4 Carbonが$AP_{\\text{IoU2D}}$で72.6%を達成し、Claude Opus 5.5（69.0%）やGPT-6 Astra（65.5%）も優秀な成績を収めました。モデルの世代交代に伴い2D性能は劇的に向上しています。\n- **3Dグラウンディング**：トップのGemini 4 Carbonですら$AP_{\\text{IoU3D}}$はわずか12.4%にとどまり、Claude Opus 5.5は5.3%、他モデルの多くは2%未満でした。IoUより緩やかな指標である$AP_{\\text{NCD}}$で見ても、Carbonが60.3%、Claudeが46.5%であり、オープンモデルの最高峰（26.1%）は商用モデルの半分以下でした。\n\n### 4.3 アブレーション実験：何を与えれば解けるのか？\n性能低下の原因を特定するため、モデルに正解情報の一部を与えるアブレーションを実施しました。\n- **正解の距離（Distance）を与えた場合**：$AP_{\\text{NCD}}$はCarbonで60.3%から87.5%へ、GPT-6 Astraで39.4%から90.6%へと劇的に跳ね上がりました。$AP_{\\text{IoU3D}}$も約50〜60%まで改善します。\n- **正解の2Dボックスを与えた場合**：改善幅はわずか3〜4ポイントにとどまりました。\n- **デプスマップを与えた場合**：専用手法のBoxerに実機のセンサデプスを与えると、$AP_{\\text{NCD}}$は22.4%から79.6%へ、$AP_{\\text{IoU3D}}$も42.8%へと大幅に向上しました。\n\n### 4.4 誤差のメカニズム\n予測された3Dボックスの中心がカメラから見てどの方向にあるかを調べると、視線方向の角度誤差の中央値はわずか$0.6^{\\circ}$以下でした。つまり、VLMは「画像内のどこに対象があるか」をほぼ完璧に見抜いています。しかし、距離の誤差中央値は7〜18%、サイズの誤差も7〜15%生じていました。例えば手元にある8cmの立方体（距離78cm）を想定すると、IoU3Dが0.25以上になるためには距離誤差を6.3%以内に抑える必要がありますが、この条件をクリアできた予測は上位モデルでも20〜45%しかありませんでした。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "HOT3Dデータセットにおける3Dグラウンディングの定性比較例です。キーボードのように細長い物体では、画像上の投影方向（2D位置）が合っていても、奥行きやサイズの推定がわずかに狂うだけで3Dボックス（赤）が正解（緑）から大きく外れてしまいます。",
+     "caption": "Figure 4 : 3D predictions of three strong VLMs on BOP-Refer. Each card shows a sample from the validation split (query at the bottom) and the 3D boxes predicted by Gemini 4 Carbon, Claude Opus 5.5, and GPT-6 Astra (top to bottom, red), together with the ground-truth boxes (green). The corner of each image gives the NCD (lower is better; 1 means the box corners are off by one box diagonal on average) and the IoU3D (higher is better) of the prediction. For multi-target queries, only the scores of the best prediction are shown, i.e., of the pair of predicted and ground-truth boxes with the lowest NCD . Images are cropped around the boxes. Continued in Figs. 5 – 9 .",
+     "image": "details/2611.34862/F4.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "2Dグラウンディングの定性結果です。Gemini 4 Carbon、Claude Opus 5.5、GPT-6 Astraのいずれも、複数の対象や複雑な手元シーンにおいて、正解（緑）とほぼ完全に一致する高精度な矩形（赤）を予測できています。",
+     "caption": "Figure 10 : 2D predictions of three strong VLMs on BOP-Refer. Each card shows a sample from the validation split (query at the bottom) and the 2D boxes predicted by Gemini 4 Carbon, Claude Opus 5.5, and GPT-6 Astra (top to bottom, red), together with the ground-truth boxes (green). The samples differ from those of the 3D predictions in Figs. 4 – 9 . The corner of each image gives the IoU2D of the prediction. For samples with multiple targets, only the score of the best prediction is shown, i.e., the highest IoU2D among all pairs of predicted and ground-truth boxes. Images are cropped around the boxes. Continued in Figs. 11 – 12 .",
+     "image": "details/2611.34862/F10.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：VLMが物理世界で真に役立つための次なるステップ",
+   "summary_ja": "BOP-Referは、単眼3D推論におけるVLMの決定的な弱点が「物体の物理スケールと距離の把握」にあることを浮き彫りにしました。今後は、既知サイズの参照物や文脈から絶対スケールを導く事前知識の学習が不可欠です。",
+   "details_ja": "本研究では、多様な日常・産業用物体を対象とした単眼3D・2Dグラウンディングの標準ベンチマーク「BOP-Refer」を提案し、最先端VLMの現在地を明瞭に示しました。\n\n結論として、現在のVLMは画像認識や2Dの領域特定においては人間並みの正確さを持ちつつあるものの、単眼画像から物理世界のメトリックスケール（絶対的なメートル単位のサイズと距離）を割り出す能力はいまだ初歩段階にあります。単眼視の幾何学ではサイズと距離の比率しか拘束できないため、この問題を解くには「一般的なマグカップの大きさはこのくらい」「隣にあるペットボトルとの相対比からしてこの距離にあるはずだ」といった、物理世界に関する強固なサイズ事前知識（Size Prior）をモデルが内面化している必要があります。\n\nBOP-Referのクエリ生成パイプラインは3Dモデルと姿勢アノテーションがある任意のデータに適用可能なため、ロボット研究コミュニティが3D推論に特化したVLMの追加学習データを構築する上でも大きな足がかりになると期待されます。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：エラーの詳細分析と既存データセット（Omni3D）との決定的な違い",
+   "summary_ja": "付録では、単一対象と複数対象のクエリ比較、物体のサイズや遮蔽率の影響、および既存の3DベンチマークOmni3Dとの分布の違いが解説されています。手元作業と部屋スケールでの大きなドメインギャップが示されています。",
+   "details_ja": "### クエリ種別・遮蔽・サイズによる影響\n- **対象の個数**：単一物体のクエリに比べ、複数物体を指定するクエリ（「テーブルの上のすべての缶」など）では、全モデルで3Dの$AP_{\\text{NCD}}$が3〜7ポイント程度低下しました。\n- **遮蔽（オクルージョン）の影響**：2Dグラウンディングでは物体が隠れるほど精度が落ちる明確な傾向が見られましたが、3Dでは遮蔽による精度の変化がほとんど見られませんでした。これは、そもそも3Dボックス推定自体の誤差が大きすぎるため、遮蔽による悪影響が覆い隠されていることを意味しています。\n- **物体サイズの影響**：画像上での見かけのサイズが小さい物体ほど、$AP_{\\text{NCD}}$と$AP_{\\text{IoU3D}}$が大幅に低下しました。指標が物体サイズで正規化されているため、同じ絶対的な位置ズレでも小型部品では致命傷になるためです。\n\n### なぜOmni3Dで高得点だったモデルがBOP-Referで通用しないのか？\nOmni3Dなどの既存データセットで学習・評価されたモデル（Qwen3-VLなど）は、Omni3D上では良好な成績を収めていますが、BOP-Referでは$AP_{\\text{IoU3D}}$が1.9%に沈んでいます。この原因はデータ分布の圧倒的な違いにあります。\n- **物体体積**：Omni3Dの中央値は約$190,000\\,\\text{cm}^3$（家具や車など巨大）ですが、BOP-Referの中央値は$528\\,\\text{cm}^3$（8cmの立方体程度）と約350倍も小型です。\n- **カメラ距離**：Omni3Dのアノテーションの83%以上が2m以上離れていますが、BOP-Referの99%以上は腕の届く手元（中央値76cm）に集中しています。\n\n家具や自動運転向けの粗いスケール感で学習された既存の空間認識モデルは、マニピュレーションに必要なセンチメートル精度の手元スケール感には全く適合できていないことが浮き彫りになりました。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "現在のVLMは画像上の2D指示物体検出（70%超）には非常に長けているが、単眼からの3Dボックス推定（約12%）は依然として未解決の大きな壁である",
+  "3Dグラウンディングが失敗する主因は「方向の特定」ではなく、単眼視における「物理サイズと奥行き距離の取り違え」にある",
+  "ロボットの把持のような手元作業（距離数十cm、物体サイズ数cm〜十数cm）の3D推論は、家具や車を対象とした既存の3D空間認識モデルとは全く異なるスケールの課題である",
+  "単眼画像ベースで実用的な3Dグラウンディングを実現するには、物理スケールに関する事前知識の学習か、距離センサ・デプスマップの併用が不可欠である"
+ ],
+ "limitations_ja": [
+  "カメラ内部パラメータ（焦点距離や主点）が既知であることを前提としており、完全にキャリブレーションされていない野生のカメラ画像への直接適用は検証されていない",
+  "評価用ベンチマークであり専用の訓練分割セットを提供していないため、モデルを直接ファインチューニングするにはユーザー自身で合成・生成パイプラインを回す必要がある",
+  "把持に直結するミリ単位の接触面や表面形状（メッシュやアフォーダンス）そのものの予測までは踏み込んでおらず、直方体バウンディングボックスの評価にとどまっている"
+ ],
+ "keywords": [
+  "3D object grounding",
+  "Vision-Language Models",
+  "BOP benchmark",
+  "Monocular 3D detection",
+  "Robotic manipulation",
+  "Spatial reasoning"
+ ],
+ "id": "2611.34862",
+ "title": "BOP-Refer: Benchmark for Monocular 3D and 2D Object Grounding",
+ "authors": [
+  "Tomas Hodan",
+  "Vineet Bhat",
+  "Martin Sundermeyer",
+  "Jonathan Tremblay",
+  "Yash Patel",
+  "Médéric Fourmy",
+  "Stephen Tyree",
+  "Junwen Huang",
+  "Varun Burde",
+  "Martin Cífka",
+  "Eric Brachmann",
+  "Vincent Lepetit",
+  "Stan Birchfield",
+  "Jiri Matas",
+  "Carsten Rother"
+ ],
+ "date": "2026-11-28",
+ "group": "general",
+ "tags": [
+  "perception",
+  "benchmark",
+  "dataset"
+ ],
+ "categories": [
+  "cs.CV",
+  "cs.AI",
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2611.34862",
+ "pdf_url": "https://arxiv.org/pdf/2611.34862",
+ "summary_ja": "日常・産業用物体を対象とした初の単眼3D/2D物言語指示グラウンディングベンチマークを構築。主要なVLM17種を評価した結果、最先端モデルでも2Dでは72.6% APを達成する一方、3Dでは12.4% APにとどまることを確認し、現行基盤モデルの単眼3D幾何理解における深刻な課題を浮き彫りにした。",
+ "generated": "2026-11-28",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2611.34862"
+}
