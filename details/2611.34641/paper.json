@@ -1,0 +1,139 @@
+{
+ "title_ja": "変分バイスミュレーションによる無関係刺激に頑健な強化学習",
+ "tldr_ja": "モデルベース強化学習におけるピクセル再構成の代わりに、潜在変数の報酬・ダイナミクス十分性を敵対的項で評価する新目的関数「VIBES」を提案しました。不要な背景などのディスラクター（妨害要素）を理論的根拠に基づき捨て去ることで、データ拡張なしで高精度な制御と表現の頑健性を実現しています。",
+ "hero_figure": {
+  "key": "F4",
+  "caption_ja": "Reacher-easyタスクにおける潜在空間の構造分析です。(a) UMAPによる可視化では、背景動画を変えても（行方向）、潜在表現はタスク状態（列方向）にのみ追従して変化していることが分かります。(b) 潜在空間の最近傍探索では、背景が異なってもアームと目標の相対関係や原点周りの回転対称性が保持された状態が正しくクラスタリングされています。",
+  "caption": "Figure 4: Latent-space analyses on Reacher-easy . (a) UMAP projections of 9 encoded trajectories in a $3\\times 3$ grid; rows share task states and columns share background distractors. Latent states change with the task state but not with the background. (b) Five nearest latent neighbors for six query observations (top of each column). Neighbors differ in background but match the query’s arm pose relative to the goal, sometimes rotated about the origin, showing that the representation is task-relevant and invariant to joint rotations of the arm and goal.",
+  "image": "details/2611.34641/F4.jpg"
+ },
+ "overview_ja": "モデルベース強化学習（MBRL）はデータ効率や長期的な計画能力の高さから期待を集めていますが、Dreamerなどの代表的手法には「ピクセル再構成」に頼るという弱点があります。画面全体の見た目を復元しようとするため、タスクと無関係な木の葉の揺れや背景動画といったディスラクター（妨害情報）にモデルの表現容量を浪費してしまい、制御性能が大幅に落ちてしまう問題（目的関数のミスマッチ）が生じます。\n\nそこで著者らは、MDP理論における「双模倣性（Bisimulation：同じ即時報酬をもたらし、同じ未来の同値類へと遷移する状態同士をまとめる概念）」に着目しました。従来の画像復元ロスを取り払い、潜在状態が報酬を予測できるか（報酬十分性）と、履歴全体を使った予測器（敵対者）と互角に次状態を予測できるか（ダイナミクス十分性）を競わせる変分推論型の新目的関数「VIBES」を導出しました。これに固定分散・単位ノルムのボトルネックを組み合わせることで、不要な情報を自動的に切り捨てさせます。\n\n動画背景やカメラ変動が激しいDistracting Control Suite、実写室内背景のロボット操作ベンチマークRealistic ManiSkill、さらに401次元の超多リンクSwimmerで検証を行いました。その結果、画像拡張に頼ることなく既存の最先端手法を一貫して上回り、DreamerV3の約3分の1のパラメータ数で同等以上の性能を達成することを示しました。",
+ "contributions_ja": [
+  "双模倣性の理論に基づき、ピクセル再構成を用いずに報酬・ダイナミクス十分性を測る変分目的関数VIBESを定式化し、大域的最適解が履歴上の双模倣関係を導くことを理論証明したこと",
+  "エンコーダに固定容量のボトルネックを持たせることで、ドメイン依存の画像拡張を使わずに背景や色などのディスラクター情報を自然に破棄できる学習枠組みを構築したこと",
+  "激しいディスラクターを含むベンチマーク（DCS）や実写背景のロボット操作（Realistic ManiSkill）で既存のMBRL・MFRL手法を凌駕し、DreamerV3の3分の1以下のパラメータ数で並ぶ効率性を示したこと",
+  "画像だけでなく401次元の高次元ベクトル制御（100リンクSwimmer）へもそのまま適用可能であり、一般的な状態抽象化手法として機能することを実証したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜモデルベース強化学習は「無駄な背景」を描いて自滅してしまうのか？",
+   "summary_ja": "モデルベース強化学習は優れた利点を持つ反面、画像復元を目的とする設計が原因で、制御に不要なディスラクターにモデル容量を奪われる目的関数のミスマッチに直面しています。これに対処するため、ヒューリスティックな画像拡張ではなく、理論的な双模倣関係に基づく新しい変分推論手法「VIBES」を提案しています。",
+   "details_ja": "モデルベース強化学習（MBRL）は、環境のダイナミクスを陽に学習することで驚異的なデータ効率を実現し、学習したモデルを使って長期の反実仮想シミュレーションや計画を行える強力なアプローチです。しかし、現実の観測には制御に無関係な情報が溢れています。例えば自動運転を考えると、エージェントは道路や他車、信号機を把握する必要がありますが、街路樹の葉の揺れまで追跡する必要はありません。\n\nところが、Dreamerなどの代表的なMBRL手法では、観測画像をそのままピクセル単位で復元（再構成）するようにモデルを学習させます。その結果、信号機と同じ熱量で揺れる木の葉を忠実に再現しようとして表現容量を使い果たし、肝心の制御性能が大きく損なわれてしまいます。これが「目的関数のミスマッチ（objective mismatch）」と呼ばれる問題です。\n\nこの課題を回避するために従来はランダムクロップなどのデータ拡張（Data Augmentation）が多用されてきましたが、これらは画像タスク特有のヒューリスティックであり、強化学習本来の汎用性を損ないます。そこで本論文では、制御理論において「行動と即時報酬、および将来の遷移分布が等価な状態を同一視する」という原理的な状態抽象化の概念である「双模倣性（Bisimulation）」を、変分推論（Variational Inference）の枠組みへと落とし込む手法を提案します。",
+   "figures": []
+  },
+  {
+   "heading": "2 Background",
+   "heading_ja": "変分推論と双模倣性：不要な情報を削ぎ落とす理論的基盤",
+   "summary_ja": "Dreamerに代表される変分推論型モデルが抱える「履歴のすべてを潜在変数に記憶させようとする仮定」の限界を指摘します。その上で、部分観測環境（POMDP）における履歴の双模倣関係の定義を整理し、状態抽象化の理想的な到達点としての意義を解説しています。",
+   "details_ja": "### 2.1 変分推論による状態表現学習\n変分推論（VI）は、高次元の観測から本質的な特徴を捉える潜在変数を推定するための強力な枠組みです。Dreamerなどの手法では、潜在状態 $s_t$ から観測 $o_t$ を復元するデコーダ $\\hat{p}(o_t \\mid s_t)$ や遷移モデル、報酬モデルを同時に学習します。しかし従来の導出では、「潜在状態 $s_t$ が与えられたとき、現在の観測 $o_t$ は過去の履歴と条件付き独立である」という強い仮定をおいています。この仮定があるため、潜在状態 $s_t$ は制御に役立たない細かな背景の履歴情報までも保持するよう圧力を受けてしまいます。\n\n### 2.2 双模倣関係（Bisimulation Relations）\n双模倣性とは、マルコフ決定プロセス（MDP）において「2つの状態が行動的に等価である」ことを厳密に定義する概念です。部分観測環境（POMDP）においては、過去の観測と行動の系列である履歴 $H_t = (o_{\\leq t}, a_{<t})$ が状態の役割を果たします。2つの履歴が同じ即時報酬分布を与え、任意の行動に対して遷移する次状態の同値類（グループ）への分布も一致するとき、それらは双模倣であるとみなされます。最も大雑把にグループ分けした最大（coarsest）の双模倣関係を取り出せば、最適な方策を一切犠牲にすることなく、不要なバリエーションだけを完全に削ぎ落とした最小限の抽象状態を作ることができます。",
+   "figures": []
+  },
+  {
+   "heading": "3 Learning Bisimulation Relations with Variational Inference",
+   "heading_ja": "VIBESのメカニズム：敵対者との競争で双模倣性を手に入れる",
+   "summary_ja": "ピクセル復元を撤廃し、「報酬十分性」と「ダイナミクス十分性」を測る敵対的変分目的関数を導入しました。完全な履歴を見られる敵対者ネットワークと潜在モデルを競わせることで、潜在状態に必要な情報だけを残し、容量制限（ボトルネック）によってディスラクターを削ぎ落とします。",
+   "details_ja": "### 3.1 モデルの目的関数と直感的意味\n提案手法VIBESでは、ピクセル再構成のデコーダを完全に排除し、次の2つの項からなる目的関数 $\\mathcal{L}$ を最大化します。\n1. **報酬十分性項**: 潜在状態 $\\tilde{s}_t$ と行動 $a_t$ から即時報酬 $r_t$ を予測する対数尤度 $\\log \\hat{p}_\\theta(r_t \\mid \\tilde{s}_t, a_t)$ です。\n2. **ダイナミクス十分性項**: 圧縮された1ステップ前の潜在状態から次を予測するダイナミクスモデル $\\hat{p}_\\theta(\\tilde{s}_t \\mid \\tilde{s}_{t-1}, a_{t-1})$ と、生の観測履歴全体を直接参照できる強力な「敵対者（adversary）」 $\\hat{p}_{\\psi^*}(\\tilde{s}_t \\mid \\dots)$ の対数尤度比です。\n\nなぜ敵対者が必要なのでしょうか？潜在状態 $\\tilde{s}_{t-1}$ はエンコーダによって圧縮されているため、もしエンコーダがタスクに必要な情報を誤って捨ててしまうと、生履歴を見ている敵対者に予測精度で敵わなくなります。この予測のギャップ（ペナルティ）が存在することで、エンコーダは「次の潜在状態の予測に必要な情報」をすべて残すよう強制されます。\n\n### 3.2 なぜこれが双模倣性を生むのか？\n理論的解析により、この目的関数は「エンコーダが報酬およびダイナミクス十分性からどれだけ離れているか（十分性の違反量 $\\Delta$）」を直接測る指標になっていることが証明されました。十分性が完全に達成可能な場合、目的関数の大域的最適解は履歴空間上に厳密な双模倣関係を誘導します。さらに、エンコーダの出力平均を単位ノルムに正規化し、分散を $\\sigma_e = 0.01$ に固定する情報ボトルネックを設けています。目的関数が必要十分な情報の保持を促し、ボトルネックが余計な情報の保持を許さないため、ディスラクターが自然に消去されます。\n\n### 最適化とRLへの組み込み\n敵対者 $\\psi$ は内部最大化として定義されますが、エンベロープ定理（Envelope Theorem）により、最適点 $\\psi^*$ 周辺での $\\psi$ 自身のパラメータ勾配は消失します。そのため、敵対者を高めの学習率で追従させつつ、モデルパラメータ $\\theta, \\phi$ と交互に通常の勾配法で学習できます。このモデル学習部は、既存のDreamerのワールドモデル学習部分とそのまま差し替えて（ドロップインで）利用可能です。",
+   "figures": []
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実験結果：激しい背景ノイズや高次元制御での圧倒的強さ",
+   "summary_ja": "動的背景ノイズを含むDCS、実写室内背景のロボット操作Realistic ManiSkill、401次元の100リンクSwimmerで検証しました。VIBESはデータ拡張なしでSOTAを達成し、DreamerV3の3分の1のパラメータ数で同等性能を示し、潜在空間がタスク本質のみを捉えていることを実証しました。",
+   "details_ja": "### 4.1 Distracting Control Suite（DCS）\n自然動画の動的背景・色変化・カメラ視点変化が同時に生じる過酷な設定（DCS easy）で、50万環境ステップでの性能を評価しました。評価時は訓練で見ていない未知の動画背景に切り替える汎化テストを行っています。表1の通り、VIBESは全タスクの平均リターンで既存のあらゆるモデルベース・モデルフリー手法を有意に上回り（Welchのt検定、p < 0.05）、6タスク中4タスクで最高性能を記録しました。\n特筆すべきはReacher-easyで、他のベースラインがほぼ全滅する中、VIBESのみが完全に課題を解きました。これはReacherの目標位置がエージェントの行動で動かないため、従来法では無視されがちな一方、VIBESは報酬予測に必要なあらゆる情報を必ず保持するよう設計されているためです。\n\n### 4.2 Realistic ManiSkill（実写室内背景マニピュレーション）\nMatterport3Dの実写室内画像88種類を背景にしたロボットアーム操作（Lift Cube, Turn Faucet）で評価しました。VIBESは1,050万パラメータを持つDreamerV3-12Mと統計的有意差のない同等の高い成功率を、3分の1以下のパラメータ数（330万）で達成しました。ピクセル復元をしない分、余計な背景描写にパラメータを割く必要がないためです。\n\n### 4.3 高次元ベクトル状態制御（100リンクSwimmer）\n画像だけでなく、多自由度制御への汎用性を検証するため、100リンク（観測401次元）の巨大ヘビ型ロボット制御を検証しました。図F3に示す通り、VIBESは学習の立ち上がりが非常に早く、高次元空間の復元に苦しむRecon. Obj.やDreamerV3を大きく引き離して安定した最高リターンを叩き出しました。\n\n### 4.4 潜在空間の構造分析\n学習された潜在空間の性質を可視化しました。図F4(a)のUMAP分析では、背景を変えても潜在変数は動かず、タスク状態の変化にのみ綺麗に反応していることが確認できます。また図F4(b)や図F5の最近傍探索において、DreamerV3は背景シーンが同じフレーム（約41%が同一背景）を近くに集めてしまうのに対し、VIBESは背景がバラバラでもロボットの関節角やキューブの位置が一致するフレーム（同一背景率はわずか5〜8%）を的確にグループ化していました。さらに、原点周りの回転対称性をもつ状態同士を自動的に同一視してクラスタリングしており、人間が設計した以上の洗練された抽象化が獲得されていました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "401次元の観測を持つ100リンクSwimmerにおける学習曲線です。VIBES（青）は再構成ベースのRecon. Obj.（橙）やDreamerV3（緑）に比べて極めて迅速かつ安定して高いリターンへと収束しており、画像以外の高次元ベクトル状態に対しても優れた汎用性を持つことが分かります。",
+     "caption": "Figure 3: 100-link swimmer (vector states): learning curves. Mean episode return over 4 runs versus environment steps, with 95% confidence intervals shaded, for VIBES, Recon. Obj. (Section 4.1 ), and DreamerV3 on the 100-link swimmer task with 401-dimensional vector observations. VIBES learns faster and reaches higher returns than both reconstruction-based baselines.",
+     "image": "details/2611.34641/F3.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "Realistic ManiSkill（Lift Cube）における潜在状態の最近傍検索の比較です。赤枠のクエリに対し、左のVIBESは背景シーンが異なっていてもグリッパーとキューブの相対位置が一致するフレームを正しく取得できていますが、右のDreamerV3-12Mは物体配置が異なっていても背景部屋が一致するフレームに引きずられています。",
+     "caption": "Figure 5: Nearest latent neighbors on Lift Cube (query outlined in red). (a) VIBES: neighbors come from different scenes but share the query’s gripper and cube configuration. (b) DreamerV3-12M: neighbors share the query’s scene, even when gripper and cube configuration differ (top row).",
+     "image": "details/2611.34641/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusions",
+   "heading_ja": "まとめ：理論と実用性を兼ね備えた新しいモデルベース強化学習",
+   "summary_ja": "VIBESは、ピクセル再構成を変分双模倣性に基づく目的関数に置き換えることで、ディスラクター耐性を劇的に高めました。理論的な双模倣性の美しさと、実用的な変分推論・ワールドモデルの強みをシームレスに融合させた点に大きな意義があります。",
+   "details_ja": "本研究では、従来の画像復元に起因する目的関数のミスマッチを解消する新手法「VIBES」を提案しました。VIBESはピクセルデコーダを排除し、報酬十分性とダイナミクス十分性からなる変分目的関数を採用することで、大域的最適解が双模倣関係を導くよう設計されています。\n\nDistracting Control SuiteやRealistic ManiSkillといった難関視覚ベンチマークにおいて、ドメイン固有の画像拡張を一切使わずに最高峰の耐ノイズ性能を実証しました。また、DreamerV3の約3分の1のモデル規模で同等の操作精度を達成し、401次元の高次元ベクトル制御タスクでも優れた効率性を示しました。理論的に魅力がありながら実用が難しかった「双模倣性」を、近年のモデルベース強化学習の実践的な枠組みに見事に統合した成果といえます。",
+   "figures": []
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "付録：目的関数の数理的導出と敵対者の学習ダイナミクス",
+   "summary_ja": "目的関数の変分下界の厳密な導出、エンベロープ定理による勾配計算の正当性、および学習過程における敵対者とダイナミクスモデルの対数尤度ギャップ（十分性違反の推定値）の推移について詳述されています。",
+   "details_ja": "### 目的関数の導出と敵対者の役割\n付録Aでは、観測と報酬の同時対数尤度の変分下界から、ピクセルの生成モデルを仮定せずに目的関数を導出するプロセスが示されています。エンコーダによって生成される潜在変数列に対してイェンセンの不等式を適用し、分子と分母の条件付き独立性を整理することで、観測そのものの生成確率項を相殺して消去しています。\n\n### 敵対者尤度ギャップの推移\n付録C.7および図F6では、Cheetah-runタスクにおいてダイナミクスモデルと敵対者の負の対数尤度差 $\\hat{\\Delta}$（敵対的優位性）が学習に伴ってどのように推移するかが示されています。学習初期には敵対者が大きく先行（$\\hat{\\Delta} \\approx 60$ nats）していますが、エンコーダがダイナミクスに必要な情報を潜在状態へ取り込むにつれて急速に低下し、ほぼゼロ近傍へと収束します。これはエンコーダの十分性違反が最小化されていく理論通りのダイナミクスを裏付けています。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "Cheetah-runにおける敵対者とダイナミクスモデルの負の対数尤度（NLL）の推移です。（左）両者の差 $\\hat{\\Delta}$ は十分性の違反度合いを表し、学習が進むにつれて速やかに減少してほぼゼロに収束します。（右）モデルリセットを挟みつつも両者が安定して追従している様子が確認できます。",
+     "caption": "Figure 6: Adversary–dynamics likelihood gap on Cheetah-run. (Left) $\\hat{\\Delta}$ = dynamics NLL $-$ adversary NLL; positive values mean the history-conditioned adversary predicts the next latent better than the dynamics model. (Right) The two NLLs separately; spikes at 125K and 187.5K steps are scheduled model resets (Table 3 ). NLLs are summed over latent dimensions and averaged over batch and time. Lines show the mean over 5 seeds and shading the 95% CI; curves are smoothed with a 20-episode rolling mean.",
+     "image": "details/2611.34641/F6.jpg"
+    },
+    {
+     "key": "F9",
+     "caption_ja": "付録Fに掲載されたVIBESのLift Cube全20クエリにおける最近傍検索結果です。多様なMatterport3Dの背景が混在しているにもかかわらず、どの行でもクエリ（赤枠）と同じロボットアームの姿勢とキューブの把持状態が正確に検索されています。",
+     "caption": "Figure 9: Nearest latent neighbors on Lift Cube for VIBES (all 20 queries). Each row shows a query frame (outlined in red) followed by its five nearest neighbors in latent space. Neighbors match the query’s gripper and cube configuration but mostly come from different scenes.",
+     "image": "details/2611.34641/F9.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "付録Fに掲載されたDreamerV3-12MのLift Cube全20クエリにおける最近傍検索結果です。アームの関節角度やキューブの有無にかかわらず、背景の壁や家具、床の模様が同一であるフレームが優先して検索されており、表現容量が背景復元に奪われていることが一目瞭然です。",
+     "caption": "Figure 10: Nearest latent neighbors on Lift Cube for DreamerV3-12M (all 20 queries). Layout as in Figure 9 . Neighbors frequently share the query’s scene, even when the gripper and cube configuration differ.",
+     "image": "details/2611.34641/F10.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「見た目を全部覚える」ピクセル再構成は、ディスラクターが存在する環境では有害な目的関数ミスマッチを引き起こす",
+  "履歴全体を見られる「敵対者」を配置して次状態予測を競わせることで、ピクセルを描かずにダイナミクスに必要な情報だけを潜在状態に集約できる",
+  "「報酬・ダイナミクス十分性」を促す目的関数と「表現容量を絞る」固定分散ボトルネックを組み合わせることで、双模倣性に基づく状態抽象化が綺麗に機能する",
+  "画像拡張などのドメイン依存ヒューリスティックに頼らないため、視覚タスクだけでなく多自由度ロボットの高次元ベクトル制御にもそのまま横展開できる"
+ ],
+ "limitations_ja": [
+  "単一の報酬関数に特化した抽象化を行うため、報酬に絡まない情報はすべて破棄され、別タスクへのゼロショット転移やタスク非依存の事前学習には向かない",
+  "履歴を参照する敵対者ネットワークを常時更新する必要があるため、単純な再構成フリー手法に比べて学習時の計算・メモリオーバーヘッドが増加する",
+  "固定分散・単位ノルムによる情報ボトルネックがディスラクター破棄の主たる圧力を担っているが、そのボトルネックの強さの最適設計に関する理論的枠組みは未完成である",
+  "シミュレータ環境（DCS、ManiSkill、Swimmer）のみの検証にとどまっており、実機ロボット環境特有のセンサノイズや非定常性に対する検証は今後の課題とされている"
+ ],
+ "keywords": [
+  "Model-Based Reinforcement Learning",
+  "Bisimulation Relations",
+  "State Abstraction",
+  "Variational Inference",
+  "Distractor Robustness",
+  "World Models"
+ ],
+ "id": "2611.34641",
+ "title": "Distractor-Robust Reinforcement Learning via Variational Bisimulation",
+ "authors": [
+  "Benjamin Freed",
+  "Vivaan Singh",
+  "Dean Zadok",
+  "Roberto Calandra",
+  "Jeff Schneider",
+  "Howie Choset"
+ ],
+ "date": "2026-11-28",
+ "group": "focus",
+ "tags": [
+  "reinforcement-learning",
+  "world-model"
+ ],
+ "categories": [
+  "cs.LG"
+ ],
+ "abs_url": "https://arxiv.org/abs/2611.34641",
+ "pdf_url": "https://arxiv.org/pdf/2611.34641",
+ "summary_ja": "ピクセル再構成に基づくモデルベースRLが無関係な視覚ノイズに表現能力を消費する問題に対し、新たな目的関数VIBESを提案。画素再構成を敵対的項に置き換えることで、報酬と次状態の予測に十分な潜在状態を学習させ、厳密なバイスミュレーション同値関係を誘導してタスク無関連刺激への高い頑健性を達成した。",
+ "generated": "2026-11-28",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2611.34641"
+}
