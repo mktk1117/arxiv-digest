@@ -1,6 +1,304 @@
 {
  "entries": [
   {
+   "date": "2026-11-28",
+   "rank": 0,
+   "id": "2611.34884",
+   "group": "focus",
+   "title": "FineDex: Bridging Fine-Grained Human-Object Interaction Generation to Dexterous Humanoid Manipulation",
+   "title_ja": "FineDex: 緻密な人間・物体相互作用生成から多指ヒューマノイド操作への架橋",
+   "summary_ja": "多指ハンドを持つヒューマノイド向けに、指ごとの接触や手指の使い分けを忠実に再現する操作フレームワークFineDexを提案。緻密な指示に基づく全身・手・物体の協調運動を生成し、その相互作用を行動可能な事前分布として利用することで、グリッパへの単純化に頼らない器用な多指マニピュレーションを実現した。",
+   "summary_en": "FineDex bridges fine-grained human-object interaction generation with dexterous humanoid manipulation. By modeling coordinated whole-body, hand, and object motions conditioned on detailed finger-level and contact instructions, it transforms generated interactions into actionable motion priors, avoiding the common reduction of multi-fingered hands to simple grippers.",
+   "authors": [
+    "Yujia Zeng",
+    "Yuxin Chen",
+    "Yuzhen Song",
+    "Runhan Huang",
+    "Chensheng Peng",
+    "Yiyang Shao",
+    "Koushil Sreenath",
+    "Masayoshi Tomizuka",
+    "Yilun Du"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "humanoid",
+    "manipulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34884",
+   "image": "figures/2026-11-28/2611.34884.jpg"
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 1,
+   "id": "2611.34799",
+   "group": "focus",
+   "title": "Split-RL: Local Conflict Resolution in Reinforcement Learning",
+   "title_ja": "Split-RL: 強化学習における局所的な目標競合の解消",
+   "summary_ja": "広い空間での速度重視と狭所での精度重視のように、時空間で相反するフィードバックが生じる課題に対し、勾配ブースティング木を用いて状態空間を目的ごとに局所分割するアルゴリズムSplit-RLを提案。パラメータ共有によって信号が相殺される標準的なNNの弱点を克服し、対立する勾配の混ざり合いを防ぎつつ方策を最適化する。",
+   "summary_en": "Split-RL introduces a Gradient Boosting Trees algorithm that resolves spatially and temporally localized conflicting objectives in reinforcement learning. Unlike standard neural networks that suffer from parameter-sharing interference, Split-RL explicitly partitions state space per objective using guidance labels, preventing contradictory gradient signals from blending.",
+   "authors": [
+    "Benjamin Fuhrer",
+    "Chen Tessler",
+    "Gal Dalal"
+   ],
+   "categories": [
+    "cs.LG"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34799",
+   "image": "figures/2026-11-28/2611.34799.jpg"
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 2,
+   "id": "2611.34641",
+   "group": "focus",
+   "title": "Distractor-Robust Reinforcement Learning via Variational Bisimulation",
+   "title_ja": "変分バイスミュレーションによる無関係刺激に頑健な強化学習",
+   "summary_ja": "ピクセル再構成に基づくモデルベースRLが無関係な視覚ノイズに表現能力を消費する問題に対し、新たな目的関数VIBESを提案。画素再構成を敵対的項に置き換えることで、報酬と次状態の予測に十分な潜在状態を学習させ、厳密なバイスミュレーション同値関係を誘導してタスク無関連刺激への高い頑健性を達成した。",
+   "summary_en": "VIBES proposes a model-based RL objective that replaces pixel reconstruction with an adversarial term ensuring latent states are sufficient for predicting rewards and dynamics. This objective induces bisimulation relations on histories, preventing the representation from wasting capacity on task-irrelevant visual distractors and enhancing robustness.",
+   "authors": [
+    "Benjamin Freed",
+    "Vivaan Singh",
+    "Dean Zadok",
+    "Roberto Calandra",
+    "Jeff Schneider",
+    "Howie Choset"
+   ],
+   "categories": [
+    "cs.LG"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34641",
+   "image": null
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 3,
+   "id": "2611.34435",
+   "group": "focus",
+   "title": "Most of the Way There: Turning a Strong Video Prior into an Action-Conditioned World Model",
+   "title_ja": "強力な動画事前学習モデルを行動条件付きワールドモデルへ変換する最小レシピ",
+   "summary_ja": "実機展開を伴わない方策評価に向けて、動画生成モデルの強力な視覚事前分布を物理法則に整合した行動条件付きワールドモデルへ変換する軽量手法Dianjingを提案。生成の視覚的妥当性と物理的な行動結果の忠実度の乖離を、最小限の適合設計によって解消し、ロボットの動作に対する高精度な世界予測を可能にした。",
+   "summary_en": "Dianjing introduces a minimal adaptation recipe to transform strong pretrained video generators into action-conditioned world models for robotic evaluation. It bridges the gap between semantic visual plausibility and physical action fidelity with minimal overhead, enabling scalable policy evaluation without costly real-world rollouts.",
+   "authors": [
+    "Zanyi Wang",
+    "Xia Chen",
+    "Liu Liu",
+    "Xianglong Guo",
+    "Dengyang Jiang",
+    "Haodong Li",
+    "Tingyang Xiao",
+    "Wenhao Hu",
+    "Zhizhong Su"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.AI"
+   ],
+   "tags": [
+    "world-model",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34435",
+   "image": "figures/2026-11-28/2611.34435.jpg"
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 4,
+   "id": "2611.34739",
+   "group": "focus",
+   "title": "Was the Model Given the Right Action? Auditing and Repairing Action Interfaces in Navigation World Models",
+   "title_ja": "適切な行動が与えられていたか？ナビゲーションワールドモデルにおける行動インタフェースの監査と修正",
+   "summary_ja": "ナビゲーション向けワールドモデル（NWM）の学習時と展開時のコード間にある行動インタフェースの不整合を監査。3箇所の入力ミスマッチを再学習なしで修正するだけで、RECONデータセットにおける予測誤差が42%削減された。入力の整合性がモデル評価やモデル間比較の妥当性に大きく影響することを実証した。",
+   "summary_en": "This work audits action interface discrepancies between training and rollout code in Navigation World Models. Correcting three interacting input mismatches without any retraining reduced mean visual prediction error by 42% on the RECON dataset, showing that interface discrepancies can distort model evaluations and comparative rankings.",
+   "authors": [
+    "Ajmain Istiak Apon",
+    "Md Mehedi Hasan",
+    "Sejuti Rahman"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.LG",
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "benchmark"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34739",
+   "image": "figures/2026-11-28/2611.34739.jpg"
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 5,
+   "id": "2611.34925",
+   "group": "general",
+   "title": "One Ocean, Many Tasks: A Data-Grounded Simulation Suite and Benchmark for Marine Robotics",
+   "title_ja": "OneOcean: 海洋ロボティクス向けデータ駆動型シミュレーション環境とベンチマーク",
+   "summary_ja": "水深測定、データ駆動型の潮流・潮汐、汚染物質拡散場を統合した海洋ロボティクス向けシミュレータOneOceanを提案。潮流下の定点保持、航路追従、海底探査、配管検査、マルチエージェント協調など多岐にわたるタスクベンチマークを提供し、高スループットな実験と実データに即した環境再現を両立した。",
+   "summary_en": "OneOcean is a data-grounded simulation suite and benchmark for marine robotics integrating bathymetry with data-driven currents and tides. It provides a progressive task ladder ranging from station-keeping under currents to multi-agent coverage, balancing visual fidelity, computational throughput, and realistic ocean dynamics.",
+   "authors": [
+    "Shuaijun Liu",
+    "Qifu Wen",
+    "Xingwei Chen",
+    "Xinwen Hu",
+    "Feiyang You",
+    "Sijia Chen",
+    "Ningxin Su"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.DB"
+   ],
+   "tags": [
+    "simulation",
+    "benchmark",
+    "multi-robot"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34925",
+   "image": "figures/2026-11-28/2611.34925.jpg"
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 6,
+   "id": "2611.34914",
+   "group": "general",
+   "title": "Cairn: Object-Centric 3D Trajectory Priors for Steering Frozen VLAs",
+   "title_ja": "Cairn: 凍結VLAモデルを誘導する物体中心3D軌道プライア",
+   "summary_ja": "事前学習済みVLAモデルを凍結したまま、把持物体の3D軌道事前分布を用いて推論時に動作誘導するCairnを提案。シーン点群と指示から障害物を回避し目標姿勢へ至るSE(3)軌道をサンプリングして低レベル制御をガイドすることで、新たな環境レイアウトへの追加データ収集やファインチューニングを不要にした。",
+   "summary_en": "Cairn steers frozen Vision-Language-Action (VLA) models at test time using learned 3D trajectory priors of the held object. By sampling collision-free SE(3) paths directly from scene point clouds and instructions, it guides the low-level policy through new layouts and obstacles without requiring robot fine-tuning data.",
+   "authors": [
+    "Agelos Kratimenos",
+    "Kostas Daniilidis",
+    "Evangelos Chatzipantazis"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "vision-language-action",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34914",
+   "image": "figures/2026-11-28/2611.34914.jpg"
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 7,
+   "id": "2611.34750",
+   "group": "general",
+   "title": "SOLVE: Sparse, Ordered Keyposes Make LLM Agents Versatile and Efficient Robot Manipulator",
+   "title_ja": "SOLVE: スパースな順序付きキーポーズによるLLMエージェントの操作効率化",
+   "summary_ja": "マルチモーダルLLMエージェントが高密度なステップ制御を行う非効率性を解決するため、呼び出しごとにスパースな6自由度キーポーズ列を出力し動作計画器で補間するSOLVEを提案。DROID等のデモが疎なキーポーズに圧縮可能である点に着目し、長距離移動と微細操作を動的に切り替える効率的な制御を実現した。",
+   "summary_en": "SOLVE improves LLM agent efficiency in manipulation by generating sparse, ordered 6-DoF keypose sequences instead of dense per-step actions, using a motion planner for interpolation. This dynamic granularity drastically reduces inference calls while retaining precision for both wide-range motions and fine manipulation.",
+   "authors": [
+    "Xiang Li",
+    "Hongyu Zhou",
+    "Ya-Li Li",
+    "Tao Li",
+    "Rui Zhang",
+    "Junjie Lai",
+    "Weihua Zhang",
+    "Shengjin Wang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "llm-agent",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34750",
+   "image": "figures/2026-11-28/2611.34750.jpg"
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 8,
+   "id": "2611.34862",
+   "group": "general",
+   "title": "BOP-Refer: Benchmark for Monocular 3D and 2D Object Grounding",
+   "title_ja": "BOP-Refer: 単眼3Dおよび2D物体グラウンディングのベンチマーク",
+   "summary_ja": "日常・産業用物体を対象とした初の単眼3D/2D物言語指示グラウンディングベンチマークを構築。主要なVLM17種を評価した結果、最先端モデルでも2Dでは72.6% APを達成する一方、3Dでは12.4% APにとどまることを確認し、現行基盤モデルの単眼3D幾何理解における深刻な課題を浮き彫りにした。",
+   "summary_en": "BOP-Refer is the first benchmark for monocular 3D and 2D grounding of everyday and industrial objects. Evaluating 17 frontier VLMs revealed that while top models achieve 72.6% AP in 2D, they plummet to 12.4% AP in 3D, highlighting a critical deficiency in 3D spatial grounding for current vision-language models.",
+   "authors": [
+    "Tomas Hodan",
+    "Vineet Bhat",
+    "Martin Sundermeyer",
+    "Jonathan Tremblay",
+    "Yash Patel",
+    "Médéric Fourmy",
+    "Stephen Tyree",
+    "Junwen Huang",
+    "Varun Burde",
+    "Martin Cífka",
+    "Eric Brachmann",
+    "Vincent Lepetit",
+    "Stan Birchfield",
+    "Jiri Matas",
+    "Carsten Rother"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.AI",
+    "cs.RO"
+   ],
+   "tags": [
+    "perception",
+    "benchmark",
+    "dataset"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34862",
+   "image": "figures/2026-11-28/2611.34862.jpg"
+  },
+  {
+   "date": "2026-11-28",
+   "rank": 9,
+   "id": "2611.34360",
+   "group": "general",
+   "title": "One Patch, Many Policies: Object-Associated Physical Patch Attacks on Robotic Manipulation",
+   "title_ja": "One Patch, Many Policies: ロボット操作に対する物体連動型物理パッチ攻撃",
+   "summary_ja": "VLAやワールドアクションモデルの視覚脆弱性を突く物理パッチ攻撃手法OAPAを提案。パッチを再最適化することなく、配置先の対象物体を切り替えるだけで特定の操作行動のみを選択的に妨害可能であることを実証し、視覚基盤モデルを用いたロボット操作システムの安全上の脅威を明らかにした。",
+   "summary_en": "OAPA demonstrates a universal and transferable physical patch attack against VLA and world-action models. By coupling patch placement with target objects through differentiable physical compositing, attackers can selectively disrupt specific manipulation tasks without re-optimizing the patch, exposing critical safety risks.",
+   "authors": [
+    "Yiqian Liu",
+    "Yuqi Lin",
+    "Hui Lu",
+    "Jiaming He",
+    "Qi Zhu",
+    "Deyi Ji",
+    "Bing Li",
+    "Kaizheng Wang",
+    "Zhiyuan Zha",
+    "Yi Yu"
+   ],
+   "categories": [
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "vision-language-action",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34360",
+   "image": "figures/2026-11-28/2611.34360.jpg"
+  },
+  {
    "date": "2026-11-27",
    "rank": 0,
    "id": "2611.33579",
