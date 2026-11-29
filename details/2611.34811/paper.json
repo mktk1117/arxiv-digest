@@ -1,0 +1,137 @@
+{
+ "title_ja": "HOG-WAM: 将来勾配予測による世界行動モデルの視覚的頑健性向上",
+ "tldr_ja": "模倣学習において、将来のRGB画像だけでなくHOG特徴量（輪郭・勾配構造）も同時に予測する補助モジュールを導入することで、推論時の計算コストを一切増やすことなく、ノイズや照明変動に強いロボット制御ポリシーを実現しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "HOG-WAMの全体構成（左）と実機Frankaでの成功率（右）です。学習時はRGBと行動に加えて補助的なHOG DiTを非対称アテンションで結合して視覚バックボーンを鍛え、推論時にはHOG DiTを切り離して軽量なRGB→行動生成を行います。ノイズ環境下でも従来法（FastWAM）より大幅に高い成功率を達成しています。",
+  "caption": "Figure 1 : HOG-WAM architecture and real-robot performance. Left. An auxiliary HOG DiT provides future-gradient supervision to the RGB backbone through asymmetric mixed attention during training. Language and proprioception condition all three DiT modules through cross-attention. Inference uses the RGB and action modules. Snowflakes and flames mark frozen and trainable components, and $\\times 30$ denotes transformer depth. VAE denotes variational autoencoder, FFN feed-forward network, and Proj. projection. Right. FastWAM and HOG-WAM success rates on four Franka manipulation tasks under clean and noisy observations, with 25 trials per task, model, and condition. …",
+  "image": "details/2611.34811/F1.jpg"
+ },
+ "overview_ja": "ロボットが画像を見て動作を決める際、将来の観測画像と行動を同時に予測する「世界行動モデル（World-Action Model; WAM）」が注目を集めています。しかし、RGB画像そのものを将来予測のターゲットにすると、物体の形状や位置関係だけでなく、照明の変化や色、テクスチャといった環境依存の外見ノイズにまで表現が過剰適合してしまい、実際の現場でカメラノイズや光の加減が変わるとポリシーが破綻しやすいという課題がありました。\n\nそこで著者らは、古典的な画像特徴量である「HOG（Histograms of Oriented Gradients）」に着目しました。HOGは局所的なエッジの向きや境界線の配置を捉えるため、色や明るさの変動に対して非常に頑健です。著者らは、デモ動画の未来フレームからHOG特徴量を算出し、RGB予測と並行して「未来のHOG」も予測する補助モジュール（HOG DiT）を追加する枠組み「HOG-WAM」を提案しました。\n\nポイントは、このHOG予測モジュールを非対称アテンションでRGBバックボーンに接続し、学習時のみ勾配を逆伝播させて、推論時にはモジュールごと捨ててしまう点です。これにより、推論時の入力は通常のRGB画像のまま、実行速度やパラメータ数を一切犠牲にせずに、視覚バックボーンに「物体の境界や幾何学的構造を重視する表現」を焼き込むことができます。\n\nシミュレーション（RoboTwin 2.0、LIBERO Plus）および実機Frankaロボットを用いた実験により、センサノイズや視点変化などの視覚的乱れが加わった環境下で、ベースラインを明確に上回るタスク成功率を実証しました。",
+ "contributions_ja": [
+  "デモ動画から追加センサや事前学習済みモデルなしで計算できる決定論的な未来HOG特徴量を、世界行動モデルの構造的教師信号として導入したこと。",
+  "学習時は非対称アテンションで視覚表現を洗練させつつ、推論時には完全に切り離して通常のRGB入力・高速推論を維持できるマルチDiTアーキテクチャを提案したこと。",
+  "視覚ノイズを体系的に評価するベンチマーク拡張「RoboTwin-Plus」やLIBERO Plus、4種の実機Frankaタスクにおいて、視覚的乱れに対する高い頑健性を実証したこと。",
+  "RGB入力をHOG入力に置き換えるよりも、RGB入力を維持しながらHOGを予測ターゲットとして補助的に使う方が有効であることをアブレーション実験で明らかにしたこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "RGBだけを予測していては、現場のノイズに耐えられない",
+   "summary_ja": "将来のシーン展開を予測しながら行動を学習する世界行動モデルは有望ですが、RGB再構成だけに頼ると照明や色などの外見要因に過剰適合してしまいます。そこで本研究では、物体の幾何的境界を明示的に捉えるHOG特徴量を未来予測ターゲットとして追加し、推論時の負担なしに頑健な視覚表現を獲得する手法を提案します。",
+   "details_ja": "ロボットの操作タスクでは、対象物を見分けるだけでなく、接触や把持によって空間的な位置関係がどう変化するかを先読みすることが重要です。この予測能力を身につけさせるため、近年ではデモデータから将来の観測画像と行動を同時に予測する世界行動モデル（WAM）の研究が盛んに行われています。\n\n### なぜRGB予測だけでは不十分なのか？\n先行研究であるFastWAMなどは、学習時に将来のRGB画像を予測することで優れた方策を獲得しています。しかし、RGB画像の予測損失は、物体の形状だけでなく、照明条件、表面テクスチャ、色合いといった「操作の本質とは直接関係ない外見情報」にも強く依存します。その結果、展開先の現場でセンサノイズが入ったり照明が変わったりしただけで、ポリシーが機能しなくなる脆さがありました。挿入や積み重ねといったタスクで真に重要なのは、物体同士の局所的な輪郭や境界線の相対関係です。\n\n### なぜ勾配（HOG）なのか？\n局所的なエッジの方向ヒストグラムを正規化して集計するHOGは、コントラストの局所正規化によって絶対的な輝度や色の変化をうまく相殺してくれます。MaskFeatなどの自己教師あり学習でも示されているように、HOGの予測は局所構造の学習に極めて有効です。追加のアノテーションや重い事前学習モデルを使わず、デモ画像から直接・決定論的に計算できる点もロボティクスにとって大きなメリットです。\n\n### なぜ「学習時のみ」の補助信号にするのか？\nもしポリシーへの入力をHOGだけに差し替えてしまうと、色の違いに基づく物体識別（例：「赤いブロックを取って」）ができなくなってしまいます。そこで本手法では、入力にはRGBの豊かな情報を残しつつ、学習時だけ補助的なHOG拡散トランスフォーマー（DiT）を接続してRGB特徴量を鍛え、推論時にはHOGモジュールを丸ごと取り外すアーキテクチャを採用しました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related work",
+   "heading_ja": "拡散モデルによる方策学習と、構造教師信号の系譜",
+   "summary_ja": "拡散モデルやフロー・マッチングを用いたロボット方策が発展する中、本研究は将来予測を方策学習の補助タスクとするWAMの発展形に位置づけられます。特に、自己教師あり学習におけるHOGターゲットの知見と、推論時に切り離せる構造教師の概念を世界モデルへ統合した点が独自性です。",
+   "details_ja": "### 生成モデルとロボットポリシー\n近年のロボット学習では、Diffusion Policyやフロー・マッチング技術を活用して連続的な行動系列を生成する手法が主流となっています。さらに、RT-1/2、Octo、OpenVLA、$\\pi_0$ などの大規模なビジョン・ランゲージ・アクション（VLA）モデルが登場し、多様な環境に適応可能な汎用方策が追求されています。\n\n### 将来予測を取り入れた制御学習\nUniPiやGR-1、DreamZero、MOTUSなどの世界行動モデルは、行動だけでなく「未来の動画」を予測することで環境ダイナミクスを理解します。特にFastWAMは、学習時には未来動画を予測して表現力を高めつつ、推論時には現在観測から即座に行動を生成できる分離構造を提案しました。本研究はこのFastWAMを基盤とし、「未来の何を予測させるべきか」という予測ターゲットの設計を一歩進めたものです。\n\n### 世界モデルにおける構造教師信号\n従来のWAMでも、深度マップや法線ベクトル（TesserAct、Kinema4D、WAM4D）、セマンティックマスク（MaskWAM）、オプティカルフロー（FlowWAM）などを予測ターゲットに組み込む試みがありました。しかし、これらは深度センサの追加や、事前学習された推論器を必要とする場合がほとんどでした。本研究は、MaskFeatが示した「古典的なHOGが自己教師あり表現学習の予測ターゲットとして極めて強力である」という発見に着想を得て、画像から直接計算できる幾何学的ターゲットとしてHOGをWAMに組み込みました。",
+   "figures": []
+  },
+  {
+   "heading": "3 HOG-WAM",
+   "heading_ja": "非対称アテンションでRGB表現を鍛え、推論時は身軽に動かす",
+   "summary_ja": "HOG-WAMは、デモ画像から3チャンネルのHOG特徴画像を生成し、凍結VAEで潜在変数に変換して予測ターゲットとします。RGB DiT、HOG DiT、Action DiTを非対称アテンションで結合し、HOG予測の損失をRGBバックボーンに逆伝播させつつ、推論時にはHOG DiTを完全に除去してRGB観測のみから行動を生成します。",
+   "details_ja": "### 3.1 予測型ポリシー学習の基本設計\nモデルは現在フレームのマルチカメラRGB画像 $I_0$、言語指示 $\\ell$、自己受容感覚（プロプリオセプション）状態 $s_0$ を受け取り、$K$ ステップ先までの行動系列を出力します。FastWAMをベースとしており、動画生成モデルWan2.2-TI2V-5B由来のビジュアルDiTとアクションDiTで構成されます。RGB画像系列は凍結された因果的VAEによって潜在変数空間に射影されます。\n\n### 3.2 未来の勾配ターゲット（HOGラスタ）の生成\n各デモフレームから、以下の手順で決定論的にHOGターゲットを作成します（図 F2 参照）：\n- グレースケール化後、水平・垂直の有限差分から勾配強度と方向を求め、$8\\times 8$ ピクセルのセルごとに9つの方向ビンへ投票します。\n- 重複する $2\\times 2$ セルブロックでL2-Hys正規化を行い、照明やコントラスト変動の影響を低減します。\n- 得られた正規化ヒストグラムから、エネルギー $e_q$ と2次の角度モーメント $c_q, d_q$ の3つの値を抽出し、3チャンネルのラスタ画像 $(2e_q/b - 1, c_q/b, d_q/b)$ を構築します。\n- この画像を、RGBと同じ凍結VAEに入力して潜在変数へと変換します。これにより、追加のエンコーダを用意することなく、RGBと完全に同一の潜在空間フォーマットで勾配構造を扱えます。\n\n### 3.3 非対称アテンション（Asymmetric Attention）\n本手法の真骨頂は、学習時のアテンションマスク設計にあります。モデル内には「RGB DiT」「HOG DiT」「Action DiT」の3つのモジュールが存在します。\n- **情報の流れの制限**：RGBのクエリはRGBのキーにのみアテンションを向けます。一方、HOGのクエリはRGBとHOGの両方のキーを参照できます。そしてActionクエリは、現在フレームのRGBキーのみを参照します。\n- **なぜ推論時にHOGを外せるのか**：ActionおよびRGBの順伝播計算は、HOGのトークンに一切依存していません。しかし誤差逆伝播の際、HOG予測損失 $\\mathcal{L}_h$ からの勾配は、アテンションを通じてRGB DiTのパラメータ $\\theta_v$ へと流れ込みます。つまり、「制御に使うRGBバックボーンの重みを、HOG予測タスクによって幾何学的に洗練させる」ことができ、推論時にはHOG DiTをまるごと捨てて計算量を増やさずに実行できるのです。\n\n### 3.4 共同学習と推論フロー\n学習にはフロー・マッチングを採用し、RGB、HOG、Actionの3つのストリームに対してそれぞれ独立にノイズを付加して同時に速度場を学習します（損失の重みはすべて1）。推論時はHOG DiTを完全に除外し、RGB観測から得られた特徴量をキー/バリューとしてキャッシュし、10ステップのオイラー積分によってAction系列を高速にデノイジング生成します。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "未来勾配教師信号の作成パイプラインです。デモ画像から決定論的なHOG変換を行って3チャンネルの構造ラスタを作成し、RGBと同じ凍結VAEで潜在変数に変換します。HOG DiTはこの潜在変数上の速度場を予測し、その損失が非対称アテンションを通じてRGBバックボーンを更新します。",
+     "caption": "Figure 2 : Construction of future-gradient supervision. Demonstration frames provide deterministic structural targets, encoded by the same frozen VAE as RGB. The HOG DiT predicts velocities over noisy HOG latents, and future frames contribute to the auxiliary loss. Monochrome gradients illustrate local boundaries; the three-channel training raster follows Eq. 2 .",
+     "image": "details/2611.34811/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "視覚ノイズ下で圧倒的な強さを発揮：シミュレーションと実機での検証",
+   "summary_ja": "RoboTwin-Plus、LIBERO Plus、実機Frankaの4タスクで評価を実施しました。HOG-WAMはセンサノイズや視点変化などの視覚的乱れに対して一貫してベースライン（FastWAM）を上回り、特に実機ではクリーン環境で成功率40%から59%、ノイズ環境で17%から24%へと大幅な改善を示しました。",
+   "details_ja": "### 4.1 実験設定とベースライン\n比較対象として、同一アーキテクチャのベースラインであるFastWAMのほか、$\\pi_{0.5}$ やMOTUSを用いました。評価ベンチマークには、50タスクからなるRoboTwin 2.0、多様な環境変動を含むLIBERO Plus（10,030バリアント）、そしてFranka研究用アームによる4種類の実機タスクを採用しました。\n\n### 4.2 RoboTwin-Plusでの視覚ノイズ評価\nRoboTwinのクリーン環境に4種類の画像劣化を加えた「RoboTwin-Plus」を構築して検証しました：\n- **劣化条件**：混合ノイズ（ガウスノイズ＋スペックルノイズ）、暖色フィルタ、露出不足（暗化）、コントラスト低下。\n- **結果**：HOG-WAMは4つの劣化条件すべてで最高成功率を記録しました。特に混合ノイズ下では、FastWAMが78.86%に落ち込んだのに対し、HOG-WAMは82.86%を維持しました。クリーン環境や通常のランダム化環境でもFastWAMと同等の高い性能を示しており、ノイズ耐性を高めたことによる副作用（ペナルティ）がないことが分かります。\n\n### 4.3 LIBERO Plusでのカテゴリ別分析\nLIBERO Plus全体では、成功率が74.49%から75.26%へ向上しました。特に効果が顕著だったのは「センサノイズ」（74.14% → 78.89%、+4.75ポイント向上）と「カメラ視点の変化」でした。一方で、背景や照明の大幅な変化では微減または同等にとどまり、局所的な幾何境界を保持するHOGの特性がそのまま結果に反映されています。\n\n### 4.4 実機Frankaマニピュレーション\n実機では「ブラケットの反転」「野菜のかご入れ」「ブロックの積み重ね」「シリンダーの挿入」の4タスクを評価しました（各タスク25試行、計400試行）：\n- **クリーン環境**：FastWAMの平均成功率40%に対し、HOG-WAMは**59%**へと大幅に向上しました。特にミリ単位の精度が求められる「ブロック積み」では32%から80%へと劇的に改善しました。\n- **ノイズ環境**：合成混合ノイズを加えたテストでは、FastWAMの17%に対し、HOG-WAMは**24%**を達成しました。実機カメラ特有のノイズや曖昧さに対しても、幾何構造を意識した視覚バックボーンが極めて有効に機能しています。\n\n### 4.5 アブレーション：RGBをHOGに置き換えてはダメなのか？\n「そもそも入力を最初からHOGにしてしまえばよいのでは？」という疑問に対し、入力と予測ターゲットの両方をHOGに置き換えた「RGB-to-HOG」モデルを比較しました。結果として、RGB-to-HOGは背景や照明の変化には強かったものの、言語指示に含まれる物体の色識別ができなくなり、総合性能では大きく劣る結果となりました。**入力には色や外見を残すRGBを使い、補助予測ターゲットとしてHOGを与える**というHOG-WAMの分離設計がベストであることが裏付けられました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "実機Frankaで評価した4つのマニピュレーションタスク（ブラケット反転、野菜配置、ブロック積み上げ、シリンダー挿入）です。上段がメインカメラのRGB観測画像、下段がその勾配画像です。接触やアライメントが成否を分けるタスクにおいて、境界線の正確な把握が成否を大きく左右します。",
+     "caption": "Figure 4 : Franka manipulation tasks. Columns show bracket reorientation, produce placement, block stacking, and cylinder insertion. The upper row contains initial main-camera RGB observations from recorded demonstrations; the lower row shows gradients of the same images. These monochrome displays illustrate local boundaries; training uses the HOG-derived raster defined in Sec. 3.2 .",
+     "image": "details/2611.34811/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Discussion",
+   "heading_ja": "なぜこれほど効くのか？構造教師と外見情報の適切な役割分担",
+   "summary_ja": "本研究の成功の鍵は、「観測入力」と「学習ターゲット」の役割を明確に分けた点にあります。HOGは決定論的かつ軽量に幾何学的構造を学習させる手段として機能し、シミュレーション以上に実機実環境での大きなアドバンテージを生み出しました。",
+   "details_ja": "本研究の結果が示している最も重要な示唆は、「ロボットが見るべき情報（入力）」と「モデルが予測を試みるべき情報（学習目的）」を一致させる必要はない、ということです。\n\n入力をHOGにしてしまうと、人間からの「赤いリンゴを掴んで」といった色に基づく指示へのグラウンディングが破綻します。したがって、入力にはRGBの全情報が必要です。一方で、RGBのピクセル値だけを予測目標にすると、モデルは影の落ち方や微細な反射など、制御に不要な外見情報のモデリングに容量を奪われてしまいます。\n\nHOGを補助的な予測ターゲットとして課すことで、エンコーダは「物体の輪郭が次にどう動くか」を強く意識した特徴表現を獲得します。さらに、この補助モジュールが推論時には不要であるため、計算リソースやレイテンシが厳しく問われる実ロボット制御において、追加コストゼロで性能向上を享受できる点は極めて実践的です。実機実験においてシミュレーション以上のゲインが得られたことも、現実のカメラ画像がいかに微小なノイズや外見の揺らぎを含んでいるかを物語っています。",
+   "figures": []
+  },
+  {
+   "heading": "6 Conclusion",
+   "heading_ja": "まとめ：余分な推論コストゼロで、現場に強いロボット方策を作る",
+   "summary_ja": "HOG-WAMは、決定論的な未来HOG予測と非対称アテンションを導入することで、推論構造を変えずに視覚的頑健性を大幅に引き上げました。シミュレーションおよび実機での検証により、補助的な幾何構造学習の有効性が強く支持されました。",
+   "details_ja": "本論文では、世界行動モデル（WAM）の視覚的頑健性を高める新しい学習フレームワーク「HOG-WAM」を提案しました。\n\nデモ動画から得られる勾配情報（HOG）を未来予測の教師信号とし、非対称アテンションを持つ補助DiTを通じてRGBバックボーンを正則化することで、推論時の計算負荷を一切増やすことなく、ノイズや視点変化に対する強い耐性を獲得することに成功しました。\n\nRoboTwin-Plus、LIBERO Plus、そして実機Frankaでの広範な実験により、特にセンサノイズ環境や精密なアライメントが求められる実機タスクにおいて、顕著な成功率向上が確認されました。今後のロボット世界モデルの設計において、「どのような補助予測タスクで視覚表現を鍛えるか」というターゲット設計の重要性を示す有益な知見と言えます。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix B Training and evaluation details",
+   "heading_ja": "付録：RoboTwin-Plusのノイズ設計と学習・推論の詳細",
+   "summary_ja": "付録では、視覚的乱れを検証するための画像劣化オペレータ（混合ノイズ、暖色、減光、低コントラスト）の詳細な数式と、推論時にRGB DiTとAction DiTのみでポリシーを実行する具体的なパイプラインが解説されています。",
+   "details_ja": "### RoboTwin-Plusにおける画像劣化オペレータの実装\nRoboTwin-Plusでは、8ビットRGB画像に対してエンコード直前に以下の変換を施しています（図 F5 参照）：\n- **混合ノイズ（Mixed noise）**：標準偏差10の加法的ガウスノイズを加えた後、標準偏差0.05の乗法的スペックルノイズを乗算し、$[0, 255]$ にクリップします。ピクセルおよびチャンネルごとに独立してサンプリングされます。\n- **暖色フィルタ（Warm filtering）**：RGBチャンネルそれぞれに $(1.05, 0.955, 0.92)$ の係数を乗算して色温度を変化させます。\n- **露出不足（Underexposure）**：輝度値に $2^{-0.5} \\approx 0.707$ を乗算し、画像全体を暗くします。\n- **コントラスト低下（Reduced contrast）**：中間グレー値（127.5）からの偏差を $0.80$ 倍に圧縮します。\n\n### 学習ハイパーパラメータと推論手順\n- **学習設定**：RoboTwinでは50タスク計27,500デモ、バッチサイズ1,024、AdamWオプティマイザを用いて約29,000ステップ学習しました。損失の重みはRGB、HOG、Actionすべて等しく $\\lambda=1$ です。\n- **推論時の実行**：推論時にはHOG DiTおよび未来トークンが完全に省略されます。現在のRGB観測フレームから得られるKey/Valueは1回だけ計算されてキャッシュされ、10ステップのフロー積分によってAction系列（32ステップ分予測し、最初の24ステップを実行）を生成します。これにより、FastWAMと全く同じ実行時間とメモリフットプリントで動作します。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "RoboTwin-Plusで導入された4種類の観測ノイズ条件（左）と、推論時のポリシー実行パイプライン（右）です。推論時にはHOG DiTが完全に除外され、RGB DiTとAction DiTのみで動作するため、余計な計算コストがかかりません。",
+     "caption": "Figure S1 : RoboTwin visual-corruption extension (RoboTwin-Plus). Clean observations are shown separately from the four corruption conditions. A single corruption operator modifies the RGB observation before visual encoding, preserving the manipulation objective and nonvisual conditioning. Mixed noise, warm filtering, underexposure, and reduced contrast probe complementary forms of visual distribution shift. Each completed evaluation comprises 50 tasks with 100 valid episodes per task, model, and condition; the RoboTwin-Plus score averages success across the four conditions.",
+     "image": "details/2611.34811/F5.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「入力」と「予測ターゲット」を切り離す設計思想：入力は識別性の高いRGBのまま維持し、予測目標にHOGのような幾何構造を与えることで、表現の過剰適合を防げる。",
+  "非対称アテンションによる学習時のみの補助モジュール化：推論時のパラメータ数やレイテンシを一切増やさずにバックボーン表現だけを強化できるため、ロボット実機への展開に極めて実用的。",
+  "シミュレーション以上に実機で効く：幾何学的境界を捉える正則化は、現実世界のカメラノイズやライティングの微妙な揺らぎに対して、シミュレータ以上の強力な耐性をもたらす。"
+ ],
+ "limitations_ja": [
+  "学習時の計算コスト増加：HOG DiTを追加して同時にフロー・マッチングを学習するため、学習時のメモリ消費量とトレーニング時間はベースラインより増大する。",
+  "背景やグローバルな照明変化への効果は限定的：HOGは局所コントラスト正規化を行うためセンサノイズや視点変化には強いが、背景全体が劇的に変わるようなシフトに対してはRGBベースラインと同等にとどまる。",
+  "実機実験のタスクカバレッジ：実機Frankaでの評価は4タスク（各25試行）であり、シリンダー挿入タスクではノイズ環境下で両ポリシーとも成功率0%になるなど、高精度な嵌合作業における限界も残されている。"
+ ],
+ "keywords": [
+  "World-Action Models",
+  "Histograms of Oriented Gradients",
+  "Diffusion Policy",
+  "Visual Robustness",
+  "Robotic Manipulation"
+ ],
+ "id": "2611.34811",
+ "title": "HOG-WAM: Improving Visual Robustness through Future Gradient Prediction",
+ "authors": [
+  "Boxuan Dong",
+  "Yupeng Qian",
+  "Ying Wu",
+  "Heshuai Li",
+  "Junhao Tan",
+  "Zhenxiong Tan",
+  "Weijia Wu",
+  "Weihao Yu"
+ ],
+ "date": "2026-11-29",
+ "group": "focus",
+ "tags": [
+  "world-model",
+  "imitation-learning",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.CV",
+  "cs.AI",
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2611.34811",
+ "pdf_url": "https://arxiv.org/pdf/2611.34811",
+ "summary_ja": "観測と行動を同時予測する世界行動モデル（WAM）の視覚的外乱に対する脆弱性を克服するHOG-WAMを提案。学習時に将来のHOG（輝度勾配ヒストグラム）を予測する補助モジュールを追加し、幾何構造の監視信号で視覚表現を強化する。推論時は追加計算を伴わず、RoboTwin-Plus等の視覚劣化ベンチマークで高いロバスト性を実証した。",
+ "generated": "2026-11-29",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2611.34811"
+}
