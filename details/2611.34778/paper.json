@@ -1,0 +1,152 @@
+{
+ "title_ja": "エージェント型ロボティクスに向けて: ロボット利用エージェントのハーネス設計に関する大規模調査",
+ "tldr_ja": "VLMの推論力とVLA/WAMの精密制御を繋ぐ「ポリシーハーネス」の設計空間を47万回以上のロールアウトで体系的に検証し、モデルの重みを一切更新せずに最大42.8ポイントの成功率向上を達成する設計指針「X-Harness」を確立しました。",
+ "hero_figure": {
+  "key": "F4",
+  "caption_ja": "推論遅延と制御周期のトレードオフ、および閉ループコードの優位性を示す図です。(a)ではVLMを逐次呼び出す手法が待機時間でロボットの動作を停滞させるのに対し、事前に書かれたオフラインコードがネイティブな制御速度（10〜20Hz超）を維持しつつ高い成功率を達成すること、(b)では状態フィードバックに基づく閉ループ処理が開ループ計画を圧倒することが示されています。",
+  "caption": "Figure 4: Study 3 / Takeaway 3: Pre-written closed-loop code runs at native control rate, whereas in-episode VLM calls stall the robot. (a) Test success vs. VLM-wait-adjusted step rate (gray band: simulator rate; ovals: group means $+$ and spreads). In-episode VLM calls pull step rates far below native control rates, whereas evolved Offline policy code (gold) runs at full speed with high success. (b) Closed-loop code checking live feedback far beats open-loop fixed plans on RoboMME (Flash). (c) Before evolution, a corrective guard aids weaker coders. (d) Multi-turn per-episode refinement beats a single draft (bold: significant; gray: not run; 95% CIs).",
+  "image": "details/2611.34778/F4.jpg"
+ },
+ "overview_ja": "近年、視覚言語モデル（VLM）を用いたロボット制御が盛んに研究されています。VLMは文脈理解や長期推論に長けているものの、3次元の把持姿勢を直接当てるような精密な動作は苦手です。一方で、視覚言語行動モデル（VLA）や世界行動モデル（WAM）は滑らかで高速な精密制御が得意ですが、配置のズレなどのドメインシフトや記憶を要する長期タスクでは簡単に失敗してしまいます。そこで両者の強みを組み合わせる「ポリシーハーネス（接続インターフェース）」が注目されていますが、その設計空間は膨大で、同じモデルを用いてもハーネスの設計次第で成功率が数十ポイントも乱高下してしまいます。\n\n既存研究ではAPI費用や計算資源の制約から単一の設計に留まることが多く、何が本質的に有効なのかは未解明でした。そこで本研究は、8つのベンチマーク（267タスク）、6種類のVLM、15種類のVLA/WAMチェックポイントを網羅し、4,000以上の設定と47万回を超えるロールアウトによる前例のない大規模実験を敢行しました。VLM側からの設計（アクション空間、知覚ツール、呼び出しタイミング、コード構造）と、VLA側からの設計（適材適所のルーティング、コード進化、実行時階層）の7つの実証研究を通じて、モデルの能力差に応じた最適なハーネス設計指針を明らかにしました。\n\nその結果得られたベストプラクティスを統合したリファレンスレシピ「X-Harness」は、一切のモデル重みの更新なしでベースポリシーの成功率を最大+42.8ポイント引き上げ、実機の双腕ロボットへのゼロショット転移にも成功しました。",
+ "contributions_ja": [
+  "8つのシミュレーションベンチマーク（267タスク）にわたり、4,000以上の設定と47万回以上のロールアウトを実施した過去最大規模のハーネス評価基盤とログをオープンソース化しました。",
+  "VLMのコード記述力とVLAの低レベル制御能力の双方に合わせた、7つの体系的なハーネス設計ガイドラインを実証的に導出しました。",
+  "設計指針を統合し、モデルの追加学習なしで既存のベースポリシーを大幅に強化する実用レシピ「X-Harness」を提案・検証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "VLMの推論とVLAの運動制御をつなぐ「ハーネス」の重要性",
+   "summary_ja": "VLMの認知・推論力とVLA/WAMの精密制御を組み合わせるエージェント型ロボットにおいて、両者を仲介する「ポリシーハーネス」の設計が成否を大きく左右します。本研究は47万回以上のロールアウトを通してハーネスの設計空間を徹底検証し、モデルの能力差に適応した包括的な設計指針を導き出しました。",
+   "details_ja": "近年のVLMは優れたシーン理解やツール利用能力を示しますが、長考させたとしても3Dの把持姿勢（グリッパーの位置・姿勢）を正確に予測することは難しく、さらにループ内で逐次呼び出すと通信遅延でロボットの動きが止まってしまいます。対照的に、VLA（Vision-Language-Actionモデル）やWAM（World-Actionモデル）は訓練済みタスクを滑らかかつ高速に動かせるものの、対象物の位置が変わるといった環境のドメインシフトや、過去の出来事を覚える長期記憶タスクにはめっぽう弱いという弱点があります。\n\n例えば、代表的なVLAである$\\pi_{0.5}$は標準のLIBEROベンチマークで95%以上の成功率を誇りますが、物体の配置が変わるLIBERO-PROでは約25%まで急落してしまいます。そこで、VLMの認知・推論能力とVLA/WAMの精密制御、さらに移動プリミティブ（把持位置へ手先を動かす基本関数）を適切に組み合わせる「ポリシーハーネス」が必要になります。\n\nしかし、ハーネスの設計空間（VLMに何を渡し、どのようなコードを書かせ、いつ介入させるか）は何千通りも存在し、同じモデルを使っても設計の違いだけで成功率が数十ポイントも変わってしまいます。従来の研究はAPI費用や評価コストの高さから特定の単一設計に依存しがちでした。本研究では、この設計指針を確立するために8つのベンチマーク、6つのVLM、15のVLA/WAMを用いた47万回以上のロールアウトを実施し、7つの体系的な設計原則を明らかにしました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "プログラム制御から階層型VLM-VLAシステムまでの系譜",
+   "summary_ja": "Code as Policiesなどのコード生成によるロボット制御や、近年のVLMプランナーと低レベルVLAを組み合わせる階層型アプローチが研究されています。本研究はこれらを統一的に扱い、特定の構造に縛られずにモデルの凍結（重み更新なし）前提で最適な連携インターフェースを網羅的に探究しています。",
+   "details_ja": "プログラムによるロボット制御は、知覚APIと動作プリミティブをPythonコードとして生成する「Code as Policies」や「ProgPrompt」、3D制約を記述する「VoxPoser」や「ReKep」から始まりました。最近では、実行環境と対話しながらツールを呼び出す自律エージェント型のアプローチへと発展しています。\n\n一方、低レベルの感覚運動制御を担うVLAやWAMは急速に進歩していますが、学習分布外のシフトや記憶課題に弱いという課題を抱えています。これに対し、上位にVLMプランナーを置いてサブゴール指示や失敗復帰を担当させる階層型システムが提案されていますが、多くは特定の固定アーキテクチャを提案するか、単一のベンチマークでの比較に留まっていました。\n\n本研究は、これら先行研究の枠組みを8つのベンチマーク（267タスク）にわたって統合し、開ループ計画、自由記述コード、5種類のシンボリックテンプレート、コードの自己進化、そして実行時介入のあり方を同一プロトコル下で横断的かつ体系的に比較した初の研究です。",
+   "figures": []
+  },
+  {
+   "heading": "3 Study Design",
+   "heading_ja": "47万ロールアウトを支える大規模評価プロトコルと構成要素",
+   "summary_ja": "ポリシーハーネスを構成する5つの要素（コンテキスト、ツール、ポリシーコード、事前進化、実行時階層）を定義しました。8つのシミュレータ環境、267タスク、多様な最新VLMと15種のVLAを用いて厳密な統制実験を実施しています。",
+   "details_ja": "### 3.1 ポリシーハーネスの5つの構成要素\nポリシーハーネスは、以下の5つのモジュールから構成されます。\n- コンテキスト（Context）: 指示文、カメラ画像/動画、ツール出力、および「右とはロボットから見た右を指す」といったタスク固有の約束事を記したタスクノート。\n- ツール（Tools）: 物体検出・セグメンテーション・追跡を行う「知覚ツール」、グリッパーの開閉や目標姿勢への軌道生成を行う「動作プリミティブ」、そして言語サブゴール（例:「赤いブロックを掴む」）を受け取って精密操作を行う「VLAツール」。\n- ポリシーコード（Policy code）: VLMが事前に生成するPythonコード。環境の生データを読み込んで分岐・再試行する閉ループ型と、固定手順をなぞる開ループ型があります。\n- 事前進化（Pre-test evolution）: テスト前に少数の訓練エピソード（基本10回）を実行し、失敗ログをもとにVLMがコードを修正・改善するプロセス。\n- 実行時階層（Run-time tier）: テスト時のVLM呼び出し方針。VLMを全く呼ばない「Offline」、失敗検知時のみ呼ぶ「Semi-online」、全サブゴールごとに呼ぶ「Full-online」の3階層。\n\n### 3.2 ベンチマーク、モデル、プロトコル\n評価対象には、記憶を問うRoboMME、ドメインシフトを課すLIBERO(-PRO)、双腕操作のRoboTwin 2.0、長手番家庭環境のRoboCasa365、純粋なRGB入力のみのRoboDojoなど計8つのベンチマーク（267タスク）を採用しました。評価モデルにはClaude Opus 5.5やGemini 3.8 Flashなどの最新クラウドVLM、エッジ向けローカルモデル、および$\\pi_{0.5}$を含む15種類の凍結済みVLAチェックポイントを配備しました。全設定においてシミュレータの正解物体姿勢（Ground-Truth）は一切カンニングせず、RGB-D知覚モデルのみで現実的なパイプラインを再現しています。",
+   "figures": []
+  },
+  {
+   "heading": "4 Starting from VLMs",
+   "heading_ja": "VLMのポテンシャルを最大限に引き出すコード設計と知覚連携",
+   "summary_ja": "VLMに直接3D把持姿勢を出力させると失敗しますが、言語サブゴールや知覚ツール呼び出しを仲介させると性能が劇的に改善します。また、実行時にVLMを逐次呼び出すと激しい遅延が生じるため、事前に閉ループPythonコードを生成させておく設計が極めて有効です。",
+   "details_ja": "### 4.1 VLMのアクションレベル：姿勢予測は任せるな\nVLMに3Dグリッパー姿勢を直接推論させると、たとえClaude Opusのような最強モデルに長考させてもほとんど失敗します。VLMの役割は「赤いカップを掴め」といった言語サブゴールを出力してVLAに委ねるか、画像上の2D目標点をマーキングする（target-marked sub-goals）形式にするのが最も効果的です。また、3D知覚ツールと動作プリミティブを呼ぶコードを書かせる方法も有効で、特にVLAが崩壊しやすいドメインシフト下ではOpusに3Dプリミティブを直接扱わせた方が高い成功率を示しました。\n\n### 4.2 コンテキストと知覚ツール：コード生成前の検出が効く\n動画の全フレーム履歴とタスクノートを与えることが長期記憶タスクには不可欠です。また、生の画像から直接コードを書かせると「色しきい値」のような脆いピクセル処理を書きがちになります。コードを書かせる前にGrounding DINOなどの物体検出器を走らせ、検出結果のバウンディングボックスをプロンプトに含めておくことで、Opusの成功率が大幅に向上しました。さらに正確な深度情報は3Dツールを強化しますが、VLAをツールとして併用するコードであれば、単眼深度推定の幾何誤差もVLAのRGB制御が吸収してくれるため頑健です。\n\n### 4.3 VLMの呼び出しタイミング：インループ呼び出しは止まる\nループ内で毎回VLMを呼ぶ設計は、通信待ち時間によって実質的な制御周期が数Hz以下に低下し、ロボットの動きを硬直させます。一方、事前にVLMが書いた「閉ループ状態遷移コード」をOfflineで実行すれば、VLM待ち時間ゼロで本来の制御速度（10〜20Hz以上）を維持できます。ライブ画像やグリッパー状態をコード側で直接チェックして再試行させることで、開ループな固定計画よりも遥かに高い成功率を達成しました。\n\n### 4.4 コードの形式：強いモデルには自由記述Pythonを\nFlashのような軽量モデルには行動木（Behavior Trees）やPDDLなどの固定テンプレートが有効なガイドになります。しかし、SonnetやOpusのような優秀なコーディング能力を持つVLMに対しては、自由記述のPythonを書かせた方が柔軟な状態マシンを自発的に構築し、タスクの変更にも適応できることがわかりました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "VLMの呼び出し頻度と動作速度、および閉ループコードの効果を比較した図です。(a)ではインループ呼び出しが実質的な制御速度を大幅に低下させるのに対し、オフラインコードは高速かつ高精度であることを示しています。(b)ではRoboMMEにおいて閉ループコードが開ループ計画を有意に上回ること、(c)(d)では事前進化前の軽量モデルに対するガードや反復修正の有効性が示されています。",
+     "caption": "Figure 4: Study 3 / Takeaway 3: Pre-written closed-loop code runs at native control rate, whereas in-episode VLM calls stall the robot. (a) Test success vs. VLM-wait-adjusted step rate (gray band: simulator rate; ovals: group means $+$ and spreads). In-episode VLM calls pull step rates far below native control rates, whereas evolved Offline policy code (gold) runs at full speed with high success. (b) Closed-loop code checking live feedback far beats open-loop fixed plans on RoboMME (Flash). (c) Before evolution, a corrective guard aids weaker coders. (d) Multi-turn per-episode refinement beats a single draft (bold: significant; gray: not run; 95% CIs).",
+     "image": "details/2611.34778/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Starting from VLAs",
+   "heading_ja": "VLAの弱点を補い、コードの事前進化と選択的レスキューで救う",
+   "summary_ja": "ハーネスはVLAが苦手とする長期記憶や幾何的一般化で最大の威力を発揮し、得意なタスクでは直接VLAに委譲します。事前の「コード進化」は4ラウンド程度で大部分の性能を引き出し、テスト時の失敗検知によるマルチターン・レスキューが費用を抑えつつ高い回復力を示しました。",
+   "details_ja": "### 5.1 ハーネスがVLAを助ける領域\n学習分布内の単純な把持タスクでは、ファインチューニングされたVLAが最も確実です。そのため、進化したコードは不要な介入を避け、処理をそのままVLAに丸投げします。ハーネスが本領を発揮するのは、VLAに欠けている「長期記憶（RoboMME）」「物体の位置ズレに対する3Dプリミティブ支援（LIBERO-PRO）」「多段階推論（VLABench）」が求められる場面です。ベースとなるVLAが弱く、コードを書くVLMが強いほど、ハーネスによる改善幅は劇的に跳ね上がります。\n\n### 5.2 ポリシーコードの事前進化と回帰チェック\nテスト環境を走らせる前に、少数の訓練エピソードでコードを自己修正させる「事前進化」を行うと、わずか4ラウンドで性能向上の大部分が獲得され、8ラウンドでほぼ飽和します。訓練時のシミュレータ内部診断情報を使わず、単なる動作ログと成否判定だけでも十分な進化が可能です。極めて重要なのは「回帰チェック（Selection Gate）」です。訓練成功率が向上した改訂案のみを採択するチェックを挟まないと、未検証の修正によってテスト精度が低下してしまいます。\n\n### 5.3 実行時におけるVLMの介入方針\n全ステップでVLMを呼ぶ「Full-online」は性能こそ高いものの、APIトークン消費と遅延が莫大です。一方で、失敗検知時にコード全体を別のVLM生成コードに一発で置き換える「ワンショット・テイクオーバー」は、せっかく進化したコードを壊してしまい逆効果になることが多いと判明しました。最も優れたアプローチは、物理的な失敗トリガーが引かれたときだけVLMを呼び出し、1ステップずつ状況を確認しながら回復動作を指示する「Semi-onlineマルチターン・レスキュー」です。これにより、半数以上の正常エピソードはVLM呼び出しゼロのOfflineで素早く完遂させつつ、トークン消費量を42%削減してFull-onlineと同等の成功率を達成しました。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "コードの事前進化ラウンド数と回帰チェックの重要性を示す図です。(a)では4ラウンドで性能が急上昇し8ラウンドで飽和すること、(b)では初期性能の低い軽量モデルほど進化の恩恵が大きいことが示されています。(c)では回帰チェック（gate）を外すと性能が劣化すること、シミュレータ診断情報がなくても進化が機能することが示され、(d)ではワンショット進化だけでも多くの環境でプラスに働くことが確認できます。",
+     "caption": "Figure 7: Study 6 / Takeaway 6: A few rounds of pre-test evolution, guarded by a regression check, lift weak and strong VLMs alike. (a) Offline test success across rounds (0: initial code; faint: 21 runs; bold: benchmark means) rises steeply by round 4 and plateaus by round 8. (b) Weaker coders (Flash, Sonnet) gain more by round 8, narrowing the gap to Opus. (c) Dropping the regression check hurts test success on RoboDojo (top, GPT-6 Astra); training-only selection generalizes to blind RoboCasa365 tests (middle, Opus); and evolution stays strong without simulator diagnostics (bottom). (d) One-shot evolution improves nearly all settings (bold: significant).",
+     "image": "details/2611.34778/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Do the Takeaways Compose?",
+   "heading_ja": "7つの知見を統合した「X-Harness」の圧倒的汎用性",
+   "summary_ja": "導出された7つの設計原則を統合した「X-Harness」は、モデル重みを固定したまま8つのベンチマークすべてで公式リーダーボードを上回る成果を上げました。未見のシードや極端な視覚ノイズ、さらにローカルエッジ環境や実機双腕ロボットへの転移でも極めて頑健に動作します。",
+   "details_ja": "### 6.1 ベンチマーク統合とスケーリング\nこれまで得られた知見（事前知覚の提供、自由記述の閉ループPython、4〜8ラウンドの回帰チェック付き進化、トリガー連動のSemi-onlineレスキュー）を統合した参照レシピが「X-Harness」です。一切の重み学習なしで、全267タスクにおいてベースとなるVLAを大幅に上回りました。特に記憶課題や配置変化において最大+42.8ポイントの劇的な改善を達成しています。RoboCasa365などの長手番タスクでは、上位VLMによる候補プールから選抜したコードを動かすことで、公式リーダーボードを大きく塗り替えました。\n\n### 6.2 未見シード・視覚変化への適応とエッジ展開\n訓練で見ていない2,000回以上の未知テストシードに対しても、性能を落とすことなく高い汎化性を示しました。SimplerEnvの過酷な見た目変化（Variant Aggregation）環境でも性能が劣化せず、Pure-RGB環境下でも単眼深度補正と組み合わせることで高い成功率を維持しました。\nさらに、API通信を行わない完全なエッジ環境の検証として、ローカルで動作する量子化オープンモデル「Qwen3.6-35B」を用いたレスキュー機構も構築しました。驚くべきことに、進化済みのOfflineコードを単体で動かすだけでもローカルVLMによる逐次レスキューを上回る性能を発揮し、ゼロAPI・低遅延の強力なエッジロボット制御が可能であることが実証されました。",
+   "figures": [
+    {
+     "key": "F13",
+     "caption_ja": "Pure-RGB RoboDojo環境におけるベースVLA単体（失敗）とX-Harness Semi-online（成功）の定性比較です。(a)のブロック整列では、VLA単体が片腕を遊ばせて失敗するのに対し、X-Harnessは双腕でバーを掴んで綺麗に整列させています。(b)の順序指定の注ぎ動作でも、指定通りの色の順番を完璧に遂行しています。",
+     "caption": "Figure 13: Paired qualitative rollouts on Pure-RGB RoboDojo (WALL-OSS-1.0-lite): VLA Alone (Fail) vs. X-Harness Semi-online (Pass) at five key action milestones. Identical unseen test layouts overlaid with cumulative 2D motion tracks (coral: VLA alone; emerald: X-Harness Semi-online), detected object/target bounding boxes, and episode-progress bars. (a) align_blocks (Open): dual-arm bar grasp aligns all blocks flush, whereas VLA alone pokes one block with an idle right arm. (b) pour_by_language (Open / Multi-Step): sequential purple $\\to$ red $\\to$ cyan pouring vs. looping and dropping the first bottle. …",
+     "image": "details/2611.34778/F13.jpg"
+    },
+    {
+     "key": "F14",
+     "caption_ja": "長手番なRoboCasa365環境におけるAwomo-0.5Iモデルの定性比較です。(a)食洗機への食器投入や(b)フルーツの水洗いなど、VLA単体では途中でドロップや停止してしまう複雑なタスクを、X-Harnessはサブゴール分解と状態監視によって最後まで破綻なくやり遂げています。",
+     "caption": "Figure 14: Paired qualitative rollouts on RoboCasa365 (Awomo-0.5I): VLA Alone (Fail) vs. X-Harness Semi-online (Pass) at five key action milestones. Identical test seeds overlaid with cumulative 2D motion tracks (coral: VLA alone; emerald: X-Harness Semi-online), detected target-object bounding boxes, and episode-progress bars. (a) LoadDishwasher (Fixed-Base): loads mug and bowl, pushes the rack in, and shuts the door flush vs. stalling over the open rack. (b) WashFruitColander (Fixed-Base): loads all three fruits into the colander, rinses under the faucet stream, and shuts the water off vs. dropping the third fruit and spinning away. …",
+     "image": "details/2611.34778/F14.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "実機双腕ロボット「YAM」へのゼロショット展開検証",
+   "summary_ja": "シミュレーションで得られた知見はそのまま実機にも通用します。深度センサやカメラキャリブレーションを持たない実機の双腕ロボットにおいて、X-Harnessで進化したオフラインコードが遅延1ms未満で完璧な記憶・計数タスクを成し遂げました。",
+   "details_ja": "X-Harnessの最大の強みは、高レベルのポリシーコードと低レベルのVLA制御が綺麗に疎結合されている点です。これにより、VLAの重みや低レベル安全コントローラに一切手を加えることなく、実機ハードウェアへそのまま移植できます。\n\n補足実験として、3台の非キャリブレーションRGBカメラと14自由度エンコーダを備えた双腕ロボット「YAM」を用いて検証が行われました。深度センサも逆運動学ソルバーも使わず、タスク適応型$\\pi_{0.5}$サーバーを言語サブゴールで駆動する構成です。検証タスクとして、箱の中身を覚えて後から開ける「2箱物体記憶タスク」と、LEDの点滅回数を数えて豆をすくう「LED計数スプーンタスク」を実施しました。\n\nGemini 4 Argonで事前進化させたオフラインコード（テスト時VLM呼び出し0回、意思決定遅延1ms未満）を実行したところ、外乱や物体の位置ズレ、言い回しの変化があっても100%の成功率を達成しました。さらに、必要な記憶手がかりが提示されなかった場合には誤動作を起こさずに100%安全に実行を拒否（Refusal）するなど、極めて信頼性の高い物理制御が確認されました。",
+   "figures": [
+    {
+     "key": "F17",
+     "caption_ja": "実機の双腕ロボット「YAM」におけるX-Harnessの動作実証です。(a)では蓋付きの箱を開けてバナナの場所を記憶し、遮蔽後に正しい箱だけを開ける記憶タスク、(b)では緑色LEDの点滅回数（3回）を視覚的にカウントして正確に3回豆をすくってボウルに移すタスクを、オフラインコードからVLAサブゴールを呼ぶことで完全自律遂行しています。",
+     "caption": "Figure 17: Real-robot visual grounding, memory tracking, and sub-goal execution on a bimanual YAM platform. (a) Offline replay on a blind-test Two-Bin Object Memory recording ( “find the banana” ): policy code lifts both lids, remembers the occluded target bin, and uncovers the banana ( $100.0\\%$ perturbed accuracy under RGB + DINO/SAM, $0.0\\%$ wrong-bin openings; Table 37 ). (b) Live physical LED-Counted Bean Scooping rollout (3 green blinks $\\to$ 3 scoops) driving the unmodified adapted- $\\pi_{0.5}$ server via language sub-goals across all three scoop-and-pour cycles.",
+     "image": "details/2611.34778/F17.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "VLMに3D把持姿勢を直接推論させてはならず、言語サブゴール（＋2D目標マーキング）でVLAに委ねるか、事前検出付きの3D動作プリミティブを呼ばせるべきです。",
+  "推論遅延によるロボットの硬直を防ぐため、実行時にVLMを毎ステップ呼ぶのではなく、状態監視と再試行処理を含んだ閉ループPythonコードを事前に生成・実行するのが最も高速かつ堅牢です。",
+  "コードの自己進化は4〜8ラウンドでほぼ飽和しますが、性能劣化を防ぐための回帰チェック（Selection Gate）がテスト時の汎化性能を担保する上で不可欠です。",
+  "実行時のVLM介入は、一括置き換え（One-shot takeover）ではなく、物理的失敗トリガーに基づくステップ単位の多対話レスキュー（Multi-turn rescue）に絞ることで、コストを激減させつつ最高性能を維持できます。"
+ ],
+ "limitations_ja": [
+  "知覚パイプライン（Grounding DINO、SAM 2など）の検出精度に依存しており、完全に未知の物体や重度の遮蔽下での知覚エラーがシステム全体のボトルネックになる可能性があります。",
+  "シミュレーション上の事前進化には失敗ログを収集するための試行環境が必要であり、完全に実機のみで進化ループを回すには安全監視や自動リセットのコストが課題となります。",
+  "今回の実機検証は双腕ロボットの卓上タスク2種類に限定されており、移動台車を伴う全身協調タスクなどの実機検証は今後の課題として残されています。"
+ ],
+ "keywords": [
+  "Agentic Robotics",
+  "Vision-Language-Action Models",
+  "Vision-Language Models",
+  "Policy Harness",
+  "Robot-Use Agents"
+ ],
+ "id": "2611.34778",
+ "title": "Toward Agentic Robotics: A Large-Scale Study of Harness Design for Robot-Use Agents",
+ "authors": [
+  "Yuxiang Lai",
+  "Jike Zhong",
+  "Yu-Jhe Li",
+  "Lan Wang",
+  "Chengzhi Liu",
+  "Youbao Tang",
+  "Ming Li",
+  "Xi Xiao",
+  "Xiaofeng Yang",
+  "Liang Zhao",
+  "Zheda Mai",
+  "Ruixi Fan"
+ ],
+ "date": "2026-11-29",
+ "group": "general",
+ "tags": [
+  "vision-language-action",
+  "llm-agent",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2611.34778",
+ "pdf_url": "https://arxiv.org/pdf/2611.34778",
+ "summary_ja": "高度な推論を行うVLMと精密な低遅延制御を担うVLA/WAMを接続する「方策ハーネス」の設計空間を大規模に調査した研究。数千の構成を比較評価し、ハーネス設計の違いだけで同一モデルでも成功率が数十ポイント変動することを示した。高レベルのタスク計画と低レベルの動作実行を効果的に統合するための実践的知見を提供している。",
+ "generated": "2026-11-29",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2611.34778"
+}
