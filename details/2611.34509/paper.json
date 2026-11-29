@@ -1,0 +1,157 @@
+{
+ "title_ja": "グラフアンカーを用いた潜在世界モデルによる長期的プランニング",
+ "tldr_ja": "潜在空間ワールドモデルが遠方のゴールや接触操作で失敗する根本原因（近距離での勾配消失とロボットアームへの注視バイアス）を解明し、モデルを一切再学習せずにオフライン軌跡の疎グラフから近傍アンカーを順次狙わせるだけで達成率を劇的に改善する軽量プランナーを提案しました。",
+ "hero_figure": {
+  "key": "F3",
+  "caption_ja": "Graph Anchorsの全体像。(a) 訓練データの画像フレームから時系列エッジと近傍エッジで疎グラフを構築します。(b) ゴールへの最短経路上にある数歩先のノードを「アンカー」として動的に選択します。(c) CEMプランナーは遠くのゴールではなくアンカーへの最接近度合いを評価して行動を決め、再学習なしで長期タスクを達成します。",
+  "caption": "Figure 3: Graph Anchors turn one distant target into a sequence of nearby ones. (a) Encoded training frames are linked by directed temporal edges and local nearest-neighbour edges. (b) At each replanning step, the active anchor lies a few moves ahead along the shortest graph path to the goal. (c) CEM scores rollouts by their closest approach to the anchor, executes, and re-anchors from the new observation.",
+  "image": "details/2611.34509/F3.jpg"
+ },
+ "overview_ja": "視覚的な潜在空間ワールドモデル（Latent World Models）は、行動による将来の潜在状態を予測し、ゴール画像との潜在距離（二乗ユークリッド距離）を最小化する行動列を探索（CEMなど）することで、優れた制御性能を発揮してきました。しかし、この方法はゴールが20〜25ステップ程度の近距離にあるときはうまく機能するものの、100ステップを超える長期的（Long-Horizon）なゴールや、物体に接触して動かすマニピュレーション課題になると途端に破綻してしまいます。\n\n著者らはこの原因を突き止めるため、プランナーを動かす前にオフラインデータ上で「潜在距離の減少が真のゴール接近を正しく反映しているか」を評価する局所順位付けテストを実施しました。その結果、原因はモデルの予測精度不足ではなく、ゴール評価コストそのものに潜む2つの欠陥――①数ホップ離れると方向指示信号が完全にランダム（正解率約50%）になる「到達範囲（range）の喪失」と、②画面内で大きな面積を占めるアームの姿勢を重視し小さな操作対象を無視してしまう「注視先（focus）の狂い」――であることを突き止めました。\n\n驚くべきことに、この2つの破綻は「遠くの最終ゴールではなく、記録された軌跡上にある『数ステップ先の近傍フレーム』を目標にする」という極めてシンプルな1つの処方箋で同時に解決できます。そこで著者らは、訓練データから1度だけ構築した疎グラフ上の最短経路に沿って近傍アンカーを順次追従させる「Graph Anchors」を提案しました。既存のワールドモデルやエンコーダを一切再学習することなく、PointMazeの成功率を10%前後から85%超へ、Push-Tの接触操作を5%から71%へと大幅に引き上げることに成功しました。",
+ "contributions_ja": [
+  "オフラインデータに対する局所順位付けテストにより、潜在距離コストが抱える「到達範囲の喪失（数ホップで方向信号が消失）」と「注視先の狂い（接触対象よりアームを優先）」の2大要因を特定したこと。",
+  "エンコーダや予測器の再学習を一切行わず、訓練フレームの疎グラフから最短経路上の近傍アンカーを動的に供給する訓練不要（Training-free）プランナー「Graph Anchors」を構築したこと。",
+  "エピソード間の安易なジャンプを抑制する切り替えペナルティと最接近評価（min-over-plan）を導入し、接触操作における物理的連続性とスムーズな通過動作を実現したこと。",
+  "最大400ステップのナビゲーションや接触操作において、既存の潜在プランナーやオフライン方策、先行の訓練不要プランナー（AP, NGC, Metro-WM）を大幅に上回る性能と計算効率を実証したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ潜在空間プランナーは遠くのゴールで動けなくなるのか？",
+   "summary_ja": "潜在空間ワールドモデルは短距離ゴールでは高い性能を示す一方、遠距離ゴールや接触操作タスクでは極端に成功率が低下します。本研究ではその根本原因が潜在距離コストの「到達範囲の狭さ」と「注視先の偏り」にあることを突き止め、訓練フレームの疎グラフから近傍アンカーを取り出す「Graph Anchors」を提案します。",
+   "details_ja": "近年のビジュアルワールドモデル（LeWorldModel: LeWMなど）は、コンパクトな潜在空間で未来予測を行い、ロールアウトの終端状態とゴール画像の潜在距離をCEM（Cross-Entropy Method）などの最適化器で最小化することで行動を計画します。この手法は50ステップ程度の近距離では約50%成功するものの、200ステップになると13%に急落し、Push-Tのような操作タスクでは150ステップでわずか5%（ブロックを置き去りにしてアームだけが退避する現象）まで崩壊してしまいます。\n\n著者らはプランナーを実行する前に、記録データ上で「潜在距離が小さい候補が、真にゴールへ近づく行動を選べているか」という局所順位付けテストを行いました。その結果、以下の2つの致命的な欠陥が明らかになりました。\n\n- **到達範囲（Range）の喪失**: ゴール直近では方向を正しく識別できるものの、グラフ上でわずか数ホップ離れると方向信号が完全に失われ、コイントス同等の正解率（50%）に落ち込みます。\n- **注視先（Focus）の狂い**: 画像全体の距離を計算するため、画面内で大きく動くロボットアームの重みが過大になり、小さく動く操作対象（T字ブロックなど）の誤差を無視してしまいます。\n\nしかし、目標を「記録軌跡上のすぐ近くのフレーム」に置き換えるだけで、この2つの問題は同時に解決することが分かりました。本研究の「Graph Anchors」は、凍結されたワールドモデルの訓練データから疎グラフを構築し、最短経路上にある数歩先のノードを「アンカー」としてプランナーに追従させます。モデルの重みも最適化器も一切変更せず、PointMaze-Medium（200ステップ）の成功率を12%から85%へ、Push-Tを30%から71%へと劇的に向上させました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "先行研究のマップと本論文の立ち位置",
+   "summary_ja": "潜在空間でのプランニング、サブゴール生成、経験グラフを用いたナビゲーションなど多岐にわたる先行研究を整理します。本手法は新たなニューラルネットワークの追加学習を一切必要とせず、モデル自身の訓練データをそのまま再利用する点で一線を画します。",
+   "details_ja": "長期的プランニングの課題に対して、これまで様々なアプローチが試みられてきました。\n\n### 潜在ワールドモデルとゴールコストの課題\nDINO-WMやPLDM、LeWMなどは潜在空間でMPC（モデル予測制御）を行いますが、大半の研究は25ステップ程度の短いホライズンでのみ評価されていました。一部の研究では時間的距離の学習（TEMPOなど）や到達可能性メトリクスの導入が試みられていますが、新たなネットワークの学習が必要でした。\n\n### サブゴール生成アプローチ\n階層型モデル（HWM）やサブゴール生成器（SAGE、PILOT）など、中間目標を生成モデルで提案する手法も存在します。しかしこれらは別の生成モデルやビデオモデルを訓練する必要があり、計算コストや訓練パイプラインの複雑化が課題でした。\n\n### 経験グラフの活用\nSPTMやSoRBのように状態のグラフを構築する研究や、近年ではGASやTTGSのように学習済みの方策をグラフで誘導する手法が登場しています。また、凍結されたLeWMを外部グラフ等で補完する訓練不要な手法としてAP、NGC、Metro-WMなどが提案されています。\n\nGraph Anchorsは、これら先行手法が抱える「追加学習の重さ」「ステップ数の事前オラクル仮定（AP）」「接触の分断（NGC）」「エピソード間ジャンプの安売りによるショートカット（Metro-WM）」といった構造的欠陥を明確に分析し、極めてクリーンで軽量な解法を提供しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Preliminaries",
+   "heading_ja": "前提知識: オフライン潜在ワールドモデルとCEMプランニング",
+   "summary_ja": "報酬なしのオフライン軌跡データから学習された潜在ワールドモデルの基礎を整理します。エンコーダと予測器を用いて未来の潜在状態を予測し、CEMを用いてゴール画像との潜在距離を最小化する標準的な問題設定を確認します。",
+   "details_ja": "### 問題設定\n本研究では、報酬のないオフライン軌跡データセットから視覚的なゴール到達を学習する設定を扱います。LeWMの標準設定に従い、1つのアクションブロックは環境の5ステップ連続実行に対応します。テスト時には初期観測 $o_1$ とゴール画像 $o_g$ が与えられ、制限ステップ内にゴールへ到達することが求められます。\n\n### 潜在ワールドモデルの構造\n潜在ワールドモデルは、観測 $o_t$ を潜在ベクトル $z_t = f(o_t)$ に写像するエンコーダ $f$ と、現在の潜在状態 $z_t$ および行動ブロック $a_t$ から次状態 $\\hat{z}_{t+1} = p(z_t, a_t)$ を予測するダイナミクス予測器 $p$ で構成されます。本研究では、公開されている学習済みLeWMのエンコーダと予測器を完全に固定（Frozen）して使用します。\n\n### 潜在プランニングの数式と課題\n標準的なLeWMのプランナーは、現在地から $H$ ブロック先までの行動候補列をサンプリングし、予測された終端の潜在状態 $\\hat{z}_{H+1}$ とゴール潜在状態 $z_g$ との二乗ユークリッド距離を最小化します:\n$$\\min_{a_{1:H}} \\|\\hat{z}_{H+1} - z_g\\|^2$$\nこの最適化にはCEM（Cross-Entropy Method）が用いられ、ガウス分布からのサンプリングとエリート解へのフィッティングを繰り返します。しかし、この終端潜在距離が真のゴール接近度と一致していなければ、いくらCEMの探索回数を増やしてもエージェントは正しい方向へ進むことができません。",
+   "figures": []
+  },
+  {
+   "heading": "4 Graph Anchors",
+   "heading_ja": "Graph Anchorsの仕組み: 疎グラフと近傍アンカーによる誘導",
+   "summary_ja": "潜在距離の失敗を局所順位付けテストで定量的に診断し、その処方箋として疎グラフの構築、近傍アンカーの選択、エピソード切り替えペナルティ、最接近評価の4つの要素からなるGraph Anchorsを解説します。",
+   "details_ja": "### 4.1 なぜ潜在プランニングは破綻するのか？\n著者らはゴールノード $g$ から $h$ ホップ離れた状態 $v$ の2つの隣接ノード $u, u'$ に対し、真にゴールに近い方を潜在距離が小さく評価できているかの正解率 $\\rho(h)$ を定義しました。その結果、あらゆるナビゲーション環境および6種類の視覚表現（生ピクセル、DINOv2、CLIP、SigLIP、V-JEPA 2、LeWM）において、$\\rho(h)$ は1ホップ目の約0.9からわずか6ホップで0.5（ランダム）付近まで急落することが判明しました。またMeta-Worldの接触操作タスクでは、手先位置の5cmのズレが対象物体のズレよりも2.6〜14倍も重くペナルティを受けるため、物体を無視して手先だけを合わせにいく注視先の偏りが実証されました。\n\n### 4.2 経験の疎グラフを構築する\n訓練データの全フレーム（5ステップ間隔）をノードとし、エピソード内の連続フレームを結ぶ有向「時系列エッジ」と、潜在空間上で近い異なるエピソード間を結ぶ双方向「近傍エッジ」で疎グラフ $G=(V,E)$ を1度だけ構築します。近傍エッジの閾値 $\\tau$ は、1行動ブロックで移動する潜在距離の中央値に自動設定されるため、環境ごとの手動チューニングが不要です。\n\n### 4.3 最短経路上のアンカー選択\nテスト時は現在地 $z_t$ とゴール $z_g$ を最も近いグラフノード $s, g$ に対応させ、ダイクストラ法により最短経路 $\\pi(s,g)$ を求めます。そして経路上の $K$ ホップ先（ナビゲーションでは $K=6$）のノードを「アクティブアンカー」 $z_a$ に設定します。ゴールから逆向きに1度ダイクストラ探索を実行して結果をキャッシュするため、プランニングごとの計算は極めて高速です。\n\n### 4.4 接触を維持するエピソード切り替えコスト\nPush-Tなどの接触操作では、エピソード間を自由にジャンプすると「アームが触れずに物体だけがテレポートする」非現実的な経路が選ばれてしまいます。そこでエピソードを跨ぐ近傍エッジに重み $\\lambda \\ge 1$（接触設定では $\\lambda=3$）の切り替えペナルティを課し、同じエピソード内の連続した押出動作（時系列エッジ）を優先して辿らせます。\n\n### 4.5 最接近評価（Closest-Approach Scoring）\n中間の中継点であるアンカーに対して「終端で停止する」行動を強いると、アンカーの手前でブレーキを踏んでしまいます。そこでロールアウト全体の最小距離（最接近度）を評価コストとします:\n$$\\mathcal{C}(a_{1:H}) = \\min_{h \\in \\{2, \\dots, H+1\\}} \\|\\hat{z}_h - z_a\\|^2$$\nこれにより、エージェントはアンカーをスムーズに通過しながら前進できるようになります。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "Graph Anchorsの全体アルゴリズムの流れ。(a) オフラインデータから時系列エッジと近傍エッジで疎グラフを作成。(b) 最短経路上の数ホップ先をアンカーに指定。(c) ロールアウト中の最接近度でスコアリングし、CEMで最適行動を決定します。",
+     "caption": "Figure 3: Graph Anchors turn one distant target into a sequence of nearby ones. (a) Encoded training frames are linked by directed temporal edges and local nearest-neighbour edges. (b) At each replanning step, the active anchor lies a few moves ahead along the shortest graph path to the goal. (c) CEM scores rollouts by their closest approach to the anchor, executes, and re-anchors from the new observation.",
+     "image": "details/2611.34509/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "潜在空間グラフが機能する幾何学的理由。(a) UMAPによる可視化。潜在空間の局所構造は迷路の通路構造を忠実に反映しています。(b) 真の歩行距離との順位相関。直接の潜在距離（灰色）は遠方で相関が消失しますが、グラフホップ数（青色）は遠方でも0.69と高い相関を保ちます。",
+     "caption": "Figure 4: Why a graph over latents works. (a) UMAP [ 27 ] visualization of 30k PointMaze-Medium latents coloured by true route distance to one goal (star), showing smooth local corridor structure. (b) Rank correlation with true walking distance for direct latent distance versus shortest-path graph hops, near the goal (under 15% of maximum route distance) and far from it (over 50%), averaged over 20 random goals.",
+     "image": "details/2611.34509/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Experiments",
+   "heading_ja": "実験結果: 長期ゴール到達、接触操作、そして既存手法との比較",
+   "summary_ja": "PointMaze、Two-Room、Push-Tなど6つのベンチマークで評価を行いました。Graph Anchorsは最大400ステップの遠距離ゴールでLeWMを圧倒し、既存の訓練不要プランナーが抱えるテレポートや計算量爆発の課題をクリアしていることを示します。",
+   "details_ja": "### 5.1 遠距離ゴールでの性能比較\nPointMaze-Medium（200ステップ）において、LeWMは13%、終端評価を最接近評価に変えただけのベースラインも9%と壊滅的ですが、Graph Anchorsは85%の成功率を達成しました。さらに過酷なPointMaze-Large（400ステップ）でも、LeWMの8%に対して87%へと跳ね上がりました。Two-RoomでもLeWMの31%から96%へと改善し、別エピソード同士を繋ぐStitchedゴールでも95%を達成しています。\n\n### 5.2 接触操作（Push-T）での効果\nPush-T（150ステップ）では、接触設定（$K=2, \\lambda=3$）を適用することで成功率が30%から71%へ急伸しました。エピソード切り替えコスト $\\lambda=3$ を導入することで、アームがT字ブロックをしっかりと捉えて押し続ける一連の動作が維持されたことが要因です。\n\n### 5.3 アブレーション研究\n各コンポーネントを取り除いた検証（Figure 7）により、PointMazeでは「アンカーによる目標の近傍化」が性能向上の大半を担っていることが確認されました。遠くのゴールを狙ったままCEMのサンプル数を3倍以上に増やしても成功率は28%にとどまり、探索量の増大では目標関数の欠陥を補えないことが実証されています。\n\n### 5.5 既存の訓練不要プランナーとの直接対決\n同一条件・同一チェックポイントで競合手法（AP, NGC, Metro-WM）と比較しました。\n\n- **AP**: 単一軌跡の切り出しに頼るため、ステップ数 $d$ の事前知識（オラクル）が必須です。$d$ の推定値が2〜3倍狂うと迷路の壁越しにスタートを誤認し、成功率は10%前後に暴落します。\n- **NGC**: 無向グラフによる多様体距離を用いるため、$O(N^2)$ の距離行列が必要となりメモリ・計算時間が爆発します（RTX 3090 TiでNGCが1,730ms/決定なのに対し、提案手法は64.6msで26.8倍高速）。さらに時間方向を無視するためPush-Tでブロックが瞬間移動する経路を選び、成功率は11%に沈みます。\n- **Metro-WM**: エピソード間の架橋コストを過小評価しているため、Push-Tで1回の押し動作が分断され成功率は33%にとどまります。提案手法の $\\lambda=3$ は連続した押し動作を2.7倍長く保ち、71%を達成しました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "LeWM（上段）とGraph Anchors（下段）のカメラ視点ロールアウト比較。Two-Room（左）ではLeWMが隔壁に衝突して立ち往生するのに対し、アンカーはドアを通過してゴールへ誘導します。Push-T（右）ではLeWMがブロックを置き去りにしますが、提案手法は正確にゴール姿勢へと押し込んでいます。",
+     "caption": "Figure 5: What the planner sees. Camera frames on identical start and goal pairs for LeWM (top) and Graph Anchors in the navigation setting (bottom, seed 0), showing the longest solved path missed by LeWM. Two-Room overlays the path so far, goal (star), and active anchor (diamond); Push-T overlays the active anchor block outline and green goal pose. Full videos appear on our project page.",
+     "image": "details/2611.34509/F5.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "競合プランナー（AP, NGC, Metro-WM）との詳細比較。(a) 各種ベンチマークでの成功率。(b) Push-Tにおけるブロックのテレポート量分布。NGCは物理的に不可能な大ジャンプを起こしています。(c) GPUメモリとCEMレイテンシのスケーリング。提案手法は全データを保持しつつNGCより圧倒的に省メモリかつ高速です。(d) APのステップ数誤差に対する脆さとMetro-WMのハイパーパラメータ転移の失敗。",
+     "caption": "Figure 10: Quantitative failure profile, scaling wall, and fragility of AP, NGC, and Metro-WM compared to Graph Anchors. (a) Four-way closed-loop success across six long-range benchmarks (contact setting on Two-Room, PointMaze-Medium, and Push-T; navigation on PointMaze-Large lewm_pml and AP stress tests). (b) Push-T $d{=}150$ route continuity over 200 held-out routes: cross-edge block-jump CDF (left) and recorded temporal share with unbroken push length (right). (c) RTX 3090 Ti GPU memory and per-decision CEM cost latency: Graph Anchors indexes $40\\times$ more nodes at $26.8\\times$ lower latency than NGC. …",
+     "image": "details/2611.34509/F10.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "潜在距離コストの2大欠陥を解明し、訓練不要なGraph Anchorsによって長期タスクや接触操作を克服できることを示しました。一方で、把持動作の合成やオープンワールド動画モデルへの適用といった課題も残されています。",
+   "details_ja": "### 本研究の結論\n潜在空間ワールドモデルのゴールコストは、ターゲットが近傍かつ記録された経路上にある場合にのみ正確な方向指示能力を持ちます。この診断に基づき、全データセットの疎グラフ、エピソード切り替えペナルティ、最接近評価を組み合わせた「Graph Anchors」を提案しました。モデルの再学習を一切行わずに長距離ナビゲーションや接触操作の課題を劇的に改善し、既存の訓練不要プランナーが抱える様々な脆さを克服できることを示しました。\n\n### 限界と課題\n- **経路のデータ依存性**: グラフは既存の訓練軌跡に依存するため、データセットがカバーしていない経路を通ることはできません。\n- **タスク設定の切り替え**: ナビゲーション（$K=6, \\lambda=1$）と接触操作（$K=2, \\lambda=3$）で2つの設定を手動で使い分ける必要があります。\n- **繊細な把持（Grasp）の限界**: OGBench-Cubeのように初期接触の成否が支配的な把持タスクでは、既存の記録軌跡だけでは繊細な把持を合成できず、改善幅が限定的でした。\n- **今後の方向性**: 多指ハンドによる器用な操作への拡張や、オープンワールド動画ワールドモデルへのグラフ誘導の統合が今後のエキサイティングな課題です。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix Extended Diagnosis and Implementation Details",
+   "heading_ja": "付録: ゴールコストの詳細診断とアルゴリズム実装",
+   "summary_ja": "各種エンコーダにおける方向信号の減衰実験や、グラフ構築・最短経路検索の具体的な実装アルゴリズム、理論的なドリフト解析の詳細を補足します。",
+   "details_ja": "### A.1 エンコーダ全般における到達範囲の崩壊\n生ピクセル、DINOv2、CLIP、SigLIP、V-JEPA 2、LeWMのすべてにおいて、真の物理位置グラフを用いた局所順位付けテストを実施しました。その結果、学習エポック数を増やしても、最先端の動画表現（V-JEPA 2）を用いても、6ホップ離れると $\\rho(6)$ は0.52〜0.65へ低下し、生ピクセルと全く同じ速度で減衰することが確認されました。これはエンコーダの学習不足ではなく、壁や通路を隔てた2枚の大局画像を直接比較すること自体が持つ本質的な幾何学的限界です。\n\n### B.1 アルゴリズムの詳細仕様\nGraph Anchorsの全体処理は2段階に分かれます。\n1. **オフライン構築（1回のみ）**: 訓練フレームを潜在空間に埋め込み、時系列エッジと10-NN近傍エッジ（距離 $\\le \\tau$）を張ります。PointMaze-Medium（19.9万ノード）のグラフ構築はわずか51秒で完了します。\n2. **オンライン実行**: 初回にゴールノード $g$ からの逆向きダイクストラ法を実行して全ノードの最短経路をキャッシュ（84〜93ms）。各リプランニングステップでは、現在地のノードから経路を $K$ ホップ辿るだけの単一参照（GPU matrix productを含め約64.6ms）でアンカーを決定します。\n\n### C.2 ゴールハンドオフ機能\nゴールが12ホップ以内に近づいた際、ゴールへ直接向かうよう切り替える「ゴールハンドオフ」を導入することで、Reacherのような開けた空間での無駄な迂回を排除し、成功率をさらに向上させることが可能です。",
+   "figures": [
+    {
+     "key": "F11",
+     "caption_ja": "各ビジュアルエンコーダが「ゴールに近い」と誤認する領域の可視化。PointMaze（左）とTwo-Room（右）において、生ピクセルからV-JEPA 2に至る全モデルが、壁の向こう側や遠く離れた通路のフレームをゴール近傍と誤判定している様子が分かります。",
+     "caption": "Figure A4: Where each encoder thinks the goal is near. The top two rows show PointMaze-Medium and the bottom two rows show Two-Room for one goal marked by a star. In each block, the first row shows true route distance followed by each encoder’s latent distance on the same 20k recorded frames plotted as ranks, where darker shades are closer. The second row projects each latent space onto its top two principal components coloured by true route distance, and each title reports $\\rho(6)$ over all 200 goals. On Two-Room the goal sits in the right room with only a bottom doorway, yet every encoder treats much of the left room as close to the goal.",
+     "image": "details/2611.34509/F11.jpg"
+    },
+    {
+     "key": "F12",
+     "caption_ja": "ゴールからのホップ数（3, 6, 12ホップ）ごとの方向順位付け正解率 $\\rho(h)$ の推移。青が正しい方向、オレンジが逆方向を示します。3ホップではほぼ青色ですが、12ホップになると青とオレンジがランダムに混ざり合い、勾配情報が完全に崩壊していることが視覚的に確認できます。",
+     "caption": "Figure A5: Frame-by-frame collapse of directional ranking on the goals of Figure A4 , with PointMaze-Medium on top and Two-Room on the bottom. Each row displays recorded frames located exactly 3, 6, or 12 true hops from the goal, coloured by the fraction of reference-graph neighbour pairs ordered correctly by each encoder. Blue points toward the goal, orange points away, grey marks chance, and each panel lists $\\rho(h)$ over all 200 goals. At 3 hops every encoder is mostly blue, but by 12 hops blue and orange mix together randomly so decreasing latent distance is no better than chance.",
+     "image": "details/2611.34509/F12.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "画像全体の潜在距離（Euclidean distance）は、数ホップ離れると方向指示信号を失い、アームに引っ張られて接触物体を無視するという2大欠陥を抱えている。",
+  "モデルを再学習しなくても、オフラインデータの疎グラフから「数ステップ先の近傍フレーム（アンカー）」を動的に取り出して狙わせるだけで、長期的プランニングは劇的に改善する。",
+  "接触を伴う操作タスクでは、エピソード間の安易なジャンプにペナルティを課し、同じエピソードの連続した動作（時系列エッジ）を辿らせることが不可欠である。",
+  "アンカーに対しては終端で止まる計画ではなく、ロールアウト中の最接近度（min-over-plan）で評価することで、スムーズな通過動作が実現できる。"
+ ],
+ "limitations_ja": [
+  "オフラインの訓練データセットがタスクの経路をカバーしている必要があり、全く未知のルートをゼロから開拓することはできない。",
+  "ナビゲーション設定（$K=6, \\lambda=1$）と接触設定（$K=2, \\lambda=3$）というタスク種別ごとのハイパーパラメータの切り替えが必要である。",
+  "初期の接触・把持動作を自力で合成できないタスク（Cubeなど）では、軌跡を繋ぐだけでは把持失敗を根本的に救済できない。"
+ ],
+ "keywords": [
+  "Latent World Models",
+  "Visual Planning",
+  "Graph-Guided Planning",
+  "Model-Predictive Control",
+  "Long-Horizon Planning",
+  "Training-Free"
+ ],
+ "id": "2611.34509",
+ "title": "Long-Horizon Planning with Latent World Models via Graph Anchors",
+ "authors": [
+  "Syed Nazmus Sakib",
+  "Abdul Monaf Chowdhury",
+  "Peizhen Li",
+  "Nafiul Haque",
+  "Chandak Chakma",
+  "Md Mehedi Hasan",
+  "Zehong Cao",
+  "Shifat E. Arman"
+ ],
+ "date": "2026-11-29",
+ "group": "focus",
+ "tags": [
+  "world-model",
+  "planning",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2611.34509",
+ "pdf_url": "https://arxiv.org/pdf/2611.34509",
+ "summary_ja": "潜在世界モデルによる長期プランニングにおいて、目標との潜在距離が遠隔地で方向性を失い、接触時にアームを物体より優先してしまう根本的な課題を解明。Meta-Worldなど5環境でこの失敗を定量化し、グラフアンカーを用いた軌道計画手法を提案した。接触を伴う長期タスクにおいて目標到達精度を大幅に改善することを示した。",
+ "generated": "2026-11-29",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2611.34509"
+}
