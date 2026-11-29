@@ -1,6 +1,299 @@
 {
  "entries": [
   {
+   "date": "2026-11-29",
+   "rank": 0,
+   "id": "2611.34560",
+   "group": "focus",
+   "title": "M$^{2}$AdaptVLA: Multimodal Memory-Augmented Vision-Language-Action Model with Predictive Test-Time Adaptation",
+   "title_ja": "M2AdaptVLA: 予測的テスト時適応を備えたマルチモーダルメモリ拡張型VLAモデル",
+   "summary_ja": "接触条件が変化する環境に適応するため、視覚とレンチ（力・トルク）の履歴を統合したVLAモデルM2AdaptVLAを提案。視覚メモリにテスト時訓練（TTT）を用い、有界な重み更新で履歴を圧縮するとともに、展開時の接触変化に対応する適応機構を備える。実機およびシミュレーションで接触リッチなタスクの成功率と適応性を向上させた。",
+   "summary_en": "To adapt to shifting contact dynamics, M2AdaptVLA integrates visual and wrench histories within a vision-language-action model. It uses test-time training (TTT) to compress observation history into fast weights and features predictive adaptation during deployment. The method significantly improves task success and adaptability in contact-rich manipulation across both simulation and real-world experiments.",
+   "authors": [
+    "Liufan Tan",
+    "Tong Wang",
+    "Yuehao Yin",
+    "Jian Chen",
+    "Yihang Yin",
+    "Ying Qu",
+    "Wenyu Li",
+    "Ruyi Gan",
+    "Hao Wang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "vision-language-action",
+    "manipulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34560",
+   "image": "figures/2026-11-29/2611.34560.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 1,
+   "id": "2611.34422",
+   "group": "focus",
+   "title": "Can Visual World Models See Force?",
+   "title_ja": "視覚世界モデルは相互作用力を知覚できるか？",
+   "summary_ja": "ロボットの接触制御において不可欠な相互作用力を視覚基盤モデルや世界モデルが捉えられているかを検証した研究。接触力の印加判定、接触中の力の変化追跡、物体変形の予測という3つの評価軸を定義し、既存の代表的世界モデルの表現を体系的に分析した。視覚的特徴のみから力を潜在的に認識する能力の限界と課題を明らかにしている。",
+   "summary_en": "This paper investigates whether visual foundation and world models capture interaction forces critical for robotic manipulation. The authors define force awareness across three dimensions: contact detection, force tracking, and deformation prediction, systematically evaluating existing world models. The study reveals fundamental limitations and challenges in inferring latent physical forces purely from visual representations.",
+   "authors": [
+    "Felix Tristram",
+    "Benjamin D. Killeen",
+    "Nassir Navab"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "perception",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34422",
+   "image": "figures/2026-11-29/2611.34422.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 2,
+   "id": "2611.34509",
+   "group": "focus",
+   "title": "Long-Horizon Planning with Latent World Models via Graph Anchors",
+   "title_ja": "グラフアンカーを用いた潜在世界モデルによる長期的プランニング",
+   "summary_ja": "潜在世界モデルによる長期プランニングにおいて、目標との潜在距離が遠隔地で方向性を失い、接触時にアームを物体より優先してしまう根本的な課題を解明。Meta-Worldなど5環境でこの失敗を定量化し、グラフアンカーを用いた軌道計画手法を提案した。接触を伴う長期タスクにおいて目標到達精度を大幅に改善することを示した。",
+   "summary_en": "The authors analyze why goal-distance metrics in latent world models fail during long-horizon planning, identifying loss of directional signal far from the goal and over-weighting the robot arm over manipulated objects. Quantifying these failures across five environments including Meta-World, they propose a graph-anchored planning framework that substantially improves goal-reaching accuracy in long-horizon contact tasks.",
+   "authors": [
+    "Syed Nazmus Sakib",
+    "Abdul Monaf Chowdhury",
+    "Peizhen Li",
+    "Nafiul Haque",
+    "Chandak Chakma",
+    "Md Mehedi Hasan",
+    "Zehong Cao",
+    "Shifat E. Arman"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV"
+   ],
+   "tags": [
+    "world-model",
+    "planning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34509",
+   "image": "figures/2026-11-29/2611.34509.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 3,
+   "id": "2611.34741",
+   "group": "focus",
+   "title": "ELMO: Emergent Representations In Imitation Learning Via Dynamic Hierarchical Action Chunking",
+   "title_ja": "ELMO: 動的階層的アクションチャンキングによる模倣学習の創発的表現",
+   "summary_ja": "模倣学習において動作の意味構造を捉えるため、動的かつ階層的に行動チャンクを潜在表現へ圧縮するモデルELMOを提案。従来の文脈を無視した動作コードとは異なり、到達や把持といった意図を含む表現を獲得する。エンドツーエンド学習により、実機およびシミュレーション環境での操作タスクにおいて高精度かつ頑健な方策学習を実現した。",
+   "summary_en": "To capture semantic structure in robot trajectories, ELMO introduces an end-to-end latent action model that dynamically and hierarchically compresses action chunks. Unlike context-blind motion codes, it extracts intent-aware representations such as reaching and grasping. The framework demonstrates robust and accurate policy learning on both simulated and real-robot manipulation tasks.",
+   "authors": [
+    "Jasper Gerigk",
+    "Yang Xu",
+    "Nicholas Rhinehart",
+    "Igor Gilitschenski"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "imitation-learning",
+    "control",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34741",
+   "image": "figures/2026-11-29/2611.34741.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 4,
+   "id": "2611.34811",
+   "group": "focus",
+   "title": "HOG-WAM: Improving Visual Robustness through Future Gradient Prediction",
+   "title_ja": "HOG-WAM: 将来勾配予測による世界行動モデルの視覚的頑健性向上",
+   "summary_ja": "観測と行動を同時予測する世界行動モデル（WAM）の視覚的外乱に対する脆弱性を克服するHOG-WAMを提案。学習時に将来のHOG（輝度勾配ヒストグラム）を予測する補助モジュールを追加し、幾何構造の監視信号で視覚表現を強化する。推論時は追加計算を伴わず、RoboTwin-Plus等の視覚劣化ベンチマークで高いロバスト性を実証した。",
+   "summary_en": "HOG-WAM addresses the vulnerability of world-action models to visual corruptions by supervising future Histograms of Oriented Gradients (HOG) during training. An auxiliary diffusion transformer shapes visual representations using geometric structural signals and is removed at inference time. Evaluations on the RoboTwin-Plus benchmark demonstrate significantly enhanced robustness under various observation corruptions.",
+   "authors": [
+    "Boxuan Dong",
+    "Yupeng Qian",
+    "Ying Wu",
+    "Heshuai Li",
+    "Junhao Tan",
+    "Zhenxiong Tan",
+    "Weijia Wu",
+    "Weihao Yu"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.AI",
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "imitation-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34811",
+   "image": "figures/2026-11-29/2611.34811.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 5,
+   "id": "2611.34932",
+   "group": "general",
+   "title": "MERLoc: Robust Robot Localization in Dynamic Environments with Pose-Based Retrieval over 3D Gaussian Splatting References",
+   "title_ja": "MERLoc: 3D Gaussian Splatting参照上の姿勢検索による動的環境での頑健な自己位置推定",
+   "summary_ja": "人の往来や物体の配置換えがある動的環境向けに、3D Gaussian Splattingスキャンから機能的参照メモリを構築する自己位置推定手法MERLocを提案。走行空間からロボットのセンサに応じた参照画像をオフラインで事前符号化し、位置ベースの検索で適切な候補を選択する。外見の変化や繰り返し構造に強く、実環境で高精度な位置同定を達成した。",
+   "summary_en": "MERLoc presents a robust localization pipeline for dynamic spaces by turning a metric 3D Gaussian Splatting scan into a functional reference memory. Reference views tailored to robot morphology are rendered and pre-encoded offline, followed by a pose-based retrieval mechanism during deployment. This approach significantly improves localization resilience against transient objects, environmental changes, and repetitive scene structures.",
+   "authors": [
+    "Michael Baumgartner",
+    "Dario Mylonopoulos",
+    "Sammy Christen",
+    "Markus Gross",
+    "Moritz Bacher"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "perception",
+    "navigation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34932",
+   "image": "figures/2026-11-29/2611.34932.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 6,
+   "id": "2611.34915",
+   "group": "general",
+   "title": "Memory Is Not Ground Truth: Revising Navigation Authority under Unreliable VLM Evidence for Persistent Semantic Navigation",
+   "title_ja": "メモリは真値ではない: 信頼性の低いVLM証拠下での永続的セマンティックナビゲーション",
+   "summary_ja": "四脚ロボットSpot実機を用い、VLMと永続的時空間メモリを組み合わせたセマンティックナビゲーションの信頼性を検証した研究。VLMの偽陰性率が対象物や視点、繰り返し訪問によって大きく変動することを実証した。メモリの陳腐化と知覚の不確実性が混在する状況下で、ロボットの行動権限を動的に修正する枠組みの必要性を示している。",
+   "summary_en": "Using a Boston Dynamics Spot with persistent spatio-temporal memory, this study investigates the reliability of semantic navigation guided by vision-language models. The authors show that VLM false-negative rates vary widely across viewpoints and revisits, blurring whether a target has moved or was simply missed. The findings highlight the need for revising navigation authority under uncertain perception rather than treating memory as ground truth.",
+   "authors": [
+    "Sumukh Shrote",
+    "Shenbagaraj Kannapiran",
+    "Eric Eaton",
+    "Camillo Jose Taylor"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "quadruped",
+    "navigation",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34915",
+   "image": "figures/2026-11-29/2611.34915.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 7,
+   "id": "2611.34864",
+   "group": "general",
+   "title": "RePace: Reasoning about Demonstration Speedup for Faster Vision-Language-Action Policies",
+   "title_ja": "RePace: 高速なVLA方策に向けたデモ加速推論フレームワーク",
+   "summary_ja": "人間の遅いデモ動作から学習したVLA方策の実行速度を向上させるオフライン推論フレームワークRePaceを提案。軌道全体を一律に高速化するのではなく、精密な位置合わせが必要な区間と高速移動が可能な区間を推論し、局所的に最適な加速係数を決定する。追加の速度制御モジュールなしで、タスク成功率を保ちながら実行時間を短縮させた。",
+   "summary_en": "RePace is an offline reasoning framework that accelerates human demonstration trajectories before fine-tuning vision-language-action policies. By dynamically determining section-wise speedup factors based on required precision, it avoids excessive acceleration during delicate alignment phases. This enables policies to execute tasks substantially faster without requiring an online speed-selection module or sacrificing success rates.",
+   "authors": [
+    "Insup Lee",
+    "Hojin Jeon",
+    "Sunguk Shin",
+    "Seoungbin Bae",
+    "Taekwan Kim",
+    "Jinwoo Shin",
+    "Dongsu Han"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "vision-language-action",
+    "imitation-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34864",
+   "image": "figures/2026-11-29/2611.34864.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 8,
+   "id": "2611.34778",
+   "group": "general",
+   "title": "Toward Agentic Robotics: A Large-Scale Study of Harness Design for Robot-Use Agents",
+   "title_ja": "エージェント型ロボティクスに向けて: ロボット利用エージェントのハーネス設計に関する大規模調査",
+   "summary_ja": "高度な推論を行うVLMと精密な低遅延制御を担うVLA/WAMを接続する「方策ハーネス」の設計空間を大規模に調査した研究。数千の構成を比較評価し、ハーネス設計の違いだけで同一モデルでも成功率が数十ポイント変動することを示した。高レベルのタスク計画と低レベルの動作実行を効果的に統合するための実践的知見を提供している。",
+   "summary_en": "This paper presents a large-scale systematic study of policy harness designs that connect high-level VLM reasoning agents with precise, fast VLA/WAM low-level controllers. Evaluating thousands of configurations, the authors show that harness design alone can shift task success rates by tens of points with identical models. The study provides critical engineering guidelines for effectively building agentic robot manipulation systems.",
+   "authors": [
+    "Yuxiang Lai",
+    "Jike Zhong",
+    "Yu-Jhe Li",
+    "Lan Wang",
+    "Chengzhi Liu",
+    "Youbao Tang",
+    "Ming Li",
+    "Xi Xiao",
+    "Xiaofeng Yang",
+    "Liang Zhao",
+    "Zheda Mai",
+    "Ruixi Fan"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "vision-language-action",
+    "llm-agent",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34778",
+   "image": "figures/2026-11-29/2611.34778.jpg"
+  },
+  {
+   "date": "2026-11-29",
+   "rank": 9,
+   "id": "2611.34670",
+   "group": "general",
+   "title": "Autonomous Ergodic Robotic Palpation for Elastic Mapping of Curved Soft Tissues",
+   "title_ja": "曲面軟組織の弾性マッピングに向けた自律的エルゴードロボット触診",
+   "summary_ja": "複雑な生体軟組織の硬度異常を検出するため、曲面点群上で直接動作する自律エルゴード触診フレームワークを提案。ラプラス・ベルトラミ作用素を用いて局所幾何に基づき、無香料カルマンフィルタとガウス過程を融合して粘弾性パラメータを推定する。事前メッシュ不要で、未知の曲面組織に対する高精度な弾性マッピングを自律的に実現した。",
+   "summary_en": "This paper proposes an autonomous ergodic robotic palpation framework for curved soft tissues directly from point cloud data without prior mesh models. Utilizing the Laplace-Beltrami operator to respect intrinsic surface geometry, it estimates viscoelastic parameters via an Unscented Kalman Filter fused into a surface-aware Gaussian Process. The framework enables accurate and repeatable autonomous elasticity mapping on complex anatomical geometries.",
+   "authors": [
+    "Luca Beber",
+    "Cem Bilaloglu",
+    "Edoardo Lamon",
+    "Matteo Saveriano",
+    "Daniele Fontanelli",
+    "Luigi Palopoli",
+    "Sylvain Calinon"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "medical",
+    "control",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.34670",
+   "image": "figures/2026-11-29/2611.34670.jpg"
+  },
+  {
    "date": "2026-11-28",
    "rank": 0,
    "id": "2611.34884",
