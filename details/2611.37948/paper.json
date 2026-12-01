@@ -1,0 +1,174 @@
+{
+ "title_ja": "CogACT2: 強力かつ汎化性の高いロボット操作のためのシンプルなVLAモデル事前学習",
+ "tldr_ja": "複雑な階層推論やワールドモデルを使わずに、2.4Bの軽量なVLMとAction Transformerを結合したシンプルなモデルでも、厳密なカメラ座標系統合と静止画から動作目標を合成する「ImageAct」による事前学習を行えば、多様なシミュレーションや3種類の実機ロボットでSOTAを達成できることを示しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "CogACT2の全体構成と評価結果のまとめです。2.4Bという小型なパラメータ数でありながら、オープンデータセットの大規模なクレンジング・カメラ座標系統合と、静止画から幾何学的に動作を生成するImageActによって事前学習を行い、数倍大きなベースラインを上回る汎化性能と実機マニピュレーション能力を達成しています。",
+  "caption": "Figure 1 : Our simple and compact VLA model achieves strong performance on diverse manipulation benchmarks and real-world tasks across different robot embodiments. It is pretrained on data from public sources (none tailored to any target benchmark or real-world evaluation task).",
+  "image": "details/2611.37948/F1.jpg"
+ },
+ "overview_ja": "汎用ロボットマニピュレーションを目指すVision-Language-Action（VLA）モデルの研究では、階層的な推論構造、幾何学的事前分布、あるいはワールドモデルの導入など、アーキテクチャを複雑化するアプローチが主流になりつつあります。しかし、モデルを複雑にすることだけが本当に性能向上の鍵なのでしょうか。本研究では「オッカムの剃刀」の精神に立ち返り、シンプルなアーキテクチャであっても、高品質でスケーラブルな教師信号を与えて適切に事前学習すればどこまで性能を伸ばせるのかという問いに挑みました。\n\nそこで提案されたのが「CogACT2」です。2.1Bの事前学習済みVLM（RynnBrain）に300MのAction Transformerを組み合わせた総計2.4Bの極めてシンプルなエンドツーエンド構成を採用しています。性能の核となるのは徹底的なデータエンジニアリングと教師信号の拡張です。まず、公開されている多様なロボットデータ（約9,800時間・250万エピソード）を収集し、3段階のキャリブレーション技術によってバラバラだった動作空間をすべて「カメラ座標系」に統合しました。さらに、実ロボットの軌跡だけでは視覚・空間の多様性が不足することを補うため、静止画と3次元幾何情報から仮想的なロボット動作目標を自動生成する「ImageAct」を考案しました。\n\n評価では、LIBERO系ベンチマーク、RoboTwin 2.0、RoboDojoなどの主要シミュレーション環境に加え、言語指示への追従性を厳密に測る新ベンチマーク「RoboTwin-Instr」を構築して検証しました。さらに、AGIBOT G1/G2や多指ハンドを含む3種類の実ロボットで双腕協調や器用なマニピュレーションタスクを実施しました。\n\nその結果、CogACT2はLIBERO-Plusで94.6%、RoboTwin 2.0のClean-to-Random転移で74.0%など、パラメータ数が数倍大きな既存のSOTAモデル群を圧倒しました。実機でも未知物体への受け渡しや布の取り出し、ボトルのキャップ開けなどを高成功率で達成し、スケーラブルな教師信号と一貫した事前学習があれば、シンプルなVLAでも卓越した汎化能力を獲得できることを実証しました。",
+ "contributions_ja": [
+  "2.4BというコンパクトかつシンプルなVLM＋Action Transformer構成でありながら、大規模モデルを凌駕する汎化性能を発揮するVLAモデル「CogACT2」を提案した点",
+  "静止画像とその幾何学的アノテーションから多様なタスク・アーム・初期姿勢を組み合わせてロボットの動作目標を自動生成する「ImageAct」を開発した点",
+  "多種多様なロボットデータを高精度にカメラ座標系統合するための3段階キャリブレーションパイプラインを構築した点",
+  "言語指示への追従性と分布外汎化を厳密に切り分けて評価できる新ベンチマーク「RoboTwin-Instr」を提案・公開した点"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ今、あえて「シンプルなVLA」に戻るのか？",
+   "summary_ja": "複雑化する既存のVLA研究に対し、計算量とデータから学ぶシンプルなモデルの限界を探るため、2.4BのコンパクトなCogACT2を提案します。徹底的なデータ整備と静止画から動作を創出するImageActにより、大型モデルを凌駕する性能を目指します。",
+   "details_ja": "近年、視覚と言語からロボットの行動を直接出力するVision-Language-Action（VLA）モデルが急速に発展しています。しかしその一方で、階層推論、幾何学的プライア、ワールドモデルの併用など、モデルの設計自体をどんどん複雑にする傾向が強まっています。\n\nここで著者が投げかけたのが、「データと計算の力に頼るという機械学習の基本に立ち返ったとき、シンプルで汎用的なVLAアーキテクチャは良質な事前学習によってどこまで強くなれるのか？」という疑問です。\n\nそこで開発されたのがCogACT2です。事前学習済みVLMとAction Transformerを組み合わせた総パラメータ数わずか2.4Bの軽量構成です。性能を高める鍵として、以下の3つのアプローチを導入しています。\n- 既存の異種ロボットデータセット（約9,800時間、250万エピソード）をクレンジングし、ロバストなキャリブレーションによってすべて共通のカメラ座標系に統合\n- 静止画像の幾何情報から指示に応じた動作目標を自動合成する「ImageAct」を開発し、実機データのない物体や配置への汎化力を補強\n- 人間の主観視点（エゴセントリック）動画を取り入れ、多指ハンドの操作にも対応できる統一インターフェースを構築\n\nシミュレーションベンチマーク（LIBERO-Plusで94.6%、RoboTwin 2.0の未知環境転移で74.0%など）だけでなく、3種類の実ロボットを用いた双腕協調や多指ハンド操作でも強力な性能を発揮しました。モデル構造をむやみに複雑化しなくても、適切な教師信号と事前学習の設計によって高い汎化性能が手に入ることを実証しています。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "VLA・ワールドモデル・事前学習スケーリングの現在地",
+   "summary_ja": "離散トークンや拡散モデルを用いる既存のVLA、動画生成を挟むワールドモデルとの違いを整理しています。本研究は動画生成などのオーバーヘッドを排除し、シンプルな直接生成モデルに多様な教師信号を注ぎ込むアプローチを採ります。",
+   "details_ja": "### Vision-language-action models\nVLAモデルは、事前学習済みVLMを行動予測に適応させるものです。RT-1やOpenVLAのように行動を離散化して言語トークンとして予測する手法と、$\\pi_0$やCogACTのように連続的なフロー・拡散モデルを行動生成器として結合する手法に分かれます。最近ではVLMを凍結して外部エキスパートを付ける手法や幾何表現を埋め込む手法もありますが、CogACT2はVLMと連続行動生成器を結合したシンプルな構造を保ち、エンドツーエンドで学習させます。\n\n### World action models\n動画生成モデルをロボット制御に転用するアプローチや、潜在空間のダイナミクスを予測してから行動を決める手法も注目されています。しかしこれらは推論時の動画展開コストが重いという欠点があります。CogACT2は動画生成バックボーンや未来観測予測の補助タスクを使わず、直接行動を生成する軽量な設計を貫いています。\n\n### Scaling pretraining\n異種データを用いた大規模学習では、人間の作業動画から潜在行動を抽出したり、手先姿勢を復元して利用する研究が進んでいます。また3D幾何データを空間推論に活用する試みもあります。CogACT2のパイプラインは、ロボットの動作データ、人間の主観視点データ、そして静止画から生成した動作目標を1つの統一インターフェースに統合し、規模だけでなくアライメント（整合性）の質を徹底的に追求している点が特徴です。",
+   "figures": []
+  },
+  {
+   "heading": "3 Model",
+   "heading_ja": "2.4Bの無駄のないアーキテクチャと統一インターフェース",
+   "summary_ja": "2.1BのVLMと300MのAction Transformerを結合し、フロー・マッチングによって連続行動チャンクを出力します。双腕グリッパーと多指ハンドを包括する128次元の統一動作表現を定義し、利用可能マスクによって異種ロボットを単一モデルで扱います。",
+   "details_ja": "### 3.1 Vision-language and action processing\n観測画像群 $\\mathcal{I}_t$（メインカメラの現在フレーム、左右の手先カメラ、1秒前の過去フレームの最大4枚）と言語指示 $\\ell$ を、事前学習済みVLMである「RynnBrain1.1-2B」に入力します。得られた最終層のトークン列をプーリングせず、線形射影 $P_\\theta$ を通してすべてAction Transformerに渡します。Action Transformer内では完全な自己注意（Full Self-Attention）が行われ、視覚・言語トークン自身も更新されながら行動トークンと相互に情報をやり取りします。ロボット状態、カメラ画角（FOV）、フロー時刻 $\\tau$ は各層のAdaLN（適応型レイヤー正規化）を通して注入されます。\n\n### 3.2 A unified action and state interface\nロボットの動作は、基準カメラ（主に頭部カメラ）の座標系における手先（EEF: End-Effector）のポーズで表現します。アームの関節角度はロボットごとに自由度やリンク長が異なるため採用していません。\n行動ベクトル $\\mathbf{a}_t$ は128次元で構成されます：\n- グリッパー腕用（20次元）：左右アームそれぞれについて、並進3次元、6D回転表現6次元、グリッパー開閉1次元の計 $(3+6+1)\\times 2 = 20$ 次元\n- 多指ハンド用（108次元）：MANOモデルに基づき、左右それぞれの手首並進3次元、6D回転6次元、15個の指関節オイラー角45次元の計 $(3+6+45)\\times 2 = 108$ 次元\n\n状態ベクトル $\\mathbf{s}$ には、さらに手の形状パラメータ（各手10次元）を加えた148次元を用います。どのデータにどの関節が存在するかを表すバイナリマスク $\\mathbf{m}^a_t, \\mathbf{m}^s$ を常に付与することで、単腕・双腕・多指ハンドのデータを区別なく同じネットワークで処理できます。\n\n### 3.3 Flow-matching action generation\n行動生成には、デフォルトで長さ $T=30$ の行動チャンクを予測するフロー・マッチングを採用しています。ノイズを含んだチャンク $\\mathbf{A}_\\tau$ から、直接クリーンな行動 $\\mathbf{A}_0$ を予測する $x_0$-予測パラメータ化を用いています。推論時にはわずか10ステップの更新で高品質な行動を生成でき、RTX 5090上で中央値93 msという極めて高速な推論レイテンシを達成しています。",
+   "figures": []
+  },
+  {
+   "heading": "4 Scaling Diverse Action Supervision",
+   "heading_ja": "データ整備とImageAct: 静止画からロボットの動作を創り出す",
+   "summary_ja": "公開データから約9,800時間のロボットデータを収集・クレンジングし、3段階のキャリブレーションでカメラ座標系に統一しました。さらに、2,400万枚の静止画と3次元情報から仮想的なロボット動作目標を大量合成する「ImageAct」を開発しました。",
+   "details_ja": "### 4.1 Robot Data\nAgiBotWorldBetaやRoboMINDなど多数のデータセットから収集した約9,800時間（250万エピソード）を対象に、徹底的なクリーニングを実施しました。順運動学による欠損状態の復元やTCP（ツールセンターポイント）座標系の統一に加え、(1) 急激すぎる動作変化、(2) 1秒以上のタイムスタンプ欠落、(3) 速度ゼロかつ画像変化のない冗長な静止区間、(4) 初期位置へ戻るだけの不要なリセット動作を自動検出し、有害なデータを排除しました。\n\n### 4.2 Camera Calibration\n動作空間をカメラ座標系に統一するにはカメラの外部パラメータ（カメラとロボットの相対位置姿勢）が必須ですが、多くの既存データにはこれが含まれていません。そこで3段階のロバストなキャリブレーションパイプラインを構築しました（図 F3）。\n1. **ハイブリッド初期化**: DINOv2とCoTracker3による手先原点の追跡、またはURDFモデルと光流を用いたリンク上の特徴点追跡からPnP問題を解き、SAM3のセグメンテーションマスクとのIoUで最適な初期値を決定\n2. **時空間の同時最適化**: 微分可能レンダラーを用いてURDFの投影マスクと実画像マスクのIoUを最大化し、カメラ外部パラメータ、左右アームの相対配置、映像と状態のタイムラグを同時最適化\n3. **キャリブレーションプールの拡張**: 推定に失敗したエピソードに対し、同一セッション内の安定した推定値をクラスタリングして共有・再適用\n\n### 4.3 ImageAct: Action synthesis from still images\n実機の動作データだけでは、遭遇する物体や視点のバリエーションに限界があります。そこで提案されたのが、Objects365やScanNet++などの静止画像（約2,400万枚、7,800万物体アノテーション）から動作目標を生成する「ImageAct」です（図 F4）。\n静止画中の物体の3Dバウンディングボックスや深度情報に基づき、仮想のロボットアームを画像内にレンダリングして配置します。そして「物体の中心に触れる」「指定方向に10cm押す」「45度回転させる」といった7種類のタスクテンプレートから、言語指示と幾何学的に正しい目標軌跡を合成します。1枚の画像に $N$ 個の物体があれば、タスク種別（7種）$\\times$ ロボット機種（7種）$\\times$ 初期姿勢（$M$通り）の組み合わせにより、大量の動作学習サンプルを創出できます。\n\n### 4.4 Egocentric Human Action Data\n手先の器用な操作を学習するため、人間の主観視点動画から抽出された手先動作データ（MANO形式）も補助的な事前学習データとして組み込んでいます。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "カメラ外部パラメータを推定する3段階のキャリブレーションパイプラインです。手先やリンクの特徴点追跡によるPnP初期化（左）、微分可能レンダリングを用いた時空間の精密最適化（中央）、クラスタリングによるセッション内エピソードへの推定値共有（右）により、手先の見切れや同期ズレがあるデータでも高精度にカメラ座標系へ統合できます。",
+     "caption": "Figure 3 : Camera calibration pipeline. A three-stage camera-robot pose estimation approach that addresses limited EEF visibility, video–state misalignment, multi-camera configurations, and other robustness challenges in processing robot data.",
+     "image": "details/2611.37948/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "静止画から動作目標を合成するImageActの概念図です。静止画像から認識された物体群（a）に対し、7種類のタスク（b）、7種類のロボットモデル（c）、多様な初期姿勢（d）を掛け合わせることで、単一の静止画から幾何学的に整合した膨大な指示・動作サンプルを自動生成します。",
+     "caption": "Figure 4 : ImageAct: Synthesizing robot action targets from single images. Scene geometry localizes (a) $N$ objects. Combining these objects with (b) seven tasks, (c) seven robot embodiments, and (d) $M$ initial poses yields instruction-conditioned geometric action targets. Each combination yields a rendered image, instruction, initial state, and action targets.",
+     "image": "details/2611.37948/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Experimental Results",
+   "heading_ja": "シミュレーションと実機で実証された圧倒的な性能",
+   "summary_ja": "LIBERO系やRoboTwin 2.0などのシミュレーション、および新設のRoboTwin-Instrで大型モデルを破り最高性能を記録しました。AGIBOT G1/G2や多指ハンドを用いた実機検証でも、未知物体への受け渡しや器用な操作で高い成功率を達成しました。",
+   "details_ja": "### 5.1 & 5.2 実験設定と推論速度\n事前学習データのサンプリング比率はロボット：ImageAct：人間＝$15:3:1$とし、32台のNVIDIA B200で約6日間学習しました。推論時のフロー・マッチングは10ステップで行い、RTX 5090でのレイテンシは93 msと非常に軽快です。\n\n### 5.3 Simulation Benchmarks\n- **既存ベンチマーク**: LIBERO（99.4%）、LIBERO-Plus（94.6%）、LIBERO-Pro（63.2%）のすべてで従来モデルを上回りました。RoboTwin 2.0でも、クリーンデータのみで学習してランダム環境で評価する過酷な「Clean-to-Random」転移で74.0%を記録し、8B級の既存モデルを大きく引き離しました。\n- **RoboTwin-Instr**: 言語理解と汎化性を厳密に評価するため、同一の初期視覚状態から指示文だけを変えて挙動をテストする新ベンチマークを提案しました（図 F5）。動詞、名詞、属性、使用アーム、順序、相対配置の6つのテストスイートにおいて、CogACT2は平均成功率61.2%を達成し、次点のVLAct（57.5%）に3.7ポイント差をつけて首位となりました。\n\n### 5.4 Real-Robot Experiments\n3種類の実ロボットプラットフォームで検証を行いました（図 F6、F7）。\n- **AGIBOT G1（双腕グリッパー）**: 物体のピック＆プレース、双腕間での受け渡し（Pick-Pass-Place）、ケトルや急須を用いた注水タスクを実施。学習時に見たことのない未知の物体やテーブルクロスを用いたUnseen設定でも、事前学習の恩恵により手先の把持成功率（Unseen Pickが60.0%から86.7%へ）や双腕受け渡し（Unseen Passが44.4%から61.5%へ）が大幅に向上し、ベースライン（$\\pi_{0.5}$やInternW0-$\\Delta$など）を凌駕しました。\n- **AGIBOT G2**: 洗濯機からの洗濯物取り出し（成功率100.0%）や、部品の持ち替え・コンベア配置（成功率86.7%）を達成しました。\n- **WUJI-1 多指ハンド**: ボトルのキャップ開け（53.3%）やトランプの持ち上げ（60.0%）に成功しました。事前学習を行わないモデルは0.0%で失敗しており、人間の手先データによる事前学習が多指ハンド制御の獲得に不可欠であることが浮き彫りになりました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "新ベンチマーク「RoboTwin-Instr」のタスク構成です。画像と初期配置を完全に同一にしたまま言語指示のみを変更し、指示された動詞（a）、対象物（b）、属性（c）、使用アーム（d）、積層順序（e）、相対的な配置場所（f）を正しく理解して実行できるかを厳密にテストします。",
+     "caption": "Figure 5 : RoboTwin-Instr benchmark task illustration. The panels show initial scenes, example instructions, and successful outcomes for the six suites: (a) Verb, (b) Noun, (c) Attribute, (d) Arm, (e) Sequence, and (f) Spatial. See text for details of this benchmark.",
+     "image": "details/2611.37948/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "AGIBOT G1における実機評価環境の配置例です。上段はピック＆プレースおよび双腕受け渡しタスクで、既知のカラーボール環境、乱雑な物体が置かれた環境、未学習の物体や柄付きテーブルクロスを用いた未知環境をテストしています。下段は注水・注茶タスクの評価風景です。",
+     "caption": "Figure 6 : Representative evaluation placements on AGIBOT G1 tasks. Top row (a–f): Pick–Place and Pick–Pass–Place across Seen colored balls, Seen cluttered table, and Unseen scenes. Bottom row (g–l): Pour Water and Pour Tea.",
+     "image": "details/2611.37948/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "実機ロボット3機種でのタスク実行例です。AGIBOT G1による急須からの注茶、AGIBOT G2による洗濯機からの衣類取り出しと部品の持ち替え整列、WUJI-1多指ハンドによるボトルのキャップ開けやカードの持ち上げなど、多様なハードウェアで高難度な操作を実現しています。",
+     "caption": "Figure 7 : Real-robot tasks. Examples of task execution across the tasks on AGIBOT G1, AGIBOT G2, and WUJI-1 dexterous hands with Tianji arms. Note that the two pouring tasks require different grasp poses and rotational motions during pouring because the vessels have different handle configurations.",
+     "image": "details/2611.37948/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Ablation Study and Analysis",
+   "heading_ja": "何が効いたのか？ アブレーションが明かす性能向上の本質",
+   "summary_ja": "事前学習の有無、ImageActの有効性、カメラ座標系の一貫性、推論時のClassifier-Free Guidance（CFG）の効果を検証しました。特に静止画の動作変換とカメラ座標系の統一、言語CFGの導入が汎化性に決定的な差を生むことが判明しました。",
+   "details_ja": "### 6.1 事前学習の効果\n事前学習を行わない場合と比較して、150Kステップの事前学習を行うことで、RoboTwinのClean-to-Random成功率は35.0ポイント、RoboTwin-Instrは19.1ポイントも跳ね上がりました。分布外（OOD）への汎化において事前学習が絶大な効果を持つことが分かります。\n\n### 6.2 ImageActの有効性\nImageActデータを追加することで、RoboTwinのClean-to-Randomが61.9%から63.0%へ、RoboTwin-Instrが51.7%から55.2%へと着実に向上しました。また、ImageActと同じ静止画データをVLMのテキスト対話形式（バウンディングボックス予測のQAタスク）として共学習させる従来手法（VLM co-training）と比較したところ、ImageActはRT-Cleanで+4.4ポイント、RT-Randomで+5.2ポイント上回りました。静止画の幾何情報を単なるテキストではなく「動作目標」として直接学習させるアプローチの優位性が証明されました。\n\n### 6.3 カメラ座標系統合の重要性\n事前学習データの21%（約2,000時間分）について、外部パラメータを復元せずにロボットベース座標系のまま学習させた「混在空間（mixed-space）」モデルを作成して比較しました。その結果、RoboTwinのClean-to-Randomは64.4%から63.4%へ、RoboDojoは15.0%から13.0%へと明確に低下しました。手間をかけてでも全データをカメラ座標系に統一することの重要性が裏付けられました。\n\n### 6.4 & 6.5 バックボーンと言語CFG\nVLMバックボーンとしてQwen3.5-2BとRynnBrain1.1-2Bを比較したところ、未知環境転移（RT-Random）においてRynnBrainが2.9ポイント優れていました。\nまた、推論時にClassifier-Free Guidance（CFG）を適用する際、視覚と言語の両方をドロップする通常のCFGよりも、「視覚は残して言語のみをドロップした基準ブランチ」を用いるLanguage CFGが極めて効果的であることが分かりました。Language CFGを適用することで、RoboTwinのClean-to-Random成功率が70.7%から74.0%へと3.3ポイント向上し、指示文への忠実性と環境変化へのロバスト性が大幅に強化されました。",
+   "figures": []
+  },
+  {
+   "heading": "7 Conclusion",
+   "heading_ja": "まとめ：アーキテクチャの複雑化に頼らない道",
+   "summary_ja": "CogACT2は、適切なデータキュレーション、カメラ座標系の統一、そして静止画を活用するImageActにより、2.4BのシンプルなVLAでも最高峰の汎化性能を達成できることを示しました。今後の汎用ロボット制御に向けた軽量で強力な基盤を提供します。",
+   "details_ja": "本研究では、VLAモデルを過度に複雑化させなくても、効果的な教師信号と高品質な事前学習パイプラインを構築すれば、小型なモデルでも驚異的なマニピュレーション能力と汎化性を獲得できることを示しました。\n\n収集した異種ロボットデモの厳密なクレンジングと3段階キャリブレーションによるカメラ座標系への統一、静止画を動作目標へと昇華させるImageAct、そして推論時の言語CFGなど、性能を底上げするための実践的な知見が多数提示されています。モデル、学習コード、評価環境、データ処理パイプラインはすべてオープンソースとして公開されており、今後のロボティクス・AIコミュニティにおける堅牢かつ扱いやすいベースラインとなることが期待されます。",
+   "figures": []
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "付録：ImageActのサンプル生成手順と新ベンチマークの詳細",
+   "summary_ja": "ImageActにおける初期姿勢のサンプリング範囲や軌跡生成の具体的パラメータ、および新設ベンチマーク「RoboTwin-Instr」の各スイートの設計思想と評価プロトコルを詳述しています。",
+   "details_ja": "### ImageActのデータ生成詳細（Appendix A）\n- **初期姿勢サンプリング**: アームの土台間距離は10〜110 cmの範囲でサンプリングされます。手先ポーズは事前学習データからクラスタリングした13万1千個の代表ポーズ集からサンプリングし、半径3 cmの並進ノイズと5度の回転ノイズを加えてIK（逆運動学）で解きます。カメラ位置もアーム長さに応じてオフセットを調整し、見下ろし角40〜60度などで仮想配置します。\n- **軌跡生成とプロンプト**: 基本的な並進速度は0.4 m/sとし、動作の最初のチャンクを学習に用います。指示文には「Touch the center of the mug. The action was synthetically generated.」のように、合成データであることを明記した定型文テンプレートが使われています。\n\n### RoboTwin-Instrベンチマーク（Appendix B）\nRoboTwin 2.0をベースに構築された全23タスク・460エピソードからなる評価ベンチマークです。最大の設計方針は「視覚的な初期状態を完全に固定したまま、指示文のみを変えて動作の変化をテストする」点にあります。\n- **Verb**: 同じ初期シーン（ホッチキスと障害物）に対し、「押す」のか「持ち上げる」のかを行動選択\n- **Noun**: 複数の物体から指定された名称の物体（既知および未知物体）を把持\n- **Attribute**: 色、シール、形状、サイズなどの属性指定による対象選択\n- **Arm**: 指示された腕（左腕または右腕）のみを使ってブロックを持ち上げる\n- **Sequence**: 3つのブロックを指定された色の順番で下から積み上げる\n- **Spatial**: ターゲットを指定された参照物体の「左」「右」「上」のいずれかに配置する",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "アーキテクチャを複雑化（階層推論やワールドモデル化）しなくても、データのクレンジングと座標系の統一を徹底すれば2.4Bの小型VLAで十分にSOTAを達成できる",
+  "静止画と3D幾何情報を組み合わせて仮想の動作目標を作る「ImageAct」は、単なるVLMのテキストQA共学習よりもロボットの動作学習に対して直接的で高い効果をもたらす",
+  "異種ロボットデータを混在させる際、ロボット基準座標のまま混ぜると性能が落ちるため、高精度な外部パラメータ推定によって「カメラ座標系」に完全統一することが不可欠である",
+  "推論時のClassifier-Free Guidance（CFG）では、画像と言語の両方を消すより「画像を残して言語のみを消す（Language CFG）」方が、指示への追従性と未知環境への汎化性を大きく高める"
+ ],
+ "limitations_ja": [
+  "ImageActで生成される動作目標は幾何学的なパス生成であり、実際の接触物理や摩擦・動力学を含んでいないため、接触リッチなタスクの学習には依然として実機のデモ軌跡が必要である",
+  "カメラ外部パラメータの推定にはロボットのURDFやCADモデルが不可欠であり、ロボットの正確な幾何形状が不明なデータセットには適用が難しい",
+  "2.4Bモデルとしては高い性能を示しているものの、RoboDojoなどの一部の高難度ベンチマークでは19B級の大規模モデル（VPP2など）にスコアで及ばない場面も見られる"
+ ],
+ "keywords": [
+  "Vision-Language-Action (VLA)",
+  "Flow Matching",
+  "ImageAct",
+  "Camera Calibration",
+  "Classifier-Free Guidance",
+  "Generalist Robot Manipulation"
+ ],
+ "id": "2611.37948",
+ "title": "CogACT2: Pretraining Simple Vision-Language-Action Models for Strong and Generalizable Robotic Manipulation",
+ "authors": [
+  "Yaobo Liang",
+  "Lin Luo",
+  "Chengtang Yao",
+  "Zhenhua Liu",
+  "Xi Chen",
+  "Sicheng Xu",
+  "Xingyuming Liu",
+  "Qingwen Yang",
+  "Huizhi Liang",
+  "Lingyu Kong",
+  "Zili Lin",
+  "Huanshuo Dong",
+  "Zhiyan Zhang",
+  "Qixiu Li",
+  "ZhiYuan Feng",
+  "Yuchen Lin",
+  "Yizhong Zhang",
+  "Hao Chen",
+  "Lijun Sun",
+  "Chenren Xu",
+  "Ziqing GU",
+  "Xin Jin",
+  "Baining Guo",
+  "Jiaolong Yang"
+ ],
+ "date": "2026-11-30",
+ "group": "general",
+ "tags": [
+  "vision-language-action",
+  "manipulation",
+  "imitation-learning"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI",
+  "cs.CV",
+  "cs.LG"
+ ],
+ "abs_url": "https://arxiv.org/abs/2611.37948",
+ "pdf_url": "https://arxiv.org/pdf/2611.37948",
+ "summary_ja": "過度な複雑化を避け、VLMとAction Transformerを組み合わせた2.4Bパラメータの意図的にシンプルなVLAモデルCogACT2を提案。カメラ空間での行動統一やロバストな事前学習手法を導入することで、多様なロボット形態や未知の環境・物体に対しても高い汎化性能と成功率を実証した。",
+ "generated": "2026-12-01",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2611.37948"
+}
