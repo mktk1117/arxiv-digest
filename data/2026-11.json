@@ -1,6 +1,332 @@
 {
  "entries": [
   {
+   "date": "2026-11-30",
+   "rank": 0,
+   "id": "2611.37799",
+   "group": "focus",
+   "title": "Beyond Decoupled Control: Rethinking Whole-Body Navigation for Humanoid Robots",
+   "title_ja": "従来の分離制御を超えて：ヒューマノイドロボットのための全身ナビゲーションの再考",
+   "summary_ja": "車輪型等の設計を踏襲した移動と操作の分離を見直し、認識・歩行・物理接触が緊密に連動するヒューマノイド向け全身ナビゲーション基盤HumiActを提案。高位推論プランナと共通のVLA方策および全身コントローラを統合し、実環境で障害物を押しのけながら進むなどの協調動作を実現した。",
+   "summary_en": "HumiAct rethinks conventional decoupled navigation paradigms by tightly coupling perception, locomotion, and physical interaction for humanoid robots. It integrates a high-level reasoning planner with a shared vision-language-action policy and whole-body controller to coordinate multi-contact navigation tasks in dynamic environments.",
+   "authors": [
+    "Haihong Hao",
+    "Hui Zhu",
+    "Tingda Zhuang",
+    "Wenwen Luo",
+    "Chen Liang",
+    "Lei Chen",
+    "Mingfei Han",
+    "Xiaojun Chang",
+    "Zhihui Li"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "navigation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.37799",
+   "image": "figures/2026-11-30/2611.37799.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 1,
+   "id": "2611.37025",
+   "group": "focus",
+   "title": "Predicting Body-Part Engagement for Humanoid Loco-Manipulation",
+   "title_ja": "ヒューマノイドのロコマニピュレーションに向けた身体部位関与度の予測",
+   "summary_ja": "ヒューマノイドの全身行動生成において、各身体部位がいつどの程度関与すべきかを事前に明示的予測する枠組みIMPELを提案。胴体や腕、ベースなどの動作タイミングを予測してから高次元行動を生成することで、VLAや世界行動モデルにおける協調運動学習の精度を大幅に向上させた。",
+   "summary_en": "This paper presents IMPEL, which explicitly predicts body-part engagement over the action horizon before generating high-dimensional whole-body actions for humanoid loco-manipulation. By providing explicit timing and engagement guidance across the torso, arms, and base, it substantially improves whole-body policy learning in VLAs and world action models.",
+   "authors": [
+    "Xinzhe Chen",
+    "Liangming Zhao",
+    "Xinyi Jiang",
+    "Shaozheng Zheng",
+    "Xue Ren",
+    "Qiongjie Cui",
+    "Zeyang Liu",
+    "Xingyu Chen",
+    "Xuguang Lan"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "manipulation",
+    "vision-language-action"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.37025",
+   "image": "figures/2026-11-30/2611.37025.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 2,
+   "id": "2611.35808",
+   "group": "focus",
+   "title": "COACT: Learning Human-Humanoid Collaborative Carrying via Contact-Guided Motion Tracking",
+   "title_ja": "COACT: 接触誘導型動作用トラッキングによる人間とヒューマノイドの協調運搬学習",
+   "summary_ja": "人間とヒューマノイドによる物体運搬において、持ち上げ・運搬・配置までの一連の動作を単一ポリシーで学習するCOACTを提案。人同士の協調デモから抽出した接触情報を明示的な誘導としてリターゲットおよび方策学習に活用し、手作業によるサブタスク分割なしに一貫した全身協調動作を実現した。",
+   "summary_en": "COACT enables human-humanoid collaborative carrying by learning a single policy covering lifting, carrying, and placing from human demonstrations without hand-crafted subtasks. By leveraging demonstrated contact as explicit guidance for motion retargeting and policy learning, the framework achieves coordinated physical interaction.",
+   "authors": [
+    "Yibo Xia",
+    "Rui Li",
+    "RongSheng Qu",
+    "Weixin Li",
+    "Yunhong Wang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.35808",
+   "image": "figures/2026-11-30/2611.35808.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 3,
+   "id": "2611.37854",
+   "group": "focus",
+   "title": "ALV: Advancing Whole-Body Intelligence in Reverse, from Action to Language to Vision",
+   "title_ja": "ALV: 動作から言語、そして視覚へ――逆順で拓くヒューマノイドの全身知能",
+   "summary_ja": "ヒューマノイドの全身行動生成において、信頼性の高い運動能力を先行して獲得した後に言語と視覚を統合する段階的学習フレームワークALVを提案。トラッカーで検証された安全な動作空間を土台とし、言語条件付きフローポリシーと視覚モジュールを順次学習させることで、バランス維持と全身操作の両立を図る。",
+   "summary_en": "ALV introduces a progressive learning framework for humanoid robots that builds capabilities from the body up in reverse order: Action, Language, then Vision. By first constructing an execution-grounded action space from verified motions and layering language-guided flow policies, it ensures stable balance while mastering complex whole-body tasks.",
+   "authors": [
+    "Cao Zhuo",
+    "Zhang Yingsheng",
+    "Qi Zekun",
+    "Chen Xuchuan",
+    "Li Zekai",
+    "Liu Dairu",
+    "Yu Ruixi",
+    "Niu Luyang",
+    "Wang He",
+    "Yi Li"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "imitation-learning",
+    "vision-language-action"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.37854",
+   "image": "figures/2026-11-30/2611.37854.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 4,
+   "id": "2611.37297",
+   "group": "focus",
+   "title": "FIDO the Robot Dog: Learning Dynamics Models via In-the-Wild Fetch",
+   "title_ja": "ロボット犬FIDO: 実環境のボール拾いを通じたダイナミクスモデルの学習",
+   "summary_ja": "四足歩行ロボットが人間とのボール遊びを通じて実世界の物理ダイナミクスデータを自律収集する手法FIDOを提案。投げられたボールの軌道を観察し回収・返却する対話型タスクにより、インフラや人手の負担を最小限に抑えつつ多様で実用的なダイナミクスデータの収集とモデル学習を実証した。",
+   "summary_en": "FIDO introduces a quadruped robot system that autonomously collects in-the-wild physical dynamics data by playing fetch with humans. By observing ball trajectories and retrieving the ball through natural interactions, the system effectively gathers diverse real-world dynamics data without requiring heavy infrastructure or teleoperation overhead.",
+   "authors": [
+    "Michelle Pan",
+    "Maximilian Du",
+    "Sriram Yenamandra",
+    "Ajay Sridhar",
+    "Mark Zolotas",
+    "Dorsa Sadigh",
+    "Jennifer Grannen"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.37297",
+   "image": "figures/2026-11-30/2611.37297.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 5,
+   "id": "2611.35684",
+   "group": "general",
+   "title": "Boundary Fragility in Chunked Robot Manipulation and Post-Training",
+   "title_ja": "チャンク化ロボットマニピュレーションにおける境界脆弱性と事後学習",
+   "summary_ja": "開ループのアクションチャンキング方策において、誤差は一様ではなく物理接触の境界や意思決定の分岐境界で集中的に生じる「境界脆弱性」を解明。滑らかな動作区間を短縮することなく境界部に絞った介入を行う事後学習手法を提案し、接触を伴う微細マニピュレーションの成功率を高めた。",
+   "summary_en": "This paper identifies boundary fragility in chunked robot manipulation, showing that failures concentrate at physical contact and decision branching boundaries rather than accumulating uniformly. The authors propose targeted post-training interventions at these critical boundaries without shortening smooth trajectories, enhancing success in contact-rich tasks.",
+   "authors": [
+    "Qiancheng Zhou"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.LG"
+   ],
+   "tags": [
+    "manipulation",
+    "control",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.35684",
+   "image": "figures/2026-11-30/2611.35684.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 6,
+   "id": "2611.37870",
+   "group": "general",
+   "title": "Parvulus: A 10M-Scale World Action Model for Robot Manipulation",
+   "title_ja": "Parvulus: ロボットマニピュレーションのための10M級世界行動モデル",
+   "summary_ja": "わずか9.9Mパラメータで100倍以上の巨大モデルに匹敵する成功率90〜92%を達成した超高効率な世界行動モデルParvulusを提案。幾何形状やダイナミクスを捉える補助的デコーダを学習時のみ活用して表現力を向上させ、推論時はデコーダを切り離すことで100Hz超・10ms未満の超高速制御を実現した。",
+   "summary_en": "Parvulus is an ultra-compact 9.9M parameter world action model for robot manipulation that achieves a 90-92% success rate on LIBERO, matching models over 100 times larger. By using auxiliary decoders during training for physical grounding and detaching them at inference, it achieves ultra-fast control running at over 100 Hz with under 10 ms latency.",
+   "authors": [
+    "Abdullah Ali Sivas",
+    "Peter Cho-Ho Lam",
+    "Zirui Zhou",
+    "Yong Zhang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "manipulation",
+    "world-model",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.37870",
+   "image": "figures/2026-11-30/2611.37870.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 7,
+   "id": "2611.36784",
+   "group": "general",
+   "title": "SciGenesis: Building Executable Scientific Worlds for Embodied Intelligence",
+   "title_ja": "SciGenesis: 身体性知能のための実行可能な科学世界シミュレーション",
+   "summary_ja": "ロボットによる実験室作業の自動化に向け、化学・生物・物理など5分野にわたる500種類の高品質な科学機器アセットを備えたシミュレーション基盤SciGenesisを構築。実機での危険を伴う学習を回避し、パーツ単位で精密にモデル化された実用的な機器操作の学習環境を提供する。",
+   "summary_en": "SciGenesis introduces a comprehensive simulation library containing 500 high-quality scientific instrument assets across chemistry, biology, physics, and medical science for embodied agents. It provides realistic, part-level interactive instruments to safely train embodied policies for laboratory automation without relying on risky real-world trial and error.",
+   "authors": [
+    "Rui Li",
+    "Zixuan Hu",
+    "Fucheng Cai",
+    "Chenxi Li",
+    "Zhangrui Zhao",
+    "Minting Pan",
+    "Lei Bai",
+    "Weinan Zhang",
+    "Lingyu Duan",
+    "Wangmeng Zuo",
+    "Dongzhan Zhou"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "simulation",
+    "dataset",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.36784",
+   "image": "figures/2026-11-30/2611.36784.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 8,
+   "id": "2611.37941",
+   "group": "general",
+   "title": "COMPASS: Bridging Agentic Reasoning and Dexterous Policies via Compiled Task Fields",
+   "title_ja": "COMPASS: コンパイル型タスク場を介したエージェント推論と器用な方策の統合",
+   "summary_ja": "VLMエージェントの高位推論能力と低位のリアルタイム器用制御を「コンパイル型タスク場」を介して架橋するCOMPASSを提案。推論結果を実行前に状態依存のポテンシャル場として事前生成・コンパイルすることで、推論の遅延を低位の視覚運動制御から切り離し、高精度かつ即応性の高い操作を両立した。",
+   "summary_en": "COMPASS bridges high-level VLM agent reasoning with low-level dexterous visuomotor control via compiled task fields. By compiling reasoning outputs into state-dependent potential fields prior to execution, it decouples the reasoning latency from the control loop, enabling real-time, precise, and robust physical manipulation.",
+   "authors": [
+    "Xiaoshen Han",
+    "Jiahang Cao",
+    "Xinghang Li",
+    "Tao Kong",
+    "Hang Lai",
+    "Weinan Zhang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "planning",
+    "vision-language-action",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.37941",
+   "image": "figures/2026-11-30/2611.37941.jpg"
+  },
+  {
+   "date": "2026-11-30",
+   "rank": 9,
+   "id": "2611.37948",
+   "group": "general",
+   "title": "CogACT2: Pretraining Simple Vision-Language-Action Models for Strong and Generalizable Robotic Manipulation",
+   "title_ja": "CogACT2: 強力かつ汎化性の高いロボット操作のためのシンプルなVLAモデル事前学習",
+   "summary_ja": "過度な複雑化を避け、VLMとAction Transformerを組み合わせた2.4Bパラメータの意図的にシンプルなVLAモデルCogACT2を提案。カメラ空間での行動統一やロバストな事前学習手法を導入することで、多様なロボット形態や未知の環境・物体に対しても高い汎化性能と成功率を実証した。",
+   "summary_en": "CogACT2 demonstrates the effectiveness of a simple 2.4B parameter vision-language-action model for generalist robot manipulation without complex architectures. Through unified camera-space action representations and scalable pretraining on heterogeneous demonstrations, it achieves high success rates and strong generalization across diverse tasks.",
+   "authors": [
+    "Yaobo Liang",
+    "Lin Luo",
+    "Chengtang Yao",
+    "Zhenhua Liu",
+    "Xi Chen",
+    "Sicheng Xu",
+    "Xingyuming Liu",
+    "Qingwen Yang",
+    "Huizhi Liang",
+    "Lingyu Kong",
+    "Zili Lin",
+    "Huanshuo Dong",
+    "Zhiyan Zhang",
+    "Qixiu Li",
+    "ZhiYuan Feng",
+    "Yuchen Lin",
+    "Yizhong Zhang",
+    "Hao Chen",
+    "Lijun Sun",
+    "Chenren Xu",
+    "Ziqing GU",
+    "Xin Jin",
+    "Baining Guo",
+    "Jiaolong Yang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "vision-language-action",
+    "manipulation",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2611.37948",
+   "image": "figures/2026-11-30/2611.37948.jpg"
+  },
+  {
    "date": "2026-11-29",
    "rank": 0,
    "id": "2611.34560",
