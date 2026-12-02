@@ -1,0 +1,147 @@
+{
+ "title_ja": "FLINT: 非凸軌道最適化のための有限時間熱流積分法",
+ "tldr_ja": "ロボットのダイナミクスや障害物・トルク制約を考慮した非凸な軌道最適化問題を、「アフィン幾何学的熱流」という偏微分方程式の数値積分として定式化し、有限時間安定論に基づく適応的な陰解法ステップを用いることで、従来の軌道最適化手法より1〜4桁高速な数十ミリ秒で解けるアルゴリズム「FLINT」を開発しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "FLINTによる軌道生成の様子です。初期の適当な曲線（障害物を貫通していても構いません）を変形させ、ロボットのダイナミクスと制約を満たす実行可能な軌道へと収束させます。7自由度アーム、点群環境下の移動マニピュレータ、22自由度のヒューマノイドまで幅広く適用できます。",
+  "caption": "Fig. 1 : FLINT deforms an initial curve in state space into a dynamically feasible, constraint-satisfying trajectory. Each panel shows the plan at its start, middle, and end; later poses are more opaque, and the blue curve is the path of the end effector or of the swing foot. Top: a 7-joint arm plans through 20 box obstacles (red) and through the sensed point cloud of the same scene. Over the 100 scenes with 20 obstacles, the median solve times are 11 and 17 ms. Bottom left: a mobile manipulator in a simulated ReplicaCAD apartment [ 1 ] drives around the end of a table while its arm swings from pointing away to a goal just above the table top. …",
+  "image": "details/2612.00757/F1.jpg"
+ },
+ "overview_ja": "障害物が密集した棚へのリーチングやヒューマノイドの歩行計画など、ロボットにダイナミックな動作をさせるには軌道最適化（Trajectory Optimization）が欠かせません。しかし、非線形なロボットの動力学方程式に加えて、衝突回避やトルク限界といった非凸制約を同時に解くのは計算が非常に重く、従来のソルバーでは数秒から数分かかっていました。もしこれを数十ミリ秒で解ければ、実世界の環境変化に応じたリアルタイムな再計画や、制御ループ内でのオンライン最適化が可能になります。\n\nそこで著者らは、「アフィン幾何学的熱流（AGHF: Affine Geometric Heat Flow）」というアプローチに着目しました。これは、軌道全体を偏微分方程式（PDE）に沿って徐々に変形させ、目標コストを下げる手法です。動力学を満たさない初期軌道からでも最適化を開始できる大きな利点がありますが、従来のODE積分器では、制約違反が大きいと系が硬く（Stiffに）なって計算ステップが膨らみ、解くのに時間がかかるという弱点がありました。\n\nこの課題を打破するために提案されたのが「FLINT」です。FLINTは、有限時間安定性理論に着想を得た「適応的ステップサイズを持つ陰解法プロキシマル（近接）ステップ」と、拡張ラグランジュ法（Augmented Lagrangian Method）を巧みに組み合わせました。勾配や制約違反の残差が小さくなるほどステップサイズを大胆に拡大することで、サブ問題の停留点まで超線形に高速収束させます。さらに、得られた軌道から逆動力学的に抽出した制御入力が、元のロボットモデル上でどれだけ忠実に軌道を再現できるかについての理論的な誤差上界も証明しました。\n\n実験では、7自由度のKinovaアーム、点群を直接扱うTidyBot移動マニピュレータ、そしてDigitやTalosといった二足歩行ヒューマノイドを用い、多種多様なベンチマークで評価しました。その結果、FLINTはすべてのタスクで実行可能な軌道を10〜300ミリ秒という驚異的な短時間で出力し、既存の最先端ソルバー（acadosやAligator、RAPTORなど）と比較して同等以上の成功率を保ちながら、1〜4桁もの大幅な高速化を達成しました。",
+ "contributions_ja": [
+  "アフィン幾何学的熱流（AGHF）の離散化に対して、有限時間勾配流の理論から導いた適応ステップサイズを持つ陰解法を提案し、拡張ラグランジュ法の各サブ問題における反復ステップ数の上界と局所的な超線形収束条件を理論的に証明したこと",
+  "厳密なブロック帯対角ヘッセ行列を活用した拡張ラグランジュ制約処理により、固定端だけでなく終端フリーや歩行の周期結合境界条件まで統一的かつ効率的に扱えるようにしたこと",
+  "最適化された軌道から抽出した制御入力をロボットモデルで順シミュレーションした際に、計画軌道から生じる追従誤差（実現誤差）の上界を理論的に導出したこと",
+  "7自由度アーム、点群環境の移動マニピュレータ、22自由度ヒューマノイドの歩行・階段昇降において、既存の最先端ソルバーより1〜4桁高速な数十ミリ秒で実行可能軌道を解けることを実証したこと"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "数分から数十ミリ秒へ：軌道最適化を爆速にする熱流アプローチ",
+   "summary_ja": "ロボットが複雑な環境で動くための軌道最適化は計算が重く、数秒から数分かかるのが通常でした。本研究ではアフィン幾何学的熱流（AGHF）に有限時間勾配流の考え方を導入し、数十ミリ秒で解く最適化器「FLINT」を提案しています。",
+   "details_ja": "散らかった棚から物を取るアームや、アパートの中を移動するロボット、階段を上るヒューマノイドの動作生成には軌道最適化が強力です。軌道最適化は、運動方程式や衝突制約、入力制限を満たしながらコストを最小化する最適制御問題として定式化されます。しかし、ロボットの自由度が高く動力学が非線形なこと、さらに障害物回避などの非凸制約が加わることで、解を得るまでに数秒から数分かかることが大きな課題でした。\n\nもしこれを数十ミリ秒に短縮できれば、環境の変化に即座に対応するオンライン再計画が可能になります。この計算負荷を解決する有望な枠組みが「アフィン幾何学的熱流（AGHF: Affine Geometric Heat Flow）」です。AGHFは、任意の初期曲線をPDE（偏微分方程式）に従って熱が拡散するように変形させ、コストの低い動作へと導く手法です。最初から動力学方程式を満たしている必要すらないため初期化が非常に柔軟ですが、従来の数値積分手法では制約違反が大きいと方程式が硬く（Stiffに）なり、積分ステップが微小になって結局計算時間が膨らむという問題がありました。\n\nそこで本論文は、適応的な陰的数値積分スキームと拡張ラグランジュ法を組み合わせた「FLINT（Finite-Time Heat-Flow Integration for Nonconvex Trajectory Optimization）」を提案します。FLINTは残差に応じてステップ幅を適応的に拡大し、わずかなステップ数で停留点へ到達します。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "軌道最適化の系譜とFLINTの立ち位置",
+   "summary_ja": "動力学の扱い方、制約の定式化と表現、数値的更新アルゴリズムという3つの観点から既存研究を整理し、FLINTがそれらとどう異なり優れているのかを明確に位置づけています。",
+   "details_ja": "軌道最適化器は主に3つの設計選択によって特徴づけられます。\n\n### II-A 動力学の定式化\n直接選点法（Direct Collocation）や acados などの多重シューティング法は、動力学を陽な等式制約として扱います。一方、Crocoddyl や Aligator に代表される差分動的計画法（DDP）系は順シミュレーションをベースに時間構造を活用します。これらに対し AGHF は「制御入力では生成できない速度成分」にペナルティを課すことで動力学的実行可能性（Dynamic Feasibility）を担保します。本論文ではさらに一歩進め、得られた軌道から抽出した制御入力がどれだけ正確に元の運動を再現できるかの理論的誤差上界を導出しました。\n\n### II-B 制約のモデル化と適用法\nCHOMP や cuRobo などの最適化ベースのモーションプランナーは主に衝突回避と関節制限のみを扱い、動力学は後段の追従制御に任せがちです。しかしダイナミックな動作にはトルク限界や接触レンチの考慮が不可欠です。また衝突表現として符号付距離場（SDF）、凸メッシュ、点群などがありますが、FLINT は閉集合への距離関数を用いた拡張ラグランジュ法を採用し、球やボックス、生のスキャン点群まで統一的に扱えます。\n\n### II-C 数値解法と収束性\n従来の AGHF 解法は ODE ソルバーの局所誤差制御に頼っていたため、ステップ数の理論的保証がありませんでした。FLINT は「有限時間安定性理論」に着想を得て、停留度と制約残差からステップサイズを決定する近接（プロキシマル）ニュートン法を構築し、所望の精度に達するまでのステップ数の明確な上界を与えています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "KinovaアームのリーチングタスクにおけるFLINTの全体フローです。障害物を突き抜けるような適当な初期曲線からスタートしても、熱流（AGHF）に沿って全体が変形し、残差に応じてステップ幅を伸ばす適応積分によって、わずかなステップで制約を満たす実行可能な軌道と制御入力が得られます。",
+     "caption": "Fig. 2 : Overview of FLINT on a Kinova reaching task. The problem (Sec. III ) asks for a trajectory from a start state to a goal that satisfies the dynamics and the constraints. The initial guess can be any curve between the endpoints, including one that passes through an obstacle. The affine geometric heat flow (Sec. IV ) deforms the whole curve along its evolution and decreases its action. FLINT numerically solves the heat flow using integration with implicit proximal steps whose size grows as the residual decreases (Sec. V ). The output is a trajectory together with the control that executes it (Secs. IV and VII ).",
+     "image": "details/2612.00757/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "III Problem Formulation",
+   "heading_ja": "解くべき最適制御問題の数学的定義",
+   "summary_ja": "状態方程式が制御アフィンである連続時間ダイナミクスを対象とし、ランニングコストと経路制約、境界制約を持つ最適制御問題を定式化します。また理論保証に必要な仮定を明示しています。",
+   "details_ja": "本研究で扱うのは、状態 $X(t) \\in \\mathbb{R}^{n_x}$ と制御入力 $u(t) \\in \\mathbb{R}^{n_a}$ を持つ制御アフィン系です：\n$\\dot{X}(t) = F_{\\mathrm{d}}(X(t)) + F(X(t))u(t)$\nここで $F_{\\mathrm{d}}$ はドリフトベクトル場、$F$ は制御ベクトル場です。最適化問題は、端点境界条件 $X(0)=X_0$、$X(T)=X_{\\mathrm{f}}$、ランニングコスト $L_0(X, u)$ の積分、および等式・不等式を含む経路制約 $c_a(X, u)$ を満たす連続微分可能な軌道 $X$ と可測な制御 $u$ を求めるものとして定式化されます。\n\n解析のために以下の仮定を置いています：\n- 仮定1: $F_{\\mathrm{d}}$ と $F$ は滑らか（$C^2$）かつリプシッツ連続であり、$F$ は常にフル列ランク（ランク $n_a$）を持つ。\n- 仮定2: 動力学と境界条件を満たす実行可能軌道が少なくとも1つ存在する。\n- 仮定3: コスト $L_0$ は $C^2$ であり、制約 $c_a$ は区分的 $C^2$ である（衝突回避などで最近傍点が切り替わる境界を考慮）。\n- 仮定4: コストは制御入力に対して強圧的（Coercive: 2乗ノルムで下から抑えられる）である。\n\nこれらの仮定は、マニピュレータやヒューマノイドなどの一般的な剛体ロボットモデルで標準的に成立するものです。",
+   "figures": []
+  },
+  {
+   "heading": "IV The Affine Geometric Heat Flow",
+   "heading_ja": "軌道を「変形」させる偏微分方程式とその離散化",
+   "summary_ja": "生成不可能な動力学のズレをペナルティ項として組み込んだ「AGHF作用素」を定義し、その勾配流（PDE）によって軌道が改善される仕組みを解説します。また、抽出された制御による追従誤差の数学的限界と、エルミート・シンプソン法による時間離散化を示します。",
+   "details_ja": "### IV-A アフィン幾何学的熱流の仕組み\n制御入力によって生み出せる空間（$F$ の像）と、どうしても生み出せない直交補空間（$F_{\\mathrm{c}}$ の像）に状態速度のミスマッチを分解します。この「制御不可能なズレ」を $\\eta_{\\mathrm{c}}$、「制御で達成可能な成分」を $\\eta_{\\mathrm{u}}$ とします。抽出制御は $u = \\eta_{\\mathrm{u}}$ となり、AGHFラグランジアンは元のコスト $L_0$ に不可能なズレの2乗ペナルティ $k \\|\\eta_{\\mathrm{c}}\\|^2$ を足したものになります：\n$L(y, w) = L_0(y, \\eta_{\\mathrm{u}}(y, w)) + k \\|\\eta_{\\mathrm{c}}(y, w)\\|^2$\n\nこの作用素（アクション）$S[X] = \\int_0^T L(X, \\dot{X}) dt$ の汎関数勾配に沿って軌道を仮想時間 $s$ で変形させる勾配流 $\\partial_s X_s = -\\nabla S[X_s]$ が熱流方程式です。この流れに沿って作用素 $S$ は単調に減少します。\nここでの大きな成果は、計画された軌道から制御 $u$ を取り出してロボットの順動力学に投入した際、実際の軌道 $\\widetilde{X}$ が計画軌道 $X$ からどれだけ乖離するかの上界（実現誤差バウンド）を閉じた形で証明したことです（補題6・定理7）。ペナルティ係数 $k$ を大きくすると、この誤差は $O(k^{-1/2})$ で小さくなります。\n\n### IV-B エルミート・シンプソン離散化と勾配流\n時間区間を $N$ 個のセグメントに分割し、3次エルミート補間とシンプソン公式を用いて作用素 $S$ を離散化します。各セグメントの計算は高々隣接する4つの節点（ノード）の状態にしか依存しないため、ヘッセ行列が非常にスパースなブロック帯対角構造（バンド幅3）を保つという、計算上極めて有利な性質が得られます。",
+   "figures": []
+  },
+  {
+   "heading": "V Methodology",
+   "heading_ja": "FLINTの核心：有限時間安定論に基づく適応ステップと拡張ラグランジュ法",
+   "summary_ja": "熱流の勾配流を数値的に解くため、陰的オイラー積分を最適化サブ問題（プロキシマル問題）に変換し、有限時間安定性理論から導いた適応ステップ幅を導入します。これにより、制約付き最適化の停留点まで超線形に収束することを理論保証しました。",
+   "details_ja": "### V-A 拡張ラグランジュ法による制約の定式化\n衝突回避や関節制限などの経路制約は、平滑化された拡張ラグランジュ法で扱います。不等式制約の二乗項 $\\left[x\\right]_+^2$ は原点で2階微分が不連続になるため、FLINT ではソフトプラス関数（Softplus）で平滑化し、厳密な2階微分（ヘッセ行列）が至る所で計算できるように工夫しています。\n\n### V-B 有限時間プロキシマルステップの設計\n従来の熱流手法は通常のODE積分を行いますが、FLINTは陰的オイラー積分を解きます。陰的ステップは、現在の反復点 $y_j$ からの移動にペナルティを課した「近接（プロキシマル）最小化問題」を解くことと等価です：\n$\\min_z \\mathcal{L}_\\rho(z, \\mu) + \\frac{1}{2\\lambda_j} \\|z - y_j\\|^2$\n\nここで重要なのがステップサイズ $\\lambda_j$ の決め方です。非線形ダイナミクスの有限時間安定性理論（Finite-Time Stability）と、実解析的関数が満たすクルディカ・ロヤシエビッチ（KL）不等式に基づき、停留度勾配と制約違反を足し合わせた結合残差 $r_j$ からステップサイズを以下のようにスケールさせます：\n$\\lambda_j = \\eta_\\lambda (c_1 (r_j + \\delta)^{-\\zeta_1} + c_2 r_j^{-\\zeta_2})$\nつまり「残差が小さくなるほどステップサイズを急激に大きくする」というスケジュールです。これにより、解に近づくにつれて巨大なステップを取れるようになり、局所的に超線形収束（収束率 $p > 1$）が達成されます（定理12）。定理では、要求した精度に達するまでに必要なプロキシマルステップ数の上界が明確にバウンドされています。\n\n### V-C アルゴリズム全体と保証\nプロキシマル問題を帯対角構造を活かしたニュートン法で解く内側ループと、未定乗数 $\\mu$ およびペナルティ重み $\\rho$ を更新する外側ループを組み合わせることで、乗数列が有界である限り、制約違反と相補性残差が確実にゼロに収束することが示されています（定理14）。",
+   "figures": []
+  },
+  {
+   "heading": "VI Implementation and Extensions",
+   "heading_ja": "実機ロボットへの実装：点群衝突判定・エンドポイント結合・高速ソルバー",
+   "summary_ja": "完全駆動アームからヒューマノイドまでを対象とし、カプセルと直方体・生点群との厳密なヘッセ行列計算、終端フリーや歩行の脚交換周期境界条件の扱い、そして計算量 $O(N n_x^3)$ で解くブロックコレスキー分解の実装詳細を述べています。",
+   "details_ja": "### VI-A ロボットモデルとコスト関数\n剛体動力学ライブラリ Pinocchio または CasADi から生成したCコードを用いて、質量行列 $M(q)$、コリオリ項 $C(q,v)v$、重力項 $g(q)$ を計算します。コストとしては、トルク二乗和と基準姿勢からの偏差を最小化する「フル変種」と、純粋に実行可能性のみを追究して高速化する「キネティック変種（$L_0 \\equiv 0$）」の2つを用意しました。\n\n### VI-B 衝突判定と境界条件の拡張\n- 衝突判定：ロボットのリンクを球やカプセルで表現します。直方体障害物に対しては最近傍点を閉形式で求め、その解析的ヘッセ行列を導出しています。さらに生スキャン点群に対しては、近傍 $K$ 個の点との距離残差をソフトマックスで滑らかに集約する定式化を行い、点群に対しても厳密な曲率（ヘッセ行列）を考慮可能にしました。\n- 境界条件：固定端だけでなく、手先がワークスペースの目標位置に到達すれば姿勢は何でも良い「終端フリー制約」や、ヒューマノイドの歩行のように一歩進んだ終端状態が脚を入れ替えて非弾性衝突した初期状態と一致する「周期的結合制約」も扱えるように拡張しています。\n\n### VI-C ブロック帯対角ニュートンソルバー\nエルミート・シンプソン離散化により、ニュートン法の連立一次方程式のヘッセ行列は半バンド幅3のブロック帯対角行列になります。このためブロックコレスキー分解を $O(N n_x^3)$ というノード数 $N$ に対して完全な線形オーダーの計算量で実行できます。終端フリーや周期的制約によって生じる境界変数は、末尾に並べてシューア補元（Schur Complement）を用いて小さく凝縮して解くことで、帯対角の圧倒的な計算効率を一切損ないません。",
+   "figures": []
+  },
+  {
+   "heading": "VII Experiments",
+   "heading_ja": "実験検証：アーム・移動ロボット・ヒューマノイドでの圧倒的な性能",
+   "summary_ja": "7自由度Kinovaアーム、生点群を扱うTidyBot、ヒューマノイドDigitおよびTalos（歩行・階段昇降）で評価を実施しました。既存の軌道最適化ソルバーやモーションプランナーと比較して1〜4桁高速でありながら、同等以上の高い成功率を示しています。",
+   "details_ja": "### VII-A 実験プロトコル\n評価マシンは AMD Ryzen 9 5950X（FLINTはCPU 4スレッドのみ使用）と NVIDIA RTX A6000 GPU です。生成された軌道はすべてPD追従コントローラを用いた動力学順シミュレーション（ロールアウト）にかけて、実際に追従できるかを厳格に検証しています。\n\n### VII-B KinovaアームとDigitヒューマノイドでの比較\nKinovaのリーチング課題（球環境10問・直方体環境8問）において、FLINT（フル変種）はすべてのタスクを解き、先行の熱流手法BLAZEと比較して同等の制御トルクでありながら100倍以上高速化しました。さらに直方体シーンのキネティック変種では、MAGMAより約800倍高速に解いています。また22自由度ヒューマノイドDigitの全身リーチングでは、FLINTは中央値わずか15ミリ秒で解を出力しました。acadosは中央値17分、Aligatorは失敗しており、FLINTの圧倒的な計算速度とロバスト性が際立っています。\n\n### VII-C 密集障害物環境と生点群シーン\n密集した直方体障害物（10〜40個）が配置されたSPARROWSベンチマークにおいて、CHOMP、TrajOpt、MPOT、cuRobo、ARMTD、SPARROWSの6手法と比較しました。これらは運動学（Kinematics）のみを解くプランナーであるのに対し、FLINTはトルクや動力学まで考慮しているにもかかわらず、最速のベースラインよりも7〜39倍高速（完全軌道の求解が11〜17ミリ秒）で、40個の最難関環境での成功数も最多（49/100）でした。またTidyBotによる家具付きアパート（約12万点以上の生点群）での移動マニピュレーションでも、中央値20ミリ秒で衝突のない全身軌道を生成できています。\n\n### VII-D Talosヒューマノイドの歩行と階段昇降\nTalosを用いた周期的歩行タスクでは、静止立ち姿勢という極めて粗い初期値からスタートしたにもかかわらず、足踏みから0.3mストライドの歩行、さらには踏面28cm・蹴上げ15cmの階段昇降まで、すべての歩行パターンを約260ミリ秒前後で生成しました。比較対象のRAPTORは平地で足圧中心（CoP）が足裏を逸脱してロールアウトで失敗し、階段昇降は解けませんでしたが、FLINTはCoPを足裏の内側25mm以上にしっかりと維持し、完全な動力学追従を達成しました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "Digitヒューマノイドによるストレッチ動作タスクのロールアウト結果です。FLINTはわずか12ミリ秒で成功解を導いていますが、先行の熱流法PHLAMEは347ミリ秒、RAPTORは393ミリ秒、直接法acadosは11分かかり、Aligatorは追従に失敗しています。",
+     "caption": "Fig. 4 : Digit stretch task (benchmark D1) for five solvers. Each panel shows the tracked rollout: the start pose is light, the end pose is solid, the goal is the blue outline, and the blue line traces the right foot. Digit’s left foot is fixed to the world (dark plate), and the benchmark includes no ground constraint. Each label gives the solve time and the result of the success test, with the final-state error of a failed run in parentheses. Table II reports all three tasks.",
+     "image": "details/2612.00757/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "40個の直方体が密集する環境での実験です。手先の目標位置のみを与えた場合（d）、点群入力でも狭い障害物の隙間を綺麗にすり抜ける軌道が生成できています。",
+     "caption": "Fig. 5 : FLINT on one 40-obstacle SPARROWS scene with three inputs (benchmarks S1, S4, and S6): the first scene, in index order, in which the three cases pass, fail, and pass. (a) The scene: all 40 true boxes (faint), the start pose (solid arm), the goal configuration of (b) and (c) (blue outline), and the region enlarged in (b)–(d). (b)–(d) Tracked rollouts at their closest approach to the outlined box; the blue line traces the end effector, the other boxes are hidden, and orange marks links inside the box. In (b) and (c), the arm must end in the prescribed joint configuration. With a sensed point cloud (c), the arm passes between the sampled points and enters a true box by 62 mm. …",
+     "image": "details/2612.00757/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "Talosヒューマノイドによる周期的歩行（平地および階段昇降）の生成結果です。いずれも静止立位姿勢を初期値としてコールドスタートしたにもかかわらず、安定した遊脚軌道と接地条件を満たす動作が260ミリ秒程度で一発生成されています。",
+     "caption": "Fig. 6 : Talos gaits on level ground (benchmark G1) and on stairs with 28 cm treads and 15 cm risers (benchmark G2). Each panel shows the start, mid-swing, and end of one optimized step. The blue curve traces the swing foot.",
+     "image": "details/2612.00757/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VIII Conclusion",
+   "heading_ja": "まとめと今後の展望：実機実装と接触陰的最適化へ",
+   "summary_ja": "有限時間熱流積分に基づく新しい軌道最適化器FLINTを確立し、多自由度ロボットにおける圧倒的な高速性と理論保証を実証しました。今後は実機ハードウェアでの検証や、接触を含む最適化への拡張が目指されます。",
+   "details_ja": "本論文では、アフィン幾何学的熱流に有限時間安定論に基づく適応的プロキシマルステップを組み込んだ軌道最適化フレームワーク「FLINT」を提案しました。拡張ラグランジュ法の各サブ問題に対する有限ステップでの停留点到達保証、局所超線形収束性、および抽出制御による軌道再現誤差の有界性を理論的に証明しました。\n\n実験では、7自由度アーム、点群を扱う移動台車アーム、多自由度ヒューマノイドの歩行や階段昇降といった多様なタスクにおいて、14〜300ミリ秒という驚異的な短時間で高品質な軌道を生成できることを実証しました。今後の課題としては、実機ロボット上での実時間オンライン制御への適用や、接触タイミング自体を最適化する接触陰的（Contact-Implicit）最適化への理論的拡張が挙げられています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "AGHF（アフィン幾何学的熱流）は動力学を満たさない任意の初期軌道から開始できるため、局所解に捕らわれにくく初期化が極めて容易である",
+  "最適化の残差に応じてステップ幅を適応的に伸ばす「有限時間安定論」に基づくスケジュールにより、陰的近接ステップの反復数を大幅に削減し超線形収束を実現できる",
+  "エルミート・シンプソン離散化とソフトプラス平滑化を組み合わせることで、厳密なヘッセ行列がブロック帯対角構造（バンド幅3）となり、$O(N n_x^3)$ の線形オーダーで高速に分解できる",
+  "生スキャン点群やヒューマノイドの周期歩行・階段昇降といった極めて複雑な非凸問題でも、数十ミリ秒〜数百ミリ秒という制御ループに近いレートで動力学的に整合した軌道が得られる"
+ ],
+ "limitations_ja": [
+  "点群障害物を用いた際、サンプリング点の間隔が荒いとメッシュの隙間をすり抜けてしまい、真の障害物に干渉してしまうケースがある（図5(c)など）",
+  "接触モードの切り替えタイミング自体を連続的に最適化する接触陰的（Contact-Implicit）な定式化にはまだ対応しておらず、歩行などの接触順序は事前に指定する必要がある",
+  "検証は動力学シミュレータ上でのPD追従ロールアウトが主であり、実機ハードウェア特有のセンサノイズやモデル化誤差に対する実環境実験は今後の課題とされている"
+ ],
+ "keywords": [
+  "Trajectory Optimization",
+  "Affine Geometric Heat Flow",
+  "Finite-Time Stability",
+  "Augmented Lagrangian Method",
+  "Humanoid Locomotion",
+  "Point Cloud Collision Avoidance"
+ ],
+ "id": "2612.00757",
+ "title": "FLINT: Finite-Time Heat-Flow Integration for Nonconvex Trajectory Optimization",
+ "authors": [
+  "Ram Vasudevan",
+  "Ryan Tsai",
+  "Seth Isaacson",
+  "Cesar E. Ramos Chuquiure"
+ ],
+ "date": "2026-12-02",
+ "group": "general",
+ "tags": [
+  "planning",
+  "control"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.SY",
+  "eess.SY",
+  "math.OC"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.00757",
+ "pdf_url": "https://arxiv.org/pdf/2612.00757",
+ "summary_ja": "接触や障害物制約を伴う非凸な軌道最適化をミリ秒単位で解くFLINTを提案。アフィン幾何学的熱流PDEの解を利用し、適応ステップ数値積分によって解を高速に低コスト領域へ誘導することで、制御ループ内でのオンライン再計画を可能にした。",
+ "generated": "2026-12-02",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.00757"
+}
