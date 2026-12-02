@@ -1,0 +1,131 @@
+{
+ "title_ja": "Contact-WAM: 幾何と触覚を統合したワールド・アクション・モデル",
+ "tldr_ja": "将来のカメラ映像だけでなく、3D幾何（点群マップ）や触覚情報、意味特徴を行動と同時に予測する105億パラメータの世界行動モデル「Contact-WAM」を提案しました。Mixture of Transformersによる触覚エキスパートの分離と1パスで動作するODEデコーダにより、シミュレーションと実機の接触リッチな嵌合タスクで最高水準の成功率と低遅延制御を両立しています。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "Contact-WAMの全体アーキテクチャです。映像や3D点群マップなどの非触覚ストリームは共有Transformerで処理し、触覚ストリームはMixture of Transformersを介して接続された触覚エキスパートが独立して処理します。行動生成にはODEデコーダを採用し、わずか1回の順伝播でアクションチャンクを出力します。",
+  "caption": "Figure 2 : Contact-WAM architecture. Each input is encoded by a frozen encoder or a learned projection, and every generated stream is noised at its own level $\\sigma$ . After five private layers per stream, the non-tactile streams are processed by a shared transformer, and touch by a tactile expert connected to it through a Mixture of Transformers. The attention mask lets the observed context read only observed tokens, while generated futures and actions attend to each other. Actions are decoded in a single pass by an ODE decoder that integrates the chunk.",
+  "image": "details/2612.01086/F2.jpg"
+ },
+ "overview_ja": "ロボットが環境にどう作用するかを行動と将来の観測から同時に予測する「世界行動モデル（World Action Model; WAM）」が注目を集めています。しかし、従来のWAMの多くは将来のカメラ映像しか予測しませんでした。USB端子の挿入のような接触を伴う細やかな操作（contact-rich manipulation）では、コネクタを位置合わせするための3D幾何や、グリッパの影に隠れて接触して初めて分かる触覚情報が成否を大きく左右します。\n\nそこで著者らは、将来の外観、3D幾何（点群マップ）、意味特徴、そして触覚をロボットの行動チャンクと同時に予測する統合モデル「Contact-WAM」を開発しました。触覚はデータ量が限られるため、映像表現を壊さないよう「Mixture of Transformers（MoT）」を用いて触覚専用のエキスパートを共有Transformerに結合させています。さらに、複数ステップのデノイジングによる推論遅延を解消するため、1回の順伝播で制御ステップごとの微小変化を積分してアクションを出力する「ODEデコーダ」を導入しました。\n\nモデルの事前学習には、大規模なオープンソースデータから独自のパイプラインで抽出した1,354時間のマルチロボット実機データを用い、さらに触覚センサの多様性を含む接触リッチなデータで継続学習を行いました。評価では、UniVTACやOpenViTacといったシミュレーションベンチマークにおいて、タスクごとに個別学習した従来モデルを単一チェックポイントで大幅に上回る成績（UniVTAC: 90.3%、OpenViTac: 77.1%）を達成しました。実機ロボットでのUSBおよびEthernet挿入実験でも85%の平均成功率を記録し、接触後のズレ修正における触覚と幾何情報の決定的な重要性を実証しています。",
+ "contributions_ja": [
+  "将来の外観、3D幾何、意味特徴、触覚、行動を同時に生成する10.5Bパラメータの統合世界行動モデル「Contact-WAM」を提案した。",
+  "Mixture of Transformersにより触覚エキスパートを分離して視覚表現の破壊を防ぎ、触覚の有無を選ばない汎用的な構造を実現した。",
+  "複数回のデノイジングを不要にし、わずか1回のモデル順伝播でアクションチャンクを積分生成するODEデコーダを導入して、推論速度を4.3倍に高速化し成功率も向上させた。",
+  "オープンソースのロボットデータから高品質な実機軌道を抽出する41のフィルタリングルールと単眼点群生成パイプラインを構築し、1,354時間の大規模中間学習を実施した。",
+  "UniVTAC（90.3%）およびOpenViTac（77.1%）の全タスクを単一モデルでSOTAを達成し、実機コネクタ挿入でも従来の視覚VLAを66.7ポイント上回る頑健性を示した。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "視覚だけでは足りない：幾何と触覚を世界モデルに融合する",
+   "summary_ja": "世界行動モデルはロボット制御で高い成果を上げていますが、従来のカメラ映像予測だけでは接触を伴う精密な作業に対応できません。精密な位置合わせに必要な3D幾何と、接触状態を直接捉える触覚を同時にモデル化する「Contact-WAM」の概要と動機を説明しています。",
+   "details_ja": "世界行動モデル（WAM）は、ロボットの行動とともに将来の観測を生成することで、環境が自身の動きにどう反応するかを学習する枠組みです。しかし、既存モデルが予測する「世界」の多くはカメラ画像にとどまります。端子をポートに差し込むような精密作業では、部品の位置を合わせるための3D空間構造が必要ですが、RGB画像からそれを直接読み取るのは困難です。さらに、奥までしっかり刺さったか、滑っていないかといった情報は指先の接触そのものに依存し、カメラからはグリッパの死角になって見えません。\n\nこれらを1つの生成モデルにまとめるには、3つの壁がありました。第1に、触覚データは映像に比べて非常に少なく、巨大な映像モデルに直接流し込むと強力な視覚表現が崩れてしまう点です。第2に、視覚と触覚が揃ったデータセット自体が希少でセンサ形式もバラバラであり、3D幾何の手がかりとなる深度情報がほとんど存在しない点です。第3に、複数のモダリティを何ステップもかけてデノイジング（ノイズ除去）して生成するとアクションチャンクの生成が極めて遅くなり、接触への素早い反応が間に合わなくなる点です。\n\nContact-WAMはこれらの課題を鮮やかに解決します。触覚専用のエキスパートをMixture of Transformers（MoT）で接続して視覚への悪影響を防ぎ、単眼幾何推定で全フレームに点群マップを付与した1,354時間の実機データで事前学習を行います。さらに、わずか1パスで行動を積分生成するODEデコーダによって、従来のフローデコーディングに比べて4.3倍の高速化を達成しました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Works",
+   "heading_ja": "世界行動モデルと触覚モデルの進化の系譜",
+   "summary_ja": "動画生成をベースにした世界行動モデルの発展と、触覚を取り込んだ近年のマニピュレーション研究を整理しています。幾何と触覚を同時に予測し、高速な推論機構まで統合した研究はこれまで存在しなかったことを位置づけています。",
+   "details_ja": "### 世界行動モデル（World Action Models）の進化\n動画生成モデルをベースにしたWAMは、物理世界がどのように時間変化するかという強力な事前知識をロボット制御へと転移させてきました。一方で、将来の映像を何ステップもデノイジングして生成する処理は計算コストが重く、制御遅延を招くという根本的な弱点があります。近年では推論時の画像生成を省くアプローチ（Fast-WAM）や蒸留による高速化（Flash-WAM）が試みられています。また、外観だけでなく深度や3D構造、自己教師あり意味特徴を予測する研究も登場し、空間認識精度の向上に寄与しています。\n\n### 触覚世界行動モデル（Tactile WAMs）の潮流\n視覚と局所的な触覚フィードバックを組み合わせる研究は、精密な把持や接触制御において盛んに研究されています。VLA（Vision-Language-Action）モデルへの力制御の組み込みや、非対称アテンション、接触ゲーティングを用いた触覚の統合が試みられてきました。しかし、これらは「触覚」か「3D幾何」のどちらか一方を映像に追加するにとどまっており、接触前の精密な幾何アライメントと、接触後の滑り検出や嵌合判定をシームレスに行うための統合モデルは実現していませんでした。Contact-WAMは、外観・幾何・意味特徴・触覚のすべてを1つの枠組みで予測しつつ、低遅延なODEデコーダを組み合わせた初のモデルです。",
+   "figures": []
+  },
+  {
+   "heading": "3 Contact-WAM",
+   "heading_ja": "Contact-WAMのアーキテクチャと学習の仕掛け",
+   "summary_ja": "外観、3D幾何、DINO特徴、触覚、行動を同時生成する問題設定と、触覚エキスパートを分離したMixture of Transformersの構造を解説しています。さらに1パスで高速に行動を積分するODEデコーダや、1,300時間超のデータフィルタリング手法を詳述しています。",
+   "details_ja": "### 3.1 問題の定式化\nロボットは言語指示 $\\ell$、RGB画像 $o^v_t$、プロプリオセプション（関節・手先状態）$o^q_t$、そして触覚画像 $o^\\tau_t$ を受け取ります。RGB画像からはDINOv3による密な意味特徴 $o^d_t$ と、単眼モデルで推定した画素ごとの点群マップ $o^p_t$ を作成します。モデルはこれらを条件コンテキスト $O_t$ として受け取り、将来 $H$ ステップの各モダリティと $K$ ステップのアクションチャンク $x^a$ をFlow Matching（確率分布間を滑らかにつなぐ速度場を学習する生成手法）によって同時に生成します。各モダリティのノイズレベル $\\sigma_m$ は独立にサンプリングされるため、モデルは完全な同時生成だけでなく、一部のモダリティが欠落した条件付き生成も1つのネットワークで自然に学習できます。\n\n### 3.2 アーキテクチャとアテンション設計\nモデルは幅3072の共有Transformerと幅1024の触覚エキスパートで構成されます（図F2）。非触覚ストリーム（画像、点群、意味特徴、ロボット状態、行動）はまず5層の独立ブロックで個別に特徴抽出された後、28層の共有ブロックで全結合されます。RGBトークンと点群トークンは同じ空間位置インデックスを共有しているため、外観と幾何が綺麗に対応づけられます。アテンションマスク $\\mathcal{M}$ は、観測されたコンテキストが生成途中のノイジートークンから悪影響を受けないよう設計されており、行動トークンはランダムに選ばれた将来予測モダリティのみを参照して学習されます。過去1秒分の映像や過去16ステップの状態履歴もコンテキストに組み込むことで、速度や加速度の把握を容易にしています。\n\n### 3.3 触覚エキスパート（Tactile Expert）\n触覚画像は事前学習済みAnyTouch 2エンコーダで $4 \\times 4$ の特徴グリッドに圧縮され、1つの接触パッドあたり16トークンとして扱われます。触覚トークンは共有Transformerの重みには入らず、触覚専用のTransformerエキスパートで処理されます。各層で共有側と触覚側のトークンがジョイントアテンション（相互の参照）を行い、FFN（Feed-Forward Network）や正規化層は独立したパラメータを用います。これにより、スパースで急激に変化する触覚信号が視覚側の重みを乱すのを防ぎます。また、学習サンプルの15%で触覚入力をランダムに除外しているため、触覚センサを持たないロボットに対しても同じ重みのまま適用可能です。\n\n### 3.4 1パスで動くODEデコーダ\n通常のFlow Matchingでは、アクションをノイズから復元するためにモデルを複数回（例えば10回）順伝播させる必要があり、推論遅延の原因になります。そこでContact-WAMは、モデルの1回の順伝播で得られる行動トークンの最終隠れ状態 $c_k$ を条件として、制御tickごとの微小変化量を積分して行動チャンクを出力する小型の「ODEデコーダ」 $f_\\phi$ を導入しました。積分は現在のアーム追従指令値から開始されるため、チャンク同士の接続でガタつきが生じません。学習時には、過去の行動にランダムな微小ノイズ $\\delta$ を加えて復元させるタスクを課すことで、軌道がズレても元の軌道に引き戻す頑健性を獲得させています。\n\n### 3.5 データのキュレーションとフィルタリング\n実機データは1,354時間の大規模マルチロボットデータによる中間学習（Mid-training）と、88時間の接触重視データによる継続学習（Continual training）の2段階で学習されます。オープンソースの実機ログには動画の静止や関節値の急激な飛びなどの不具合が多いため、41個の判定ルールからなる3段階のフィルタリングパイプラインを開発しました。運動学的限界の超過や異常な信号スパイクを持つエピソードを弾き、全体の約74%の高品質なデータのみを厳選して学習に用いています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "Contact-WAMの詳細なモデル構造です。共有Transformerと触覚エキスパートがMixture of Transformers形式で接続され、過去の観測トークンと将来の予測トークンが注意機構で適切にやり取りします。推論時は右下のODEデコーダにより、わずか1回の順伝播で連続したアクションチャンクを生成できます。",
+     "caption": "Figure 2 : Contact-WAM architecture. Each input is encoded by a frozen encoder or a learned projection, and every generated stream is noised at its own level $\\sigma$ . After five private layers per stream, the non-tactile streams are processed by a shared transformer, and touch by a tactile expert connected to it through a Mixture of Transformers. The attention mask lets the observed context read only observed tokens, while generated futures and actions attend to each other. Actions are decoded in a single pass by an ODE decoder that integrates the chunk.",
+     "image": "details/2612.01086/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実験結果：シミュレーションと実機で示された圧倒的性能",
+   "summary_ja": "UniVTACおよびOpenViTacシミュレーションベンチマーク、ならびにUR5e実機によるコネクタ挿入タスクで評価を行いました。すべてのタスクを単一の重みで解きながらタスク個別学習の従来手法を上回り、触覚と3D幾何が接触作業に不可欠であることを証明しました。",
+   "details_ja": "### 4.1 シミュレーションベンチマークの結果\nUniVTACベンチマーク（8タスク）において、従来手法がタスクごとに個別のポリシーを学習しているのに対し、Contact-WAMは全タスク共通の単一チェックポイントで平均成功率90.3%を達成し、最高峰ベースラインのN0-TWAM（84.5%）を上回りました。ボトル持ち上げや鍵の引き抜きなど5つのタスクで100%の成功率を記録しています。\n\nOpenViTacベンチマーク（11タスク）でも、Contact-WAMは単一モデルで77.1%を記録し、OpenVTLAの68.7%を大きく突き放しました。特に顕著なのが精密嵌合タスク（Precision Insertion）であり、USB挿入で58%、ブロック挿入v1/v2で78%、82%を達成しました。従来手法が軒並み27%以下、10%前後に沈む中、幾何予測と触覚フィードバックの融合が劇的なブレークスルーをもたらしていることが分かります。\n\n### 4.2 実機ロボット実験：USBおよびEthernetの精密挿入\nUR5eロボットアームを用い、小型PCのポートへUSBおよびEthernetプラグを挿入する実機実験を実施しました（図F4）。アームや指先の影でポート開口部が完全に見えなくなるため、わずか1〜4 mmの初期アライメントのズレでプラグがポートの縁（リム）に引っかかります。挿入成功率はContact-WAMがUSBで90%、Ethernetで80%（平均85%）に達したのに対し、視覚VLAの代表格である$\\pi_{0.5}$は23%と13%（平均18.3%）にとどまりました。\n\n注目すべきは「ポートの縁に接触した後（After rim）」の復帰率です。Contact-WAMは縁にぶつかった後でも触覚変化を捉えて位置を修正し、USBで80%、Ethernetで76%の確率で完全挿入に成功しました。一方、触覚入力を遮断した同モデルでは復帰率がそれぞれ5%と22%に激減し、縁を押し続ける失敗に陥りました。触覚が接触後の軌道修正に決定的な役割を果たしていることが実証されました。\n\n### 4.3 アブレーション研究とODEデコーダの高速性\nアブレーション実験から以下の知見が得られました。\n- **学習ステージの影響**: F3Aから直接ファインチューニングすると44.6%だった成功率が、1,354時間の中間学習で73.2%へ、継続学習で77.8%へと大幅に向上しました。\n- **各モダリティの寄与**: 触覚を除去すると硬さや粗さの識別ができなくなり（100%→56%）、点群マップを除去するとUSB挿入の成功率が半減（58%→28%）しました。幾何が事前の位置合わせを担い、触覚が接触後の微修正を担うという見事な役割分担が確認されました。\n- **ODEデコーダの速度と性能**: NVIDIA B300におけるチャンク生成時間は、10ステップのFlow Matchingが1.34秒だったのに対し、ODEデコーダは0.31秒と4.3倍の高速化を達成しました。さらに推論のブレが抑えられるため、UniVTACでの成功率も82.2%から90.3%へと向上しています。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "実機ロボット実験の様子です。(a) UR5eアーム、頭部・手先カメラ、指先触覚センサの構成。(b) USBおよびEthernet挿入時の動作とリアルタイム触覚画像。(c) ポートの縁（リム）に衝突した際のアライメントズレの模式図と失敗例。(d) 挿入成功率の比較であり、Contact-WAMが他手法を圧倒していることが分かります。",
+     "caption": "Figure 4 : Real-robot evaluation on USB and Ethernet insertion tasks. (a) Hardware setup with UR5e manipulators, head and wrist cameras, and fingertip tactile sensors. (b) Representative execution sequences with corresponding rendered tactile observations from the left and right fingers of the same gripper. (c) Top: plug–port contact geometry and a schematic contrasting aligned insertion with rim contact under lateral misalignment. Bottom: representative failure cases involving unresolved misalignment or incomplete seating, with red boxes highlighting the plug–port interface. …",
+     "image": "details/2612.01086/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "外観、3D幾何、意味特徴、触覚、行動を統合した世界行動モデルContact-WAMの総括です。単一の重みで極めて高い接触適応力を示した成果と、複数の物体を比較するタスクにおける現在の課題について述べています。",
+   "details_ja": "本論文では、将来の外観、3D幾何、意味特徴、触覚を行動とともに予測する統合世界行動モデルContact-WAMを提案しました。Mixture of Transformersを用いた触覚エキスパートの独立化、徹底的に選別された大規模実機データによる事前学習、そして1パスで高速動作するODEデコーダを組み合わせることで、シミュレーションおよび実機環境の接触リッチなタスクにおいて従来の個別特化型モデルを凌駕する性能を単一チェックポイントで達成しました。\n\nアブレーション研究により、3D幾何予測が精密な位置合わせを駆動し、触覚が物体の物理特性認識と接触後のズレ修正に不可欠であることが明確に示されました。現在の制約としては、複数の物体を把持し直して比較するタスク（重さ分類など）が苦手である点が挙げられます。今後は、さらに多様な触覚センサやロボット身体構造へとデータをスケールさせるとともに、車載GPUで動作するような小型モデルへの蒸留を進めていく予定です。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：力覚から触覚画像への変換と推論最適化の工夫",
+   "summary_ja": "実機の3軸力覚アレイ信号を画像ベースの触覚表現に変換するパイプラインや、実運用に向けた推論の高速化エンジニアリングの詳細についてまとめています。",
+   "details_ja": "### 力覚から画像への触覚マッピング（Force-to-Image Mapping）\nContact-WAMが採用しているAnyTouch 2エンコーダは、エラストマーゲルの変形をカメラで捉える視覚型触覚センサ（GelSightなど）で事前学習されています。しかし、実験で用いた実機グリッパは $15 \\times 10$ の3軸力覚素子（タクセル）アレイでした。この差異を埋めるため、測定された垂直抗力を仮想的なゲルのへこみ量（インデンテーション場）に変換して陰影レンダリングし、せん断力を格子マーカーの変位量としてマッピングする手法を導入しました（図F7）。これにより、センサハードウェアの違いを吸収し、シミュレーションと実機で全く同じ事前学習済みエンコーダを再利用することに成功しています。\n\n### 推論エンジニアリングによる更なる高速化\n本文の測定値に加え、実用的な推論最適化の検証も行われています。過去フレームの特徴再利用（キャッシュ）、アテンションカーネルの高速化（TensorFloat-32の活用）、エンコーダの並列実行などを組み合わせることで、RTX PRO 6000における1チャンクあたりの推論時間を708 msから214 msへと3.3倍高速化（初期の単純Flow Matchingと比較すれば劇的な短縮）できることが示されました。モデルの予測精度を損なうことなく、実環境での高頻度なリアクティブ制御が可能になっています。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "3軸力覚アレイから擬似的な触覚画像を合成するパイプラインです。垂直抗力 $f^z$ を表面のへこみ量としてレンダリングし、せん断力 $(f^x, f^y)$ をマーカーのズレとして描画することで、視覚型触覚エンコーダで扱える画像形式に変換しています。",
+     "caption": "Figure 7 : Force-to-image tactile mapping. Top: total normal force on one tactile pad during a USB-insertion trial. The three selected frames correspond to the rows below: (1) pre-contact, (2) grasp and lift, and (3) insertion. (a) Taxel forces $\\mathbf{f}_{t,i}$ on the $15\\times 10$ pad layout. Colors indicate normal forces $f^{z}_{t,i}$ , and arrows indicate shear forces $(f^{x}_{t,i},f^{y}_{t,i})$ . (b) Normal forces are mapped to a virtual indentation field $D_{t}$ , and shear forces to marker displacements $\\Delta\\mathbf{p}_{t,i}$ . (c) Taxim-style photometric rendering with visuotactile calibration assets produces $I_{t}$ , while the displaced markers define the mask $M_{t}$ . …",
+     "image": "details/2612.01086/F7.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "接触を伴うマニピュレーションでは「大まかな幾何アライメント」と「接触直後の触覚フィードバック」の役割分担が極めて有効。",
+  "触覚のような低頻度・異種モーダル信号は、単一Transformerに混ぜるのではなくMixture of Transformers（MoT）でエキスパート化すると視覚表現の破壊を防げる。",
+  "Flow Matchingによる世界モデル学習の利点（リッチな特徴表現の獲得）を維持したまま、推論時のみODEデコーダを用いて1パスで行動生成することで、実用的な制御周波数を確保できる。",
+  "タクセル型力覚センサの出力を画像表現へレンダリング変換することで、既存の視覚型触覚基盤モデルの重みをそのまま実機へ転用可能。"
+ ],
+ "limitations_ja": [
+  "物体を持ち替えて複数の触覚信号を比較・記憶するタスク（重量の比較識別や空き缶の選別など）では、まだ十分な性能が出ていない。",
+  "モデルパラメータが10.5Bと非常に大きく、ODEデコーダで高速化したとはいえTransformer本体の計算負荷が高いため、エッジ・オンボードGPUへの搭載には蒸留などの軽量化が必要である。",
+  "点群マップの生成を単眼深度推定モデル（Depth Anything 3）に依存しているため、推定幾何に歪みがある極端な環境下での挙動には検証の余地がある。"
+ ],
+ "keywords": [
+  "World Action Model",
+  "Visuotactile Manipulation",
+  "Mixture of Transformers",
+  "Flow Matching",
+  "ODE Decoder"
+ ],
+ "id": "2612.01086",
+ "title": "Contact-WAM: Unifying Geometry and Touch in World Action Models",
+ "authors": [
+  "Arman Akbari",
+  "Fan Zhang",
+  "Christopher Hazard",
+  "Haoming Li",
+  "Mahimana Bhatt",
+  "Cheng Fei",
+  "Yu Ding",
+  "Jian Zheng"
+ ],
+ "date": "2026-12-02",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "manipulation",
+  "perception"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.01086",
+ "pdf_url": "https://arxiv.org/pdf/2612.01086",
+ "summary_ja": "接触を伴うマニピュレーションに向け、画像・3D幾何・セマンティクス・触覚信号および行動を同時に予測する105億パラメータのWorld Action Modelを提案。Mixture of Transformersを用いて触覚専用エキスパートを統合し、高精度な物理相互作用の予測を実現した。",
+ "generated": "2026-12-02",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.01086"
+}
