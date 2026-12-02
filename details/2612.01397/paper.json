@@ -1,0 +1,144 @@
+{
+ "title_ja": "SOLE Searching: 知覚型ヒューマノイド歩行に向けたシミュレーション足部ドロップによる接地アフォーダンス学習",
+ "tldr_ja": "ポリシーの学習前に足首付きの足をシミュレーション上でばら撒いて「どこに着地すれば耐えられるか（足場アフォーダンス）」を事前計算し、軽量エンコーダの教師データおよび強化学習の誘導に使うことで、人型ロボットが飛び石や動くエスカレータをゼロショットで踏破できるようにしました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "SOLEの全体パイプライン。(1) 事前にシミュレーション上で足を落下させて転倒・滑り・落下を判定し、足場アフォーダンスラベル $A^{\\star}$ を作成します。(2) LiDARと深度カメラの系列から高さとアフォーダンスを予測する小型再帰エンコーダを学習します。(3) 凍結したエンコーダの上で、アフォーダンスによる早期終了とポテンシャル場を活用してポリシーを単一ステージで強化学習します。",
+  "caption": "Figure 2 : Simulated foot drops supervise perception and policy training. (1) Before training, we drop the G1’s foot onto simulated terrain and record whether it holds (teal) or fails (red) by tipping, falling, or slipping. A label model fitted to 8 M drops gives the affordance label $A^{\\star}$ on any terrain. (2) The SOLE encoder learns to predict $A^{\\star}$ and the terrain height from LiDAR (orange) and depth (blue) scans, over the previous 2 s of returns (grey), which cover ground the newest sweep misses. …",
+  "image": "details/2612.01397/F2.jpg"
+ },
+ "overview_ja": "脚ロボットが飛び石や狭い足場などの難所を歩くとき、センサで地形の高低差を認識するだけでは不十分です。「その足場がロボットの体重を支えきれるか」をポリシーが試行錯誤で探さなければならず、探索が難航するうえ、何歩か進んだ後にバランスを崩して倒れるため原因の特定（クレジット割り当て）が極めて難しくなります。\n\nそこで著者らは「ポリシーを学習する前に、シミュレーションで足を落とせばどこが安全か分かるのではないか」と考えました。提案手法「SOLE」では、ロボットの足首関節と足平モデルにランダムな荷重や横方向の押し出しを加え、さまざまな地形で落下させる「足落とし（foot drops）」を大量に実行します。これにより、地形の各位置・角度で足が耐えられる確率「足場アフォーダンス」を事前計算します。\n\nこのラベルを使って、オンボードのLiDARや深度カメラから地形の高さとアフォーダンスを予測する0.7Mパラメータの軽量再帰エンコーダを教師あり学習します。さらに下流の強化学習（RL）では、アフォーダンスの低い足場に着地したら即座にエピソードを終了し、低い足場から高い足場へと押し出すポテンシャル場をかけることで学習を強力にガイドします。\n\nシミュレーション評価では、全34地形において成功率95%を達成し、従来SOTA（84%）や特権的な教師ポリシー（90%）すら上回りました。飛び石や平均台などの最難関地形でも75%（従来は51%）と圧倒的な差をつけています。さらにUnitree G1実機において、オンボードセンサのみを用いたゼロショットで階段や飛び石を踏破し、未学習の動くエスカレータをも歩行できることを実証しました。",
+ "contributions_ja": [
+  "足首関節を含めた足落としシミュレーションにより、歩行ポリシーに依存しない足場アフォーダンスラベルを高速・大規模に生成する手法を提案したこと",
+  "生センサ（LiDAR・深度）から地形高さと足場アフォーダンスを同時に推定する、ポリシー非依存かつ軽量な再帰エンコーダ（0.7Mパラメータ）を構築したこと",
+  "アフォーダンスラベルに基づく早期終了と微分可能モデルを通じたポテンシャル場により、高難度地形の強化学習を2倍以上高速化し、単一ステージで学習可能にしたこと",
+  "実機Unitree G1において、オンボード計算・センシングのみで階段・飛び石・動くエスカレータを踏破するゼロショット展開を達成したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "試行錯誤に頼らず「踏める足場」を事前に知るには？",
+   "summary_ja": "従来の知覚歩行では、ポリシー自身が高低差データから試行錯誤で足場を探す必要があり、足場がまばらな地形で学習が停滞していました。本研究は、足単体のシミュレーション落下実験から「足場アフォーダンス」を事前計算し、知覚と強化学習の両方を強力にガイドするSOLEを提案します。",
+   "details_ja": "近年、LiDARや深度カメラを用いた脚ロボットの知覚歩行が大きく進展しています。しかし、その多くは特権的な地形情報を持つ教師ポリシーを生徒へ蒸留するか、タスク報酬のみから知覚表現をエンドツーエンドで学習するアプローチを採っています。\n\nこれら従来手法の問題点は、ロボットが「どこが安定した足場か」を試行錯誤（trial and error）でしか学べない点にあります。飛び石のように足場がまばらな環境では、ランダム探索で安全な足場を見つけること自体が困難です。さらに、足場の端を中途半端に踏んだ場合、数歩進んでからロボットが転倒するため、「何歩前のどの着地が悪かったのか」を特定するクレジット割り当て（credit assignment）が難しくなります。\n\nここで発想を転換したのが本研究の「SOLE」です。足が着地したときに耐えられるかどうかは、全身のポリシーがなくても、足と足首の力学シミュレーションだけで推定できます。GPU上で1分間に50万回もの「足落とし」を行い、地形上のあらゆる場所について「足が支えられる確率（足場アフォーダンス）」をあらかじめラベル化します。\n\nこのラベルは2つの形で使われます。1つ目は、オンボードセンサから高さとアフォーダンスを予測する0.7Mパラメータの軽量再帰エンコーダの教師データです。2つ目は下流のRL学習のガイドで、危険な足場を踏んだ瞬間にエピソードを打ち切り、さらに微分可能モデルを通じたポテンシャル場として足を安全な領域へと押し戻します。これにより、ポリシーは無駄な探索を回避し、圧倒的な効率と頑健性を獲得します。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related work",
+   "heading_ja": "幾何学ルールでも試行錯誤でもない、アフォーダンスの学習",
+   "summary_ja": "既存研究は高低差マップの幾何ルールによる足場評価や、RL中の相互作用学習に留まっていました。SOLEはマニピュレーション分野のDex-Netに着想を得て、ポリシー学習の前に物理シミュレーションで足場アフォーダンスを網羅的に生成し、知覚と制御を直結させます。",
+   "details_ja": "脚ロボットの歩行における知覚と足場選択のアプローチは、大きく3つに分類されます。\n\n- **幾何学的ルールに基づくアプローチ**: 傾斜、粗さ、足裏の接触面積、エッジからの距離などを手作業のルールで評価し、プランナのコスト関数や強化学習のペナルティとして用いる手法です。しかし、手動の重み調整が必要なうえ、後述の実験で示されるように安全な足場まで過剰に排除してしまう欠点があります。\n- **ポリシーによる試行錯誤学習**: センサ特徴からエンドツーエンドで学ぶ手法や、特権教師からの蒸留です。これらはポリシーの経験に依存するため、ポリシーが訪れない危険な領域の情報が得られず、新しいスキルごとに知覚モジュールを再学習する必要があります。\n- **物理インタラクションに基づくアフォーダンス**: ロボットの実機やシミュレータでの試行から相互作用可能性を学ぶ手法です。マニピュレーション分野のDex-Netでは、大量の合成把持シミュレーションから「摂動下で把持が成功する確率」を予測させて成功を収めました。\n\nSOLEはこのDex-Netの思想を移動ロボティクスに持ち込んだものです。手作業の幾何ルールに頼らず、足首のコンプライアンスや荷重・押し出し・摩擦の変動を考慮した足落としシミュレーションを行うことで、真に物理的に信頼できる足場ラベルを生成します。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "3つのステップで実現する知覚歩行パイプライン",
+   "summary_ja": "SOLEは「足落としによるアフォーダンスのラベル化」「生センサから地図とアフォーダンスを推定する再帰エンコーダ」「アフォーダンスを活用したモデルベース強化学習」の3段階で構成されます。エンコーダはポリシーから独立しており、他の制御系にも再利用可能です。",
+   "details_ja": "### 3.1 足落としシミュレーションによるアフォーダンスの生成\n歩行の失敗には、足が滑ったり端から落ちる「足場自体の失敗」と、足場は耐えたが勢いや姿勢制御で倒れる「バランスの失敗」があります。本手法では前者に焦点を当て、足が支えられる確率を「足場アフォーダンス（foothold affordance）」$A(\\mathbf{x}, \\psi)$ と定義します（式1）。\n\nシミュレーションでは、Unitree G1の足首2関節（ピッチ・ロール）と足平を用い、ロボット重量の0.5〜1.5倍に相当する17.5〜52.5 kgの荷重を載せます。足首は実機と同じPDゲインで制御され、段差のエッジに着地した際も足首がしなって足裏が接地できるようモデル化されています。着地後に水平方向の押し出し力（荷重の最大0.3倍）を加え、0.6秒後に「保持」「傾き（tip）」「落下（fall）」「滑り（slip）」のいずれになったかを判定します。21種類の地形で計800万回の落下を行い、わずか2.9万パラメータの小型MLPに学習させることで、地形上の任意の位置・足の向きにおけるアフォーダンス正解値 $A^{\\star}$ を瞬時に計算できるようにします。800万回のシミュレーションはGPU 1台で20分未満で完了します。\n\n### 3.2 生センサから高さとアフォーダンスを予測するエンコーダ\n実機では真の地形情報は見えません。G1の頭部にあるLiDAR（Livox MID-360）と深度カメラ（Intel RealSense D435）は、足元から1m以内が死角になります。そこで、過去2秒間のセンサ情報をConvGRUで統合する0.7Mパラメータの軽量エンコーダを開発しました。外部オドメトリに頼らず、エンコーダ自身がフレーム間のロボットの水平移動・ヨー角を推定して内部メモリをシフトします。出力は4cm解像度の局所グリッドにおける相対高さ、高さの不確実性 $\\sigma$、および予測アフォーダンス $\\hat{A}$ です。エンコーダはランダムな移動軌跡でレンダリングされたセンサデータで教師あり学習され、ポリシーとは完全に独立しています。\n\n### 3.3 アフォーダンスを活用したポリシー学習\nポリシーの学習には、凍結したエンコーダの出力を用います。学習時の大きな工夫は以下の点です。\n\n- **早期終了**: $A^{\\star} < 0.5$ の危険な足場に着地した瞬間、転倒を待たずにエピソードを終了させます。これにより、クレジット割り当てが着地そのものに直接結びつきます。\n- **ポテンシャル場**: 支持脚が低い $A^{\\star}$ の領域にある場合、微分可能ダイナミクスモデルを通じて勾配を逆伝播し、足を安全な方向へ押し出すポテンシャル場として作用させます。\n- **能動的な地図読み取り（Query Head）**: 4cmの高解像度マップ全体をポリシーに入力すると重すぎるため、クエリヘッドが8箇所の注目点（glimpse）を選択します。4箇所は次の着地位置（教師あり）に配置され、残りの4箇所はポリシーが必要な周辺情報を自由に探索できるようにRLの勾配で学習されます。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "ポリシーの能動的な地図参照機構。左：クエリヘッドが10cm粗解像度マップから8つの参照点を選択します（二重丸は次の着地予測、点は学習された自由参照点）。右：ポリシーは選択された点周辺の局所パッチのみを高解像度（4cm）で読み取り、計算負荷を抑えつつエッジやアフォーダンスを詳細に把握します。",
+     "caption": "Figure 3 : Where the policy reads the map. Left: the query head selects eight lookup points from the 10 cm height map: four supervised by touchdown locations (rings) and four learned through policy training (dots). Dashed outlines mark actual touchdowns; colors indicate predicted foothold affordance $\\hat{A}$ (teal: safe; red: unsafe). Right: the policy reads the 4 cm map only at these lookup points, a glimpse of five heights at each (dots), and the heights and $\\hat{A}$ in a $5{\\times}5$ touchdown patch at $\\boldsymbol{\\ell}^{1}$ and $\\boldsymbol{\\ell}^{2}$ .",
+     "image": "details/2612.01397/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "ベンチマーク評価と実機ゼロショット展開",
+   "summary_ja": "34種類の地形で評価を行い、SOLEは成功率95%を達成して既存SOTAや特権教師を凌駕しました。最難関地形（飛び石や平均台など）では75%（従来は51%）と大差をつけ、実機Unitree G1でも階段・飛び石や未学習の動くエスカレータをオンボード計算のみで踏破しました。",
+   "details_ja": "### 実験設定とベンチマーク\n学習に用いた21地形に加え、未知の13地形を加えた全34種類（各10難易度レベル）のベンチマークで評価しました。特に飛び石、平均台、パレットの隙間など足場選択がシビアな12種類の高難度レベル（難易度9〜10）を「Hard」セットとして設定しています。\n\n### Q1: エンコーダの性能\nSOLEエンコーダは、外部オドメトリを前提とする既存のGPU Elevation Mapper（誤差8.8cm、AUROC 0.889）を上回り、足元1m以内の高さ誤差5.7cm、アフォーダンス予測AUROC 0.964を達成しました。死角をConvGRUのメモリで補完する機構が決定的に機能しています。\n\n### Q2: アフォーダンスラベルの効果と学習速度\nアフォーダンスラベルの導入により、高さマップのみを用いる従来型RLに比べて半分のイテレーション数で同等の性能に到達しました。最終的な成功率でも、全地形（All）で88.8%から95.0%へ、最難関（Hard）では47.2%から74.7%へと大幅に向上しました。手作りの幾何ルールで置き換えた場合、Hardの成功率は51.7%に沈み、物理シミュレーションによるアフォーダンスの優位性が明確になりました。\n\n### Q3: 既存ベースラインとの比較\nオンボードセンサを用いる既存の最先端手法AME-2の生徒モデル（成功率84.1%）に対し、SOLEは95.0%を記録しました。Hardセットでは51.0%対74.7%と23ポイント以上の大差をつけています。驚くべきことに、真の地形情報を直接読み取る特権的なAME-2教師モデル（89.6%）すら上回る結果となりました。\n\n### Q4: 実機Unitree G1へのゼロショット展開\nJetson Orin NXを搭載したUnitree G1実機にシミュレーションモデルをそのままデプロイしました。エンコーダの処理時間はLiDAR 1スイープあたり11ms、ポリシー推論は2.9msで動作します。階段、箱の間の隙間跳び、スロープの複合コースを滑らかに歩行したほか、学習時に一切経験していない「動くエスカレータ」の昇降にも成功しました（上り3回中3回、下り3回中2回成功）。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "実機Unitree G1でのゼロショット走行実験。上段左：階段、木箱の隙間、台、スロープが連なる複合コースを踏破。上段右：動いている実物のエスカレータを昇降。中段：ロボットがオンボードで生成したアフォーダンスマップと着地足跡。下段：落ち葉や急勾配の芝生、縁石など屋外の多様な環境でも安定して歩行しています。",
+     "caption": "Figure 5 : On the Unitree G1. Top (left): crossing stairs, stepping stones over a gap, a platform and a ramp unassisted, and (right): G1 walks up a running escalator. Middle (left): the heatmap shows the course mapped by the robot along with the computed affordance, shaded by the predicted heights and placed along the encoder’s motion estimate, with the footsteps it took, from its joint encoders. Middle (right): corresponding to each escalator snapshot, the heatmap read at that moment and the policy’s next footholds. Bottom: outdoor runs of the SOLE policy.",
+     "image": "details/2612.01397/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "SOLEは、足落としシミュレーションというシンプルな発想から足場アフォーダンスを導出し、知覚と強化学習を飛躍的に進化させました。現在は足の接触のみを対象としていますが、手や腕の接触への拡張が今後の興味深い課題です。",
+   "details_ja": "本研究では、ポリシー学習の前に足落としシミュレーションを行うことで、地形の足場アフォーダンスを大規模にラベル化するフレームワーク「SOLE」を提案しました。\n\nこのラベルにより、生センサから地形とアフォーダンスを推定する汎用的な軽量エンコーダを訓練でき、強化学習時には早期終了とポテンシャル場によって無駄な探索を劇的に削減できました。その結果、高難度地形における成功率を47%から75%へと引き上げ、実機でのゼロショット歩行を可能にしました。\n\n論文で挙げられている限界として、アフォーダンスの推定が全身のダイナミクスではなく足単体の落下に基づいている近似である点があります。また、現状は足の接触のみをモデル化しているため、手や腕を使った全身登攀動作への拡張が今後の発展として期待されます。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：なぜ効くのか？ 足首の重要性と四足ロボットへの適用",
+   "summary_ja": "足落としにおける足首関節の柔軟性の重要性、既存の幾何学ルールに対する圧倒的な分離性能、そして人型ロボットだけでなく四足ロボット（Go2、ANYmal）への適用結果について詳しく検証しています。",
+   "details_ja": "付録では、論文の主張を裏付ける重要な検証が多数報告されています。\n\n### 足首のコンプライアンスが重要な理由\n足落としシミュレーションにおいて、足首を固定した「素足」で実験を行うと、階段のエッジで足平が踏みとどまれず転倒してしまいます。一方、G1のPD制御された足首関節を含めると、足首が適度にしなって足裏が踏み面に落ち着き、支えることができます（図F6b）。素足でラベル化すると、上手なポリシーが実際に利用できる階段の足場の25〜40%を誤って「危険」と判定してしまいます。\n\n### 既存の幾何学ルールとの比較\nプランナ等で使われる20種類の幾何学ルール（平面フィッティング、支持多角形、接触レンチコーンなど）と比較したところ、95%の転倒足場を検出するために、幾何ルールは安全な足場の12〜88%をも誤って除外してしまいました。対照的に、本手法のアフォーダンスモデルは誤除外を9.1%に抑えつつ、転倒を高精度に識別しました。\n\n### 他のロボット（人型PM01、四足Go2・ANYmal）への展開\n人型ロボットEngineAI PM01では、SOLEの適用によりHardセットの成功率が11%から27%へと倍増しました。一方、Unitree Go2やANYbotics ANYmalのような点接触（球状の足）を持つ四足歩行ロボットでは、足平の傾き（tip）による失敗が原理的に起きないため、アフォーダンス導入の恩恵は数ポイントの向上に留まりました。つまり、SOLEは「面で接地し、足首の姿勢によって成否が分かれる人型ロボット」において最大の威力を発揮します。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "足落としシミュレーションの挙動。(a) 判定結果の4パターン（保持、傾き、滑り、落下）。(b) 階段エッジにおける比較。足首を固定した素足（左）はエッジで回転して転落しますが、実機のPD制御足首を備えた足（右）は足首がしなって踏み面に落ち着き、体重を保持できます。",
+     "caption": "Figure 6 : Foot drops. (a) One drop for each outcome, from release to rest: the G1’s foot on its two ankle joints, the load above it (sphere), the path of the foot’s center (red line) and the push on the load (yellow arrow). The ring marks where the foot comes to rest, teal if it holds and red if it fails. (b) The same touchdown on a stair edge with a bare foot, which tips over the edge, and with the foot on the G1’s ankle, which settles on the tread.",
+     "image": "details/2612.01397/F6.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "G1のセンサ配置と視野の死角。(a) 頭部のMID-360 LiDARとD435深度カメラ。(d) ロボット周囲の被覆率。最新の1スイープ（濃いオレンジ）だけでは足元1m以内の70%が見えず、過去2秒間のメモリ（薄いオレンジ）を統合して初めて足元の地形を把握できます。",
+     "caption": "Figure 8 : Sensor model. (a) The rays of the upside-down MID-360 and the frustum of the D435 on the G1. (b) The MID-360’s scan pattern [ 51 ] . (c) The D435’s view, rendered from its pose, beside the $64{\\times}40$ grid of depth rays the encoder receives. (d) Map cells observed by the newest sweep (dark) and by the last 2 s of sweeps (light) around the robot’s feet (outlines): within 1 m of the robot, the newest sweep leaves 70% of the cells unseen and the last 2 s leave 37%.",
+     "image": "details/2612.01397/F8.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "飛び石地形におけるコールドスタートからのメモリ蓄積の様子。上からセンサの最新スキャン、エンコーダのConvGRUメモリ（主成分を色で表示）、予測された高さ、予測アフォーダンス。ロボット直下（白）にはスキャンが届きませんが、過去の記憶から高さとアフォーダンスが正確に再現されています。",
+     "caption": "Figure 10 : Memory from a cold start on stones, level 9 of 10. Rows: the returns of the newest sweep (LiDAR gold, depth blue), the encoder’s memory (its first three principal components over the walk, as color), the predicted heights, and the predicted affordance with the policy’s lookups (circles). The map follows the robot, so the terrain moves through it as the robot walks. The newest sweep never covers the ground around the feet (white), and the heights and the affordance there come from the memory.",
+     "image": "details/2612.01397/F10.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「ポリシー学習前に足単体の物理シミュレーションで相互作用を網羅する」という着想は、クレジット割り当ての難しさを根本から解消する極めて強力なアプローチである",
+  "人型ロボットの足場判定では、単なる地形の幾何形状だけでなく、足首関節のコンプライアンス（しなり）を考慮した物理シミュレーションが不可欠である",
+  "危険領域での即時エピソード終了と微分可能ポテンシャル場の組み合わせにより、カリキュラム学習なしでも高難度な飛び石地形を単一ステージRLで学習できる",
+  "死角の大きいセンサ配置でも、2秒程度のConvGRUによる自己オドメトリ付き再帰メモリを挟むことで、外部SLAMなしに正確な局所地図を維持できる"
+ ],
+ "limitations_ja": [
+  "足場アフォーダンスは足単体の落下で近似しているため、全身の慣性や勢いが強く関与する動的なジャンプ・パルクール動作では予測が外れる可能性がある",
+  "現状は足平の接触のみを対象としており、手や膝、脛などを用いた多点接触による障害物登攀には対応していない",
+  "球状の足先を持つ四足歩行ロボットでは「足の傾きによる転倒」が発生しないため、人型ロボットほどの劇的な性能向上は得られない"
+ ],
+ "keywords": [
+  "Humanoid Locomotion",
+  "Affordance Learning",
+  "Perceptive Locomotion",
+  "Sim-to-Real",
+  "Reinforcement Learning"
+ ],
+ "id": "2612.01397",
+ "title": "SOLE Searching: Simulated Foot Drops for Perceptive Humanoid Locomotion",
+ "authors": [
+  "Shivam Sood",
+  "Viswesh Nagaswamy Rajesh",
+  "Somnath Sendhil Kumar",
+  "Sangkyung Kwak",
+  "Jeric Lew",
+  "Srujan Deolasee",
+  "JungEun Kim",
+  "Chengyang He",
+  "Jonathan Huang",
+  "Guillaume Sartoretti"
+ ],
+ "date": "2026-12-02",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "locomotion",
+  "reinforcement-learning",
+  "simulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.01397",
+ "pdf_url": "https://arxiv.org/pdf/2612.01397",
+ "summary_ja": "ヒューマノイドが視覚情報から安定した接地位置を判断するための学習手法SOLEを提案。シミュレーション上で足部・足首をランダムな荷重下で落下させて接地アフォーダンスを網羅的に事前予測し、LiDARおよび深度センサからアフォーダンスと地形高度を推定するモデルを学習してRL歩行方策に統合した。",
+ "generated": "2026-12-02",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.01397"
+}
