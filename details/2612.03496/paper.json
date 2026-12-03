@@ -1,0 +1,144 @@
+{
+ "title_ja": "EPGS-World: 弾塑性環境との実時間インタラクションを実現する物理ガウシアンシミュレータ",
+ "tldr_ja": "実写から再構成した3Dガウシアンの楕円体そのもので接触判定を行い、塑性変形による破綻を防ぐ構成則と軽量化技術を組み合わせることで、雪や砂などの変形地盤とロボットの相互作用を民生用GPU上でリアルタイムに計算できる世界を作りました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "EPGS-Worldの全体概要です。(1) 見た目と接触判定で同じ楕円体（共分散）を共有する接触可能ガウシアンとEF則、(2) ロボットの進行予測に基づき接触部のみを高解像度化して追従するアクティブウィンドウ、(3) 接触クラスタを賢く分散しホストメモリ経由で協調動作するマルチGPUソルバの3本柱で構成されています。",
+  "caption": "Figure 2 : Overview of EPGS-World on the snow scene with a Unitree B2. (1) Contactable deformable Gaussians. Rendering and contact share one covariance ( what you see is what you touch ), and the EF law prevents elongated or flattened Gaussians. (2) Windowed multiresolution simulation. Fine particles are kept only near anticipated contacts, and only a moving active window is integrated, while the material behind it keeps its imprints. (3) Cooperative multi-GPU solver. CABP distributes contact clusters across GPUs with balanced load, and GPU-initiated exchange through mapped host memory keeps the CPU outside the substep loop. Please zoom in for more details.",
+  "image": "details/2612.03496/F2.jpg"
+ },
+ "overview_ja": "実環境のデジタルツイン上でロボットを訓練する試みが活発ですが、現実のロボットが走る路面はアスファルトのような剛体ばかりではありません。砂地、雪道、泥濘地、農地など、足元が沈み込んだり滑ったり、走行跡（轍）が永久に残るような「弾塑性地盤」での挙動が死活問題になります。\n\n近年フォトリアリスティックな描画で普及した3D Gaussian Splatting（3DGS）を物理シミュレーションへ拡張する研究も進んでいますが、従来のやり方には大きな壁が2つありました。1つ目は、ガウシアンが見た目だけのスキンになっており、実際の接触計算が内部のメッシュや質点中心で行われるため「目に見える表面」と「触れる表面」が食い違ってしまうこと、さらに大きな塑性変形を受けるとガウシアンが針状に引き伸ばされて見た目も力学も崩壊することです。2つ目は、雪や泥の挙動を正しく扱える物質点法（MPM）の計算コストが極めて重く、データセンター向けの高級GPUをNVLinkで繋がないとリアルタイム動作しない点です。\n\nそこで本論文が提案するのが「EPGS-World」です。描画用の共分散行列をそのまま接触判定の楕円体として共有し、目に見える通りの接触（What you see is what you touch）を実現しました。さらに、塑性流動下でもガウシアンの扁平化を防ぐElastic Fabric（EF）則を導入しています。計算速度の面では、ロボットが触れる予測領域だけを高解像度に保ち、ロボット周辺の動的ウィンドウのみを時間発展させる手法を導入しました。さらに、NVLinkのない民生用GPU同士でも通信オーバーヘッドを最小化する独自のマルチGPUソルバを開発しています。\n\n月面模擬土、泥、雪、砂丘、農地の5つの実写シーンで評価したところ、従来の物理ガウシアン手法に比べて接触面のズレをサブミリ単位に抑え、民生用のRTX 4090を4枚積んだワークステーションでRTF（実時間倍率）1.04〜1.18という完全なリアルタイム動作を達成しました。",
+ "contributions_ja": [
+  "描画と物理接触で同一の共分散楕円体を共有し、見た目と触感が完全に一致する接触可能変形ガウシアンを提案したこと",
+  "大きな塑性変形下でもガウシアンが針状や円盤状に歪むのを防ぎ、見た目と計算安定性を両立するElastic Fabric（EF）構成則を導入したこと",
+  "ロボットの動作予測領域のみを高解像度化し、移動するアクティブウィンドウ内だけを解くマルチレゾリューションMPMシミュレーションを構築したこと",
+  "NVLinkを持たない民生用GPU間でもホストメモリ経由で効率的に並列計算を行う協調型マルチGPUソルバ（CABP）を実現したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "はじめに：リアルな見た目の雪や泥の上を、ロボットがリアルタイムに走るには？",
+   "summary_ja": "実世界そっくりの環境でロボットを学習させるために3DGSが注目されていますが、従来の物理シミュレーションは地面を剛体として扱いがちでした。砂や雪のような弾塑性地盤をリアルタイムかつ見た目通りにシミュレーションするには、接触面の不一致と膨大な計算コストという2つの壁を乗り越える必要があります。",
+   "details_ja": "実世界でのロボット実験は危険でコストがかかるため、写真から高精度なデジタルツインを作れる3D Gaussian Splatting（3DGS）がロボット工学で急速に活用されています。3DGSを使えばシミュレーションと実世界の見た目の差（Sim-to-Realギャップ）を劇的に縮められます。\n\nしかし、現在のシミュレータの多くは地面を硬い剛体として扱っています。現実の車輪型や脚型ロボットは、砂利、雪、ぬかるみ、畑の土といった変形する地面を走行します。そこでは足の沈み込み、スリップ、そして地面に刻まれる恒久的な轍（わだち）がトラクションや安定性を決定づけるため、物理的に正しい相互作用の再現が欠かせません。\n\nこれを3DGSで実現しようとすると、2つの深刻な問題にぶつかります。\n- **接触面の不一致と形状の破綻**: 既存の対話型システムは、描画にガウシアンを使いつつ、物理計算には別のメッシュやバネ、質点を使っています。またガウシアンを直接動かす手法でも、接触計算はガウシアンの中心点（パーティクル中心）で行われるため、カメラに見えている楕円体の表面とは異なる場所で力が働いてしまいます。さらに、地面が大きく塑性変形（押しつぶされて元に戻らない変形）を起こすと、ガウシアンが細長い針のように伸びてしまい、描画も力学計算も破綻します。\n- **リアルタイム計算の難しさ**: 連続体力学を正確に解く物質点法（MPM: Material Point Method）は、シーンが広くなると計算量が爆発します。先行研究のマルチGPU MPMはデータセンター向けのNVLinkによる高速通信を前提としており、一般的な民生用GPUではCPUを介した通信がボトルネックになって並列化の恩恵が得られませんでした。\n\nEPGS-Worldは、1つのプリミティブが見た目と接触の両方を担うという発想のもと、これらすべての課題を解決します。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "関連研究：物理ベースガウシアンとロボット環境シミュレーションの現在地",
+   "summary_ja": "従来の物理対応3DGSは接触面と描画形状が乖離しているか、弾塑性変形を扱えませんでした。一方で連続体力学ソルバはロボットスケールの変形地盤を民生用ハードウェアでリアルタイムに解くことが難しく、本研究はその両者のギャップを埋める位置づけにあります。",
+   "details_ja": "本研究の立ち位置を理解するために、2つの文脈から先行研究を整理します。\n\n### 2.1 物理ベース3D Gaussian Splatting\nPhysGaussianをはじめとする初期の研究は、連続体力学とガウシアンの運動を結びつけました。しかし、多くの対話型システムでは描画にガウシアンを使いつつ、物理計算には別個のメッシュやPBD（位置ベース動力学）のパーティクルを代用しています。そのため、ロボットが触れている面とカメラに映る面が一致しません。また衝突判定にガウシアン楕円体を使う研究もナビゲーション用途に限られ、変形や力学応答までは扱えていませんでした。EPGS-Worldは、描画に使っている共分散楕円体そのものを接触面として扱い、法線力や摩擦力を直接作用させることで「What you see is what you touch（見えているものに触れる）」を具現化しています。\n\n### 2.2 ロボットと環境の相互作用シミュレーション\nMujocoやIsaac Simなどの標準的なロボットシミュレータは剛体接触に特化しており、土や雪が押し固められて残るような塑性変形を捉えられません。連続体の変形を扱えるMPMはマニピュレーション分野で使われ始めていますが、解像度を上げると計算コストが跳ね上がります。過去にはTesla V100を4枚使いNVLinkで繋いでリアルタイム雪シミュレーションを行った例もありますが、高価なクラスタ環境が必須でした。EPGS-Worldは、適応的な解像度配置、追従ウィンドウ、そして民生用GPU向けの協調ソルバを組み合わせることで、手軽な環境でのリアルタイム化を切り拓いています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Preliminaries on 3D Gaussian Splatting",
+   "heading_ja": "前提知識：3D Gaussian Splattingの基本原理",
+   "summary_ja": "3DGSは空間内に配置された無数の3次元ガウシアン楕円体によってシーンを表現します。各ガウシアンは中心座標、形状を決める共分散行列、不透明度、視線依存の色を持ち、それらを画像平面に投影してアルファブレンディングすることで高速かつ美麗にレンダリングします。",
+   "details_ja": "3DGSでは、シーンを異方性を持つ3次元ガウシアン楕円体の集合として表現します。各ガウシアン $p$ は中心位置 $\\mathbf{x}_p$、形状と広がりを表す共分散行列 $\\Sigma_p$、不透明度 $o_p$、そして球面調和関数で表される視線依存カラー $\\mathbf{c}_p$ を持っています。\n\n空間上の点 $\\mathbf{x}$ におけるガウシアンの寄与は、中心からの距離を共分散行列で重み付けした指数関数カーネルによって定義されます。描画する際は、これらをカメラの画像平面に投影し、ピクセル $\\boldsymbol{\\xi}$ において手前から奥へソートした順にアルファブレンディング（重ね合わせ）を行います。これにより、従来のニューラル放射電界（NeRF）のような重いレイマーチングを行わずに、写真品質の映像をミリ秒単位でレンダリングできます。",
+   "figures": []
+  },
+  {
+   "heading": "4 Methodology",
+   "heading_ja": "提案手法：接触できるガウシアンとリアルタイムを支える3つの柱",
+   "summary_ja": "描画と接触で同じ楕円体を共有する接触可能ガウシアン、塑性流動下でも針状化を防ぐEF則、接触予測に基づき動くアクティブウィンドウ、そしてNVLink不要の協調型マルチGPUソルバの4つの技術から構成されます。",
+   "details_ja": "### 4.1 接触可能なガウシアンプリミティブ\n描画と物理シミュレーションを完全に一致させるため、ガウシアン粒子に基準半径 $r_{0,p}$ と形状変形マップ $A_p$ を持たせ、描画用の共分散 $\\Sigma_p$ と物理的な接触楕円体領域 $\\mathcal{E}_p$ を $\\Sigma_p = A_p A_p^\\top$、$\\mathcal{E}_p = \\{\\mathbf{x} \\mid (\\mathbf{x}-\\mathbf{x}_p)^\\top \\Sigma_p^{-1} (\\mathbf{x}-\\mathbf{x}_p) \\leq r_{0,p}^2\\}$ として同一のものとして定義します。\n\n接触判定では、接触法線 $\\mathbf{n}$ に対する楕円体表面の支持点（support point）$\\mathbf{y}_p$ を解析的に求め、ロボットの凸形状との接触を評価します。求めた接触インパルス $\\mathbf{j}$ は、APIC（Affine Particle-in-Cell）の重み関数を介してMPMの背景グリッドへ転送されます。これにより、質点中心ではなく「目に見えている表面」で発生した接触力が正しく力学計算にフィードバックされます。\n\n### 4.2 ガウシアンの伸びを防ぐEF則（Elastic Fabric Law）\n従来の物理ガウシアンでは、MPMの全変形勾配テンソル $F_p$ をそのままガウシアンの形状に反映させていたため、地面が塑性剪断（押し流される変形）を受けるとガウシアンが針のように極端に引き伸ばされていました。\n\nそこで本手法では変形を弾性成分と塑性成分に分解（$F = F_E F_P$）し、ガウシアンの扁平・細長化を左右する異方的な歪みには「弾性変形勾配 $F_{E,p}$」のみを適用し、塑性変形からは「体積変化率 $J_{m,p}$」の等方的なスケールのみを反映させるElastic Fabric（EF）則を提案しました。これにより、塑性流動によって地面に永久的な窪みができても、個々のガウシアンはコンパクトで安定した形状を維持できます。\n\n### 4.3 ウィンドウ化マルチレゾリューションMPM\n広大なシーン全体を高解像度に解くと計算が追いつきません。そこでロボットの計画軌道に基づき、接触が予想される領域とその周辺マージン（保護領域）だけを高解像度のまま維持し、それ以外の領域は近傍の粒子8個を1つの親粒子へと事前にマージ（粗視化）します。このマージ処理は、質量、運動量だけでなくキルヒホッフ応力とその空間モーメントを保存するように設計されています。\n\nさらにシミュレーション実行中は、ロボットの現在位置に追従する直方体のアクティブウィンドウ $\\mathcal{W}_k$ を設定し、その内部にある粒子とグリッドノードのみを時間積分します。ウィンドウから外れた粒子は状態が凍結され、ロボットが残した轍などの塑性変形はそのまま保持されます。\n\n### 4.4 民生用GPUのための協調型マルチGPUソルバ\nアクティブウィンドウ内の計算を4枚のRTX 4090に分散させます。NVLinkがない環境ではPCIeを介したCPUとの通信がボトルネックになりますが、本手法ではGPUのパーシステントカーネルからピン留めされたホストメモリ（Mapped Pinned Host Memory）を直接読み書きし、CPUをループの外側に追い出しました。\n\nまた、新提案の接触クラスタリング手法「CABP」により、地盤粒子を介して強く干渉し合う接触判定同士を1つのクラスタにまとめ、同一GPUで解くように負荷分散します。ロボットの各リンクが受ける反力は6次元のインパルスレンチとして集約され、ロボット全体の関節状態と同期されます。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "EF則によるガウシアンの形状制御の比較です。(b) 従来のやり方（全変形テンソルを適用）では塑性剪断によってガウシアンのアスペクト比が最大18.3まで極端に伸びてしまいますが、(c) 提案するEF則を用いればアスペクト比を1.5程度に抑えつつ、押し固められた塑性変形と窪みを正しく維持できます。",
+     "caption": "Figure 3 : Controlling Gaussian elongation with the EF law. Plastic shear elongates Gaussians without EF law (max. aspect ratio $18.3$ ). EF law keeps this ratio near the reference ( $1.5$ vs. $1.3$ ) while retaining the imposed plastic deformation and indentation.",
+     "image": "details/2612.03496/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Experiments",
+   "heading_ja": "実験と検証：見た目通りの接触とリアルタイム性能の証明",
+   "summary_ja": "月面（人型G1）、泥道（車輪型Scout）、雪山（四足歩行B2）、砂丘（四足歩行Go2）、農地（大型車輪Husky）の5つの実写シーンで評価しました。EPGS-Worldはすべての環境において市販GPU上でリアルタイム動作（RTF > 1.0）を達成し、接触面の誤差もサブミリ単位に抑えられました。",
+   "details_ja": "### 5.1 加速手法による精度の検証\n解像度の粗視化やアクティブウィンドウの導入によって物理的な精度が落ちていないかを検証しました。全粒子を高解像度のまま解く単一GPUのリファレンス解 $\\mathcal{R}$ と比較したところ、走行軌道の誤差 $e_x$ は移動距離の2%未満、接触力や轍の深さの誤差も許容値である8%を大きく下回り、全45項目の測定のうち41項目で誤差5%未満という高い再現性を確認しました。\n\n### 5.2 リアルタイム性能の比較\n既存の地盤・弾塑性ソルバ（Chrono::CRM、ManiSkill2 MPM、PlasticineLab、UBSoft）と計算速度を比較しました。同じ10mm解像度において、既存手法のRTF（リアルタイムファクター：シミュレーション時間 / 実時間、1.0以上でリアルタイム）は0.02〜0.29にとどまりました。対照的に、EPGS-Worldは単一GPUの時点で既存手法を上回り、4枚のRTX 4090を用いた構成ではRTF 1.04〜1.18を記録し、テストした全5シーンでリアルタイム動作を達成した唯一のソルバとなりました。\n\n### 5.3 見た目通りの接触（What You See Is What You Touch）\nロボットの表面とレンダリングされたガウシアン表面との距離 $d$ を計測しました。PhysGaussianやPhysTwinなどの既存手法では、接触判定を質点中心で行っていたり剛体平面で代用していたりするため、足や車輪が地面に深くめり込んだり（数ミリ〜数十ミリの浮遊や沈み込み）、逆に浮いて見えたりする現象が発生しました。これに対しEPGS-Worldの中央値絶対誤差 $|d|$ は0.00〜0.54 mmと極めて小さく、視覚と触覚が完全に一致していることが確認されました。\n\n### 5.4 塑性変形時のガウシアン形状\n砂丘シーンなどで大きな剪断応力がかかった際、PhysGaussianでは20.8%〜54.2%のガウシアンのアスペクト比が10を超えて細長い針状になり、レンダリング結果に筋状のノイズが発生しました。一方、EF則を適用したEPGS-Worldでは極端に伸びるガウシアンの割合が0.0%〜0.6%（農地でも6.4%）に抑えられ、綺麗なテクスチャが保たれました。\n\n### 5.5 アブレーション研究\n加速要素を1つずつ外す実験を行いました。保護領域の接触予測を行わない場合（No anticipation）、砂丘での力のエラーが2.4%から15.7%へ跳ね上がりました。またアクティブウィンドウを無効化すると計算速度が1.7〜3.6倍遅くなり、リアルタイム性を失いました。マルチGPU並列化においても、GPUが1枚や2枚ではRTFが0.32、0.73とリアルタイムに届かず、4枚の協調動作が不可欠であることが裏付けられました。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "接触フレームにおけるロボット表面と描画ガウシアンの断面図です。数値は接触面の符号付き距離 $|d|$ の中央値を示しています。既存手法ではロボットが地面にめり込んだり（赤色）浮いたり（青色）しているのに対し、提案手法（Ours）では境界が完全に一致している様子がよく分かります。",
+     "caption": "Figure 6 : Contact on the rendered Gaussians at representative contact frames. Top: our renderings, with the region below marked. Rows below: 2 cm cross-sections through the contact body; Gaussians are drawn as $1\\sigma$ ellipsoids and colored by their signed distance $d$ to the collision surface (dashed), and the robot is drawn with its visual mesh. Numbers give the median $|d|$ of the frame. † PhysGaussian has no contact above 5 N in this frame, so the number gives $|d|$ at the shown contact instead of the frame median.",
+     "image": "details/2612.03496/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "砂丘シーンにおける塑性変形後のガウシアン形状の比較です。(a) PhysGaussianでは足元周辺に針状に引き伸ばされた筋状アーティファクトが見られますが、提案手法では滑らかです。(b) アスペクト比10以上の粒子（赤色）の割合が、従来手法の54.2%から提案手法ではわずか0.6%へと劇的に減少しています。",
+     "caption": "Figure 7 : Gaussian shape under plastic deformation in the Dune scene. (a) Renderings: PhysGaussian (total deformation gradient) shows needle-like streaks, whereas Ours (EF law) keeps the Gaussians compact without streaks. (b) Projected Gaussians colored by the aspect ratio $a$ , with $a>10$ in red; labels give the fraction with $a>10$ .",
+     "image": "details/2612.03496/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Conclusion and Limitations",
+   "heading_ja": "まとめと今後の展望：実世界の変形地盤をそのままシミュレータにする道",
+   "summary_ja": "EPGS-Worldは、3DGSの描画品質と連続体力学のリアリズムを兼ね備え、民生用GPUでリアルタイムに動く世界を実現しました。今後の課題としては、予測しにくい急な動作へのオンライン適応や、実機へのSim-to-Real転移の実験的検証が挙げられています。",
+   "details_ja": "EPGS-Worldは、実写から再構成した3DGSシーンを、ロボットが実際に触れて変形させられる弾塑性ワールドへと昇華させました。単一の共分散を可視化と接触の両方に使う設計、変形による形状破綻を防ぐEF則、アクティブウィンドウとマルチレゾリューションMPM、そして民生用GPUに最適化したマルチGPUソルバの統合によって、高価なクラスタを使わずにリアルタイムシミュレーションを可能にしました。\n\n一方で、論文では以下の限界と将来の課題も明記されています。\n- **計画軌道への依存**: 高解像度領域の事前設定やGPU分割は、短時間の計画動作があらかじめ分かっていることを前提としています。突発的な外乱や完全に予測不能な制御ポリシーに対応するには、シミュレーション実行中に動的に粒子を分割・マージするオンライン機構が必要です。\n- **実世界データとの突き合わせ**: 本研究の物理的忠実度は高解像度の連続体シミュレーション（MPM基準解）に対して検証されたものであり、実際の砂や雪の物理計測値そのものとの厳密なフィッティングや、強化学習ポリシーを実機へ移植する閉ループSim-to-Real実験は今後の課題として残されています。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix Additional Details and Results",
+   "heading_ja": "付録：MPM接触の定式化詳細と質点中心接触との比較実験",
+   "summary_ja": "MPMの各ステップにおける接触力と速度の受け渡し手順、およびDP-cap Hencky弾塑性モデルの詳細が記されています。また質点中心で接触判定を行った場合の失敗例や、全シーンの走行アニメーション結果が示されています。",
+   "details_ja": "### A.1 ガウシアン接触を組み込んだMPMの詳細アルゴリズム\nシミュレーションの1サブステップは以下の4段階で進みます。\n1. **P2G（粒子からグリッドへ）**: 各ガウシアンの質量、運動量、APIC局所回転成分 $C_p$ を2次Bスプライン重みでグリッドノードへ転送。\n2. **Grid Update（グリッド更新）**: 粒子の応力テンソルと重力からノード加速度を計算し、仮の速度を更新。\n3. **楕円体上の接触計算**: ロボット形状と各ガウシアン接触楕円体 $\\mathcal{E}_p$ の交差を解き、表面点 $\\mathbf{y}_p$ での速度をAPIC補間から読み取ってインパルス $\\mathbf{j}$ を計算。これを接触重み $\\alpha_{ip}$ を介してグリッドノードへ還元。\n4. **G2P（グリッドから粒子へ）**: 更新されたグリッド速度とテンソルを粒子側へ書き戻し、位置を進めるとともに構成則（DP-cap Henckyモデル）によって弾性・塑性変形を更新。最後にEF則でガウシアン形状 $A_p$ を再構成。\n\n### B.1 サブステップの処理時間内訳\n4台のRTX 4090における時間消費を分析したところ、多くのシーンで計算時間の61%〜87%が粒子の状態更新（G2P、応力計算、P2G）に費やされており、ホストメモリ経由のGPU間データ交換にかかる時間はわずか1%〜7%（16〜52 $\\mu$s）でした。民生用GPUのPCIe通信がシミュレーション全体の足を引っ張っていないことが数字で示されています。\n\n### B.2 質点中心接触（Center）の破綻\n楕円体表面ではなくガウシアンの中心点（質点中心）で接触を解くアブレーションを行うと、ロボットが数ミリメートルめり込んでしまい、過度な反力が発生して泥や砂丘のシミュレーションが途中で破綻（発散して停止）することが明らかになりました。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "楕円体表面で接触を解く提案手法（Full）と、質点中心で接触を解いた場合（Center）の比較です。(c)のグラフが示す通り、質点中心（オレンジ）ではロボットが常に数ミリめり込んだ状態になり、泥道や砂丘では途中で接触計算が破綻してシミュレーションが停止（stop）してしまいます。",
+     "caption": "Figure 8 : Contact at particle centers (Center) against the full model (Full). Rows (a) and (b) show 2 cm cross-sections through the contact body at the same instant, with the Gaussians drawn as 1 $\\sigma$ ellipsoids colored by their signed distance $d$ to the collision surface (dashed). Numbers give the median $|d|$ of the frame. The instant is a frame of deep pressing in Center, or in Mud and Dune the last saved frame before the stop. Row (c) plots, for every frame of the run, the median $d$ over the contact records of that frame. Zero means contact on the rendered surface, and negative values mean that the robot presses into the rendered Gaussians. …",
+     "image": "details/2612.03496/F8.jpg"
+    },
+    {
+     "key": "F12",
+     "caption_ja": "評価した5つの実写環境（月面、泥道、雪山、砂丘、農地）におけるロボット走行のタイムラプスです。ロボットが通過した後に、それぞれの土質に応じた足跡や轍（わだち）がくっきりと恒久的に残っている様子が分かります。",
+     "caption": "Figure 12 : Robot interaction with the elastoplastic environment in the five scenes, rendered with 3DGS. Each row shows four frames from the start to the end of the robot motion, and $t$ is measured from the start of the motion. In Moon, the inset magnifies the dashed region that the G1 walks over.",
+     "image": "details/2612.03496/F12.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「見た目の形状」と「触れる形状」を一致させることの重要性：3DGSの共分散楕円体そのもので接触を解くことで、視覚的・力学的な食い違いや発散を根本から防げる。",
+  "弾塑性変形と描画の共存にはEF則が有効：塑性流動のすべてを変形テンソルに食わせるのではなく、異方的な伸びは弾性成分のみに制限することで、破綻しないテクスチャ表現ができる。",
+  "ロボットの局所性を活かした計算量削減：接触予測に基づくマルチレゾリューション化と追従アクティブウィンドウの組み合わせにより、物理精度を落とさずに計算負荷を劇的に削れる。",
+  "民生用GPUの並列化の工夫：NVLinkがなくても、Mapped Host Memoryとパーシステントカーネルをうまく使えば、CPUオーバーヘッドを排除したリアルタイム並列シミュレーションが可能になる。"
+ ],
+ "limitations_ja": [
+  "接触が予想される保護領域の割り出しを事前に計画されたロボットの軌道に依存しているため、外乱による急激な転倒や未計画な突発動作への追従には課題がある。",
+  "検証は高解像度MPMシミュレーションとの数値的一致が主であり、実環境の土壌計測データとの完全な物理同定や、強化学習ポリシーの実機転移（Sim-to-Real）までは実証されていない。"
+ ],
+ "keywords": [
+  "3D Gaussian Splatting",
+  "Material Point Method (MPM)",
+  "Elastoplastic Simulation",
+  "Robot-Environment Interaction",
+  "Terramechanics",
+  "Real-Time Multi-GPU"
+ ],
+ "id": "2612.03496",
+ "title": "EPGS-World: Contactable Physical Gaussian Worlds for Real-Time Simulation of Robot Interaction with Elastoplastic Environments",
+ "authors": [
+  "Zhenyu Liang",
+  "Taicong Chen",
+  "Luyu Ju",
+  "Jack C. P. Cheng",
+  "Chi-Keung Tang"
+ ],
+ "date": "2026-12-03",
+ "group": "general",
+ "tags": [
+  "simulation",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.03496",
+ "pdf_url": "https://arxiv.org/pdf/2612.03496",
+ "summary_ja": "ロボットと変形可能な地盤や物体との相互作用を実時間で模擬する物理シミュレーション基盤「EPGS-World」を提案。3Dガウシアンプリミティブの共分散を描画と接触判定の両方で共有し、形状の過度な扁平化を防ぐ弾性ファブリック則を導入した。MPM法などの高負荷な計算を回避し、フォトリアリスティックかつ物理的に妥当な弾塑性環境との実時間相互作用シミュレーションを実現する。",
+ "generated": "2026-12-03",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.03496"
+}
