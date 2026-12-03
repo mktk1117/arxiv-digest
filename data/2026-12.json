@@ -1,6 +1,311 @@
 {
  "entries": [
   {
+   "date": "2026-12-03",
+   "rank": 0,
+   "id": "2612.03747",
+   "group": "focus",
+   "title": "What Matters for Sim-to-Real Locomotion on Your Newly Built Humanoid",
+   "title_ja": "新規開発ヒューマノイドにおける歩行Sim-to-Real転移の要点分析",
+   "summary_ja": "新規開発されたオープンソース人型ロボット「Asimov 1」を対象に、強化学習による歩行方策のSim-to-Real転移を成功させる設計指針を検証した研究。ファームウェアやシミュレーション環境を一から構築し、ドメインランダム化やアクチュエータモデル化などのSim-to-Real技術を適用して実機展開した。実機とシミュレータ間のどの不一致が実機歩行の成否に影響するかを具体的に解明している。",
+   "summary_en": "This paper investigates design choices for sim-to-real locomotion transfer on Asimov 1, a newly built open-source humanoid robot. The authors developed both the firmware and the RL training pipeline from scratch, applying domain randomization and actuator modeling for real-world deployment. They systematically analyze how specific mismatches between simulation and hardware dictate transfer success.",
+   "authors": [
+    "Ariel Bowen Hu",
+    "Ishneet Sukhvinder Singh",
+    "Jasshan Kumeresh",
+    "Zhi Yoong Lim",
+    "Alejandro Elias Garcia",
+    "Jia Qi Yip",
+    "Selim Arguel"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "sim-to-real",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.03747",
+   "image": "figures/2026-12-03/2612.03747.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 1,
+   "id": "2612.03074",
+   "group": "focus",
+   "title": "SplatSlopes: A Real2Sim2Real RGB-D Test-Time Training Framework for Humanoid Locomotion on Challenging Terrain",
+   "title_ja": "SplatSlopes: 不整地ヒューマノイド歩行のためのReal2Sim2RealによるRGB-Dテスト時学習",
+   "summary_ja": "ヒューマノイドロボットの未知環境における不整地歩行を可能にするため、3Dガウシアンスプラッティング（3DGS）を活用したReal2Sim2Realフレームワークを提案。実環境のRGB-Dデータからフォトリアリスティックな新視点画像を生成し、シミュレータ内で強化学習歩行方策のテスト時訓練を行う。従来見過ごされてきたRGB情報を活かし、急斜面や不整地でのSim-to-Realギャップを低減する。",
+   "summary_en": "This paper presents SplatSlopes, a Real2Sim2Real framework that leverages 3D Gaussian Splatting for humanoid locomotion across challenging terrains. It synthesizes novel photorealistic RGB-D views of real environments to enable test-time training of RL locomotion policies in simulation. By effectively utilizing RGB features, it successfully narrows the sim-to-real gap on unstructured slopes.",
+   "authors": [
+    "Aneesh Chavan (University of Virginia)",
+    "Claudia Castagna (University of Virginia)",
+    "Rohan Chandra (University of Virginia)"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "sim-to-real",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.03074",
+   "image": "figures/2026-12-03/2612.03074.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 2,
+   "id": "2612.03087",
+   "group": "focus",
+   "title": "Safety-Conditioned Motion Tracking for Humanoid Robots",
+   "title_ja": "ヒューマノイドロボットのための安全性条件付き運動追従制御",
+   "summary_ja": "強化学習で俊敏な参照動作を追従するヒューマノイドにおいて、周囲環境との衝突や破損を防ぐ全身追従手法を提案。厳密な動力学モデルを仮定する従来層に依存せず、外部環境との距離など安全性指標で条件付けた全身方策を訓練する。これにより、障害物から離れている際は機敏に目標動作を追従し、周囲に人や物体が接近した際には安全性を最優先して退避や動作調整を自律的に行うことが可能になる。",
+   "summary_en": "This work introduces a safety-conditioned reinforcement learning framework for whole-body motion tracking on humanoid robots. Rather than relying on restrictive model-based safety layers, the policy is trained to track agile reference motions while conditioning on safety metrics relative to the environment. The robot capably tracks agile reference motions when clear of obstacles and dynamically prioritizes collision avoidance when proximity to surroundings increases.",
+   "authors": [
+    "Daniel Morton",
+    "Marco Pavone",
+    "Carmelo Sferrazza",
+    "Koushil Sreenath"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.03087",
+   "image": "figures/2026-12-03/2612.03087.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 3,
+   "id": "2612.03794",
+   "group": "focus",
+   "title": "Beyond Hitting: Learning Diverse Humanoid Badminton Skills with Targeted Return Control",
+   "title_ja": "Beyond Hitting: 目標返球制御を備えた多様なヒューマノイドバドミントン技術の獲得",
+   "summary_ja": "ヒューマノイドによるバドミントン競技において、単なるシャトル迎撃にとどまらず目標地点への返球制御を実現する強化学習手法を提案。オーバーヘッド、フォア/バックハンドなどの動作事前分布（AMP）を導入し、シャトルの軌道や目標位置に応じて最適なストロークを選択・実行する。広範囲な移動と繊細な全身運動制御を両立し、シチュエーションに応じた高精度な返球を可能にした。",
+   "summary_en": "This work presents Beyond Hitting, a reinforcement learning framework for humanoid badminton that achieves targeted return control alongside agile locomotion. By incorporating adversarial motion priors for overhead, forehand, and backhand strokes, a learned selector dynamically chooses and coordinates stroke actions based on shuttle trajectories and desired targets. It demonstrates versatile whole-body dynamic control across a large workspace.",
+   "authors": [
+    "Chenhao Liu",
+    "Ningyuan Tian",
+    "Leyun Jiang",
+    "Kairan Yao",
+    "Jincheng Fu",
+    "Yu Zhang",
+    "Xiaoyu Ren"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.03794",
+   "image": "figures/2026-12-03/2612.03794.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 4,
+   "id": "2612.04162",
+   "group": "focus",
+   "title": "DexScale: A Disaggregated, Live-Editable Framework for Continual Robot Learning at Scale",
+   "title_ja": "DexScale: 大規模ロボット強化学習のための分離型かつ動的編集可能な基盤フレームワーク",
+   "summary_ja": "多数のスキルを獲得する高周波運動制御方策の訓練において、シミュレーション、データ保管、方策最適化を分離した学習基盤DexScaleを提案。従来の単一密結合ジョブで生じるGPU障害による全停止や固定カリキュラムの制約を解消し、訓練実行中に環境修正やカリキュラム更新を動的に行える。分散GPU環境で堅牢かつ柔軟な大規模継続学習を実現する。",
+   "summary_en": "DexScale introduces a disaggregated, live-editable reinforcement learning framework for training high-frequency motor control policies across multiple skills. By decoupling simulation, data storage, and policy optimization, it prevents full-job failures from single GPU crashes and enables dynamic runtime updates to training curricula and environments. This architecture provides scalable, resilient continual robot learning across large GPU clusters.",
+   "authors": [
+    "Sam Mady",
+    "Mohak Bhardwaj",
+    "Asif Rana",
+    "Nicholas Blauch",
+    "Jessica Yin",
+    "Jayjun Lee",
+    "Patrick Yin",
+    "Karl Van Wyk",
+    "Ankur Handa",
+    "Nathan Ratliff"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "simulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.04162",
+   "image": "figures/2026-12-03/2612.04162.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 5,
+   "id": "2612.02910",
+   "group": "general",
+   "title": "EXOperation: Teaching a Dexterous Robot Hand from Within",
+   "title_ja": "EXOperation: 内部からロボットハンドを直接操作する低コスト教示手法",
+   "summary_ja": "遠隔操作のエンボディメントギャップを解消するため、教示インターフェースと実機ハードウェアを同一化した完全3Dプリント製11自由度ロボットハンドを提案。手先サーボのトルクを無効化し、操作者が内側から直接装着してアームと手先を動かすことで、外付けセンサなしにロボット関節座標系で直接軌道を記録できる。製作コストを1,300ドル未満に抑えつつ高精度なデータ収集を可能にする。",
+   "summary_en": "EXOperation resolves the embodiment gap in teleoperation by making the demonstration interface and the robot hardware identical. It features a fully 3D-printed, 11-DoF robot hand costing under $1,300, which the operator wears and guides from within with motor torques disabled. The system captures demonstrations directly in native joint coordinates via built-in encoders, enabling low-cost and gap-free data collection for dexterous manipulation.",
+   "authors": [
+    "Hughson Wong",
+    "Hongyi Fan",
+    "Yue Yang",
+    "Thomas Chang",
+    "Siddharth Ghodasara",
+    "Quanliang Xie",
+    "Luyang Hu",
+    "Quanting Xie"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "teleoperation",
+    "manipulation",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.02910",
+   "image": "figures/2026-12-03/2612.02910.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 6,
+   "id": "2612.03496",
+   "group": "general",
+   "title": "EPGS-World: Contactable Physical Gaussian Worlds for Real-Time Simulation of Robot Interaction with Elastoplastic Environments",
+   "title_ja": "EPGS-World: 弾塑性環境との実時間インタラクションを実現する物理ガウシアンシミュレータ",
+   "summary_ja": "ロボットと変形可能な地盤や物体との相互作用を実時間で模擬する物理シミュレーション基盤「EPGS-World」を提案。3Dガウシアンプリミティブの共分散を描画と接触判定の両方で共有し、形状の過度な扁平化を防ぐ弾性ファブリック則を導入した。MPM法などの高負荷な計算を回避し、フォトリアリスティックかつ物理的に妥当な弾塑性環境との実時間相互作用シミュレーションを実現する。",
+   "summary_en": "EPGS-World provides a real-time simulation framework for robotic interaction with elastoplastic deformable environments using 3D Gaussian Splatting. By sharing an evolving covariance between visual rendering and physical contact and enforcing an elastic fabric law, it prevents primitive deformation artifacts without expensive MPM solvers. This allows embodied agents to interact with dynamic, deformable terrains in real time.",
+   "authors": [
+    "Zhenyu Liang",
+    "Taicong Chen",
+    "Luyu Ju",
+    "Jack C. P. Cheng",
+    "Chi-Keung Tang"
+   ],
+   "categories": [
+    "cs.CV"
+   ],
+   "tags": [
+    "simulation",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.03496",
+   "image": "figures/2026-12-03/2612.03496.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 7,
+   "id": "2612.02474",
+   "group": "general",
+   "title": "LeBox: A Self-Resetting, Self-Scoring Task Board for Low-Cost Real-World Evaluation of Robot Manipulation Policies",
+   "title_ja": "LeBox: 操作方策の実機評価を低コスト化する自己リセット・自己採点タスクボード",
+   "summary_ja": "実機でのマニピュレーション評価における手動リセットと採点の手間を解消するオープンソースタスクボード「LeBox」を開発。ロボットアームと同じ安価なシリアルバスサーボを各可動部に採用し、パッシブな操作対象、自動初期化アクチュエータ、成功判定センサの3つの役割を1台のサーボで担わせる。人手の介在なしに完全自動で多数の試行を反復評価でき、実機検証コストを大幅に削減する。",
+   "summary_en": "LeBox is an open-source self-resetting and self-scoring task board designed to automate real-world evaluation of robot manipulation policies. Built around the same low-cost serial bus servos as the robot arm, each module serves three functions: passive manipulandum, automatic scene resetting actuator, and outcome sensor. It enables continuous autonomous physical trials without human intervention, significantly lowering empirical evaluation costs.",
+   "authors": [
+    "Simon Cowling"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "benchmark",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.02474",
+   "image": "figures/2026-12-03/2612.02474.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 8,
+   "id": "2612.02556",
+   "group": "general",
+   "title": "SageVLA-D0: A Dual-System Framework for High-Frequency Interaction-Aware Dexterous Manipulation",
+   "title_ja": "SageVLA-D0: 高周波な接触対応マニピュレーションを実現する二重システムVLA基盤",
+   "summary_ja": "高次タスク計画と接触適応動作を両立するため、非同期二重システム「SageVLA-D0」を提案。VLMをベースに手腕の協調計画を担うSystem 1と、手先位置・レンチデータで事前学習された高周波接触エキスパートSystem 0を結合する。System 1で大局的なタスク意図を維持しつつ、System 0が変化する接触力に素早く適応することで、繊細な手先操作のロバスト性を大幅に向上させた。",
+   "summary_en": "SageVLA-D0 introduces an asynchronous dual-system framework combining task-level planning with high-frequency interaction control for dexterous manipulation. System 1 handles arm-hand trajectory planning using vision-language models, while System 0 acts as a high-frequency interaction expert pretrained on pose-wrench data to adapt to contact changes. This architecture successfully preserves long-horizon intent while handling dynamic contact variations.",
+   "authors": [
+    "Yangkun Zhu",
+    "Yifan Zhu",
+    "Chengyu Lin",
+    "Jiaqi Quan",
+    "Zilong Xie",
+    "Wensi Huang",
+    "Yang Li",
+    "Minghao Liu",
+    "Jinda Du",
+    "Xingyu Ji",
+    "Yao Mu",
+    "Tutian Tang",
+    "Haoxiang Ma",
+    "Junhao Cai",
+    "Dong Wei",
+    "Jianwei Niu",
+    "Xiaoxu Xu",
+    "Yuan Xie",
+    "Fengming Shi",
+    "Wenqiang Xu",
+    "Xueyue Zhu",
+    "Yifu Yuan",
+    "Ce Hao",
+    "Jinhui Ye",
+    "Shiquan Wang",
+    "Cewu Lu",
+    "Qiaojun Yu",
+    "Weinan Zhang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "vision-language-action",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.02556",
+   "image": "figures/2026-12-03/2612.02556.jpg"
+  },
+  {
+   "date": "2026-12-03",
+   "rank": 9,
+   "id": "2612.04361",
+   "group": "general",
+   "title": "EgoCo: From Egocentric Perception to Object-Centric Collaborative Carrying",
+   "title_ja": "EgoCo: 自己中心視覚に基づく複数ヒューマノイドによる物体協調運搬",
+   "summary_ja": "未知環境下で2体のヒューマノイドが長尺物を協調運搬するための階層型フレームワーク「EgoCo」を提案。事前の地図を必要とせず、機体搭載のLiDARや固有受容感覚から自己中心的に障害物を認識して運搬経路を計画する。剛体運動学と協調強化学習を組み合わせたKinematic-Consensus RLにより、狭い通路でもロボット間で動作を調停しながら安定した運搬制御を実現している。",
+   "summary_en": "EgoCo is a hierarchical framework for two humanoid robots collaboratively carrying long objects through unknown environments. It uses onboard LiDAR and proprioception for egocentric waypoint planning without prior maps. Coordination is achieved via Kinematic-Consensus RL, which leverages rigid-body kinematics to dynamically reconcile object motion proposals, enabling stable navigation through narrow corridors without external tracking.",
+   "authors": [
+    "Qixin Xiao",
+    "Zhengjie Xu",
+    "Ye Li",
+    "Haochen Liu",
+    "Stella X. Yu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "humanoid",
+    "multi-robot",
+    "planning",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.04361",
+   "image": "figures/2026-12-03/2612.04361.jpg"
+  },
+  {
    "date": "2026-12-02",
    "rank": 0,
    "id": "2612.00607",
