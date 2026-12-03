@@ -1,0 +1,133 @@
+{
+ "title_ja": "EXOperation: 内部からロボットハンドを直接操作する低コスト教示手法",
+ "tldr_ja": "オペレータが直接装着できる11自由度の電動ロボットハンドを開発し、教示用デバイスと本番の実行ハードウェアを完全に一致させることで、リターゲティングや視覚的インペインティングを一切行わずに直感的なデータ収集と高精度なポリシー学習を可能にしました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "EXOperationのワークステーション全体像です。オペレータは作業用の椅子に座り、ロボットアーム先端の手動バックドライブ可能なロボットハンドに直接手を入れて操作します。足元のフットペダルで教示の記録や採否を操作し、手を外すことなく連続してデータを収集できる仕組みになっています。",
+  "caption": "Fig. 2: The EXOperation workstation, with the operator seat, foot pedal and dashboard labeled. The operator wears the robot hand and moves the arm directly, so the hand that records a demonstration is the hand that later executes it.",
+  "image": "details/2612.02910/F2.jpg"
+ },
+ "overview_ja": "多指ロボットハンドによる器用なマニピュレーションは長年の夢ですが、模倣学習に必要な高品質なデモンストレーションの収集が極めて難しいというボトルネックがありました。遠隔操作（テレオペレーション）では直接の接触覚が得られず失敗率が高くなり、一方で近年流行りのUMI（Universal Manipulation Interface）のようなウェアラブル／ハンドヘルド治具を用いる手法では、教示デバイスと本番ロボットの手先形状や自由度が異なるため「身体性のギャップ（Embodiment gap）」が生じます。その結果、複雑な運動学的リターゲティングや、画像から人間の手を消すインペインティング処理が必要でした。\n\nそこで著者らは、「教示用インターフェースそのものを本番で動かすロボットハンドにしてしまえば良い」という極めて明快なアイデアを提案しました。開発された「EXOperation」は、1ハンドあたり1,300ドル未満で作れる3Dプリント製の11自由度ハンドです。教示時はモータのトルクを切り、オペレータがハンドの内部に指を入れて直接動かします。指先やリンクの内蔵エンコーダがそのままロボット自身の関節角度として記録されるため、リターゲティングが原理的に不要で、人間も直接の接触反力を感じながら作業できます。\n\n検証実験では、標準的なベンチマーク（POMDAR）において、同じロボットを外部からテレオペした場合（成功率10.0%）に対し、EXOperationは94.7%という圧倒的な成功率を達成しました。さらに、記録した関節軌道をそのまま流すオープンループ再生で複雑な両腕協調タスクを難なく再現できたほか、1タスクあたり100デモ未満（収集時間約1時間強）のデータからDiffusion Policyを学習させ、70〜80%の実機成功率を実証しました。",
+ "contributions_ja": [
+  "教示用グローブと電動ロボットハンドを兼ねる、1,300ドル未満の低コストかつ3Dプリント製11自由度ハンドの設計を提案したこと",
+  "教示と実行でハードウェアを完全共有し、運動学的リターゲティングや画像インペインティングを排除したデータ収集・直接再生システムEXOperationを構築したこと",
+  "POMDARベンチマークにおいて同ロボットの遠隔操作（テレオペ）と比較し、試行成功率（94.7% vs 10.0%）および作業時間（約62%短縮）の劇的な改善を示したこと",
+  "100本未満の実機デモ収集（各70分前後）からDiffusion Policyを訓練し、3種類の器用なマニピュレーションタスクで高い成功率（70〜80%）を達成したこと"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "器用な多指ハンドのデータ収集をどう解決するか",
+   "summary_ja": "並進グリッパでの模倣学習が成功を収める一方で、多指ハンドのデータ収集は依然として困難です。本研究は教示デバイスと実行ハードウェアを完全に同一にすることで、リターゲティングや接触覚の欠如といった従来の問題を一気に解消する「EXOperation」を提案します。",
+   "details_ja": "近年、行動クローニング（Behavioral Cloning）によって平行グリッパを用いた片付けや料理、組み立てなどが次々と実現されています。しかし、人間のような多指ハンドによる高度な器用さ（指先での物体の向き変更、持ち替え、道具の使用など）の実現は遅れています。その最大のボトルネックは、高品質で実用的なデモンストレーションデータの収集が非常に難しい点にあります。\n\n現在、多指ハンドのデータ収集には主に3つのアプローチがありますが、それぞれ一長一短があります。\n- 一人称視点の人体動画：データ量は膨大ですが、遮蔽に弱く、人間の手からロボットの手への形態的マッピング（リターゲティング）が不可欠です。\n- テレオペレーション：本番ロボットで直接データを取れますが、視覚や振動フィードバックだけでは直接的な接触感が得られず、長時間のタスク終盤での失敗が頻発します。\n- ウェアラブル・把持型治具（DexCapやDexUMIなど）：直感的に動かせますが、人間の手を画像から消すインペインティング処理が必要だったり、センサーと実機アクチュエータ間のキャリブレーション誤差が残ったりします。\n\nEXOperationは、このギャップを「教示デバイスと実行ハードウェアを同じ1つの物体にする」ことで打破します。オペレータは11自由度のロボットハンドの中に直接指を入れて、外骨格のように装着します。教示中はモータを脱力（トルクオフ）状態にして手動で動かし、アームも重力補償モードで追従させます。これにより、ロボット自身のエンコーダで関節角度が直接記録され、リターゲティングも画像の手消去も一切不要になります。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "遠隔操作、治具、そしてオープンソース多指ハンドの系譜",
+   "summary_ja": "人間の手の運動データ利用、テレオペレーション、ウェアラブル治具、低コスト多指ハンドという4つの研究潮流を整理します。EXOperationは、本番用アクチュエータ自身をバックドライブして直接教示する点で既存手法と明確に一線を画しています。",
+   "details_ja": "関連研究は大きく4つの系統に分かれます。\n\n### 人間の手データの学習\nEgoDexやEgo-Exo4Dなど、大規模な手作業動画データセットが存在しますが、関節位置の推定誤差（MPJPEが数十ミリ）や激しいオクルージョン時の精度低下が課題です。これらは事前学習には有用ですが、ロボットの関節指令や接触力を直接与えてくれるわけではありません。\n\n### テレオペレーションとリターゲティングの限界\nVRヘッドセットやデータグローブを用いたテレオペはロボットの実データを取れるものの、物理的な接触反力が伝わりません。また、リンク長や関節軸が人間の手とロボットで異なるため、どれほど優れたアルゴリズムを用いても「完全に幾何学と接触力を一致させるリターゲティング」は不可能です。このため、従来研究ではシミュレーション内で強化学習を挟んで接触を補正するなどの工夫が必要でした。\n\n### ウェアラブルおよびハンドヘルド型キャプチャデバイス\nUMI、DexCap、DexUMI、DEXOP、DexEXOなど、手に装着するインターフェースは直感的な操作を可能にします。しかし、多くのシステムは受動的なモックアップであり、本番ロボットとはセンサーやアクチュエータが分離しています。RealDexUMIのように実機エンドエフェクタを再利用する試みもありますが、EXOperationは「11自由度の電動ハンドそのものをオペレータが直接バックドライブして記録する」という点がユニークです。\n\n### 低コスト多指ハンドの潮流\nLEAP Hand（約2,000ドル）、RUKA（1,300ドル未満）、ORCA（約2,000スイスフラン）など、3Dプリント製で安価なハンドが登場し研究を加速させています。EXOperationもDynamixelサーボと3Dプリント部品を使い、片手1,300ドル未満という同等の低コストを実現しつつ、「人間が中に手を入れて直接教示できる構造」を初めて成立させました。",
+   "figures": []
+  },
+  {
+   "heading": "III System Design",
+   "heading_ja": "着て動かせる11自由度ロボットハンドとワークステーションの設計",
+   "summary_ja": "手袋のように装着できる11自由度の電動ハンド、遠隔回転中心リンク機構、柔軟な指先構造、重力補償アーム、そしてフットペダルによる非接触ワークフローを詳細に解説します。オペレータが手を抜くことなく連続して高品質なデモを記録できるシステムです。",
+   "details_ja": "EXOperationシステムは、オペレータが着脱の手間なく直感的にデータを収集できるよう、機構からワークフローまで綿密に統合されています。\n\n### III-A 装着型電動ハンドの機構設計\nハンドは合計11個のDynamixel XC330-M288-Tサーボで駆動されます。人差し指と中指はそれぞれ3自由度（MCP関節の屈曲/伸展・内転/外転、PIP関節の屈曲/伸展）、薬指・小指は2本を1つのポケットにまとめて2自由度（MCPとPIPの屈曲/伸展）、親指は3自由度（CMC関節の2軸＋MCP屈曲/伸展）を持ちます。\n\n指の間にモータを置くスペースはないため、指の背側にモータを配置し、二重平行リンク（Double-parallelogram linkage）を介して人間のMCP関節（中手指節関節）付近に仮想の回転中心（Remote Center of Motion）を作る構造を採用しました。これにより、人間が指を曲げる動きとサーボの回転が1:1で自然に追従します。\n\n指先はPETGの剛性シェルとTPU 85Aの柔軟パッドをマルチマテリアル3Dプリントで一体成形しています。Fin Ray構造の柔軟なリブと人間の爪のような構造を持たせることで、薄い物体のつまみやすさと、教示時のオペレータへの直接的な接触フィードバックを両立しました。重量は約800g、部品コストは1,300ドル未満です。\n\n### III-B 重力補償アーム\nハンドはFlexiv社製の7自由度アーム（Rizon 4 / Rizon 4R）の手先に搭載されています。教示中、アームはデカルト座標系の重力補償フローティングモードで動作し、オペレータは力を入れずに手先を動かせます。また、冗長関節（エルボー）の姿勢はナルスペース制御によって一定に保たれるため、アームの急なブレを気にせず手先の作業に集中できます。\n\n### III-C フットペダルと記録ワークフロー\nオペレータが手をハンドに入れたまま作業を継続できるよう、足元のペダルで記録を制御します。ペダルを踏み込んでいる間だけアームがフロートして記録が開始され、離すとその場でアームが保持されて記録が終了します。別のペダルで「採用」か「破棄」を選択すると、アームは低剛性のインピーダンス制御によって安全に開始位置へ自動復帰します。\n\n### III-D センシングと同期\nロボットの関節状態（位置・速度・トルク・電流）は100Hzで取得されます。手先の手首カメラ（OV9782、25Hz）と外部ステレオカメラ（ZED、30Hz）のタイムスタンプを共通グリッド（25Hz）に同期して記録します。カメラの取り付け位置は教示時と本番で完全に同一であり、手首カメラの画角にオペレータの体格が映り込まないため、画像のマスキングやインペインティングは不要です。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "EXOperationハンドの関節構成と遠隔回転中心（RCM）リンク機構です。(a)では11個のアクチュエータの配置を示しており、薬指と小指は1つのポケットに統合されています。(b)では背側に配置されたサーボから二重平行リンクを介して、人間の関節位置に仮想回転中心$R$を形成する構造が示されています。",
+     "caption": "Fig. 3: Actuated joints and remote-center transmission of the Exoperation hand. (a) The index and middle fingers each provide MCP flexion/extension, MCP abduction/adduction, and PIP flexion/extension. The shared ring–little-finger pocket provides MCP and PIP flexion/extension, and the thumb provides two CMC axes and MCP flexion/extension, for 11 actuated degrees of freedom. The long-finger DIP joints and thumb IP joint are fixed in flexion. (b) The double-parallelogram linkage creates a virtual MCP center $R$ ; blue lines show the linkage and pivots, and dashed orange lines show its geometric construction.",
+     "image": "details/2612.02910/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "指先の複合材料構造と柔軟性です。左側はPETGの硬い骨格の上にTPU 85AのFin Rayリブと爪の巻き込み構造を一体造形した断面です。右側では、物体を挟んだ際に人工爪が適度に変形して確実な把持と感触の伝達を可能にしている様子が分かります。",
+     "caption": "Fig. 4: Fingertip structure and compliance. Left: A rigid PETG shell supports a compliant TPU 85A pad with a nominal contact-layer thickness of 0.5–0.75 mm. TPU Fin Ray ribs provide structural compliance, and TPU wraps the thin PETG nail edge. Right: Close-up views show the nail deforming during contact with an object (top) and its unloaded configuration (bottom).",
+     "image": "details/2612.02910/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "遠隔操作を圧倒する操作効率と、模倣学習による実機タスク達成",
+   "summary_ja": "POMDARベンチマークでのテレオペ比較、長時間の軌道直接再生、そしてDiffusion Policyを用いた模倣学習の3段階で評価を行いました。テレオペに対して成功率・作業時間ともに大差をつけ、わずか1時間強のデモ収集から70〜80%の自律動作成功率を達成しました。",
+   "details_ja": "評価は「作業の器用さ」「教示の直感性と効率」「オープンループ再生」「ポリシー学習」の4つの観点で行われました。比較用のテレオペレーションでは、操作者も全く同じハンドを装着し、VIOトラッカーで手首姿勢を、関節角度を1:1で実機にミラーリングするシステム（図F5）を構築しました。\n\n### IV-A & IV-B POMDARによる器用さと教示効率の評価\n18種類のPOMDARタスク（回転軸の連続操作や微小物体の把持など）を用いて評価しました。はさみタスク（H1）は指サックが入らなかったため除外した17タスク中16タスクでEXOperationは成功を記録しました。\n- 全体の試行成功率：EXOperationは320試行中303回成功（94.7%）に対し、同じロボットを用いたテレオペは340試行中34回成功（10.0%）にとどまりました。\n- 完了時間：両インターフェースが達成できた7つのセットアップでの平均作業時間は、人間ベースラインが8.6秒、EXOperationが15.7秒、テレオペが41.3秒でした。EXOperationはテレオペに比べて約62%短い時間（テレオペの2.6倍高速）でタスクを完了できています。テレオペの著しい苦戦は、接触覚がないために繊細な把持や物体の保持が困難だったことが原因です。\n\n### IV-C 長時間軌道のオープンループ再生\nロボット自身の関節座標系で記録されているため、記録した軌道をそのまま流すだけで高精度な動作再現が可能です。両腕を用いた「引き出しを開けてテープを入れ閉める（37秒）」「2個のテニスボールを筒に詰める（23秒）」「紙コップをピラミッド状に積む（60秒）」という3つの複雑なタスクにおいて、外部センシングによる補正なし（オープンループ）で完遂できることが確認されました。\n\n### IV-D ポリシー学習（Diffusion Policy）\n右手を用いた3タスク（テニスボール拾い、マーカーでのループ描画、引き出しを開けてテープを収納）で模倣学習を行いました。各タスク75〜90本のデモンストレーション（収集時間は休憩を除いて66〜82分）を収集し、ResNet-18と1D U-Netで構成されたDiffusion Policyを学習させました。10回の評価ロールアウトにおいて、それぞれ8/10、7/10、8/10の成功率を達成し、1時間程度のデータ収集で十分実用的なポリシーが獲得できることを実証しました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "ベースラインとして構築された遠隔操作（テレオペ）環境です。操作者は同一設計のリーダーハンドを装着し、手首に付けたVIOトラッカーでロボットアームの相対姿勢を、指のエンコーダでフォロワーハンドの関節目標角度を1:1で制御します。",
+     "caption": "Fig. 5: Teleoperation baseline. An operator wears an identical leader hand (right) to control the robot-mounted follower hand (left). Finger control uses absolute joint-angle targets, while the OAK VIO kit (inset) tracks the leader wrist pose for relative wrist-pose control.",
+     "image": "details/2612.02910/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "POMDARベンチマークにおけるタスク別スコアの比較です（スコアは人間基準速度を100とした換算値）。EXOperation（オレンジ線）は操作タスク・把持タスクの全般にわたり、既存のORCAハンド（青・緑）と同等以上の高いスコアを安定して記録しています。",
+     "caption": "Fig. 6: Task-level POMDAR-form scores for Exoperation and the published ORCA-5 and ORCA-full results [ 12 ] . Exoperation C1–C4 use the standardized $90^{\\circ}$ endpoint defined in the text, whereas ORCA uses the original $360^{\\circ}$ continuous-task protocol; their C1–C4 scores are therefore compared qualitatively. Scores are plotted as $100S$ , where $S=1$ corresponds to full correctness at human-baseline speed; scores are not capped at 1. H1 was not attempted with Exoperation.",
+     "image": "details/2612.02910/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "長時間の両腕協調タスクにおける教示軌道（上段）とオープンループ再生（下段）のコマ送り比較です。(a)テープの引き出し収納、(b)テニスボール2個の筒入れ、(c)コップ積みのいずれにおいても、リターゲティングなしで高い幾何学的再現性を維持しています。",
+     "caption": "Fig. 7: Qualitative long-horizon replay results. Demonstrations (top) and successful robot replays (bottom) on the same hardware: (a) drawer-and-tape manipulation, (b) inserting two tennis balls into a tube, and (c) cup stacking. Six frame pairs per task show matching relative times after visual alignment using constant clip offsets, without time scaling.",
+     "image": "details/2612.02910/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusion and Limitations",
+   "heading_ja": "まとめと今後の課題：ハードウェアの限界と展望",
+   "summary_ja": "EXOperationはロボットハンド自体を教示インターフェースにすることで、多指ハンドの模倣学習データ収集を劇的に効率化しました。一方で、アクチュエータの減速比による抵抗感や手のサイズによるリンクのたわみなど、機構的な改善点も明確になっています。",
+   "details_ja": "### 本研究が直面している限界（Limitations）\n著者らは以下の課題を率直に挙げています。\n- 減速比とバックドライブ性：Dynamixelのギヤ比（288:1）による抵抗があるため、機構のバックドライブ性が完全ではなく、非常に繊細な接触感覚がマスクされてしまう点があります。\n- 指先自由度の制約：サイズ制約からDIP関節（第一関節）を独立駆動できず屈曲固定としているため、指先を丸めるような細かな動作が制限されます。\n- 手のサイズによるリンクのたわみ：手の大きい操作者が装着した場合、リンク機構がわずかにたわみ、指の動きとモータエンコーダの読み値にズレが生じる現象が観察されました。\n- 評価プロトコルの制約：テレオペとEXOperationの比較で操作者が別人物であったため、個人差の影響が完全に排除しきれていない点や、連続タスクの終了判定をPOMDAR原版の360°から90°に短縮している点などが挙げられます。\n\n### 結論\n教示デバイスと実機ハードウェアを物理的に統合する「共有エンボディメント教示」は、多指ハンドのデータ収集ボトルネックを打ち破る非常に有望なアプローチです。今後は機構の透明性（軽快さ）の向上や、異なるインターフェースで収集したデータ間でのポリシー性能比較などが期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「教示治具と実機を分けるからリターゲティングが必要になる」という根本原因に対し、実機そのものを着るというハードウェア的アプローチが極めて明快で強力であること",
+  "接触覚フィードバックが手元に直接伝わることの重要性：同じロボットを外部からテレオペした場合（成功率10%）と比べ、直接教示では94.7%という圧倒的な差が生じること",
+  "実機エンコーダで直録りした関節データは幾何学的整合性が完全に保たれるため、フィードバックなしのオープンループ再生でも長時間の両腕タスクを破綻なく完遂できること",
+  "1タスクあたり100デモ未満（約1時間）という、グリッパ並みの現実的な時間コストで多指ハンドのDiffusion Policyが学習可能になったこと"
+ ],
+ "limitations_ja": [
+  "サーボのギヤ比（288:1）に起因するフリクションがあり、極めて微小な接触力を知覚するにはバックドライブ性がまだ十分とは言えないこと",
+  "手のサイズが大きい操作者の場合、外骨格リンクがたわむことで「人間の実際の指の変位」と「エンコーダの記録角度」に乖離が生じるリスクがあること",
+  "はさみの穴に指シェルが入らないなど、ハンドの外殻がかさばるため、狭い隙間や特殊な工具形状へのアクセスが物理的に制限されること"
+ ],
+ "keywords": [
+  "Dexterous Manipulation",
+  "Imitation Learning",
+  "Wearable Robotics",
+  "Diffusion Policy",
+  "Direct Demonstration"
+ ],
+ "id": "2612.02910",
+ "title": "EXOperation: Teaching a Dexterous Robot Hand from Within",
+ "authors": [
+  "Hughson Wong",
+  "Hongyi Fan",
+  "Yue Yang",
+  "Thomas Chang",
+  "Siddharth Ghodasara",
+  "Quanliang Xie",
+  "Luyang Hu",
+  "Quanting Xie"
+ ],
+ "date": "2026-12-03",
+ "group": "general",
+ "tags": [
+  "teleoperation",
+  "manipulation",
+  "hardware"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.02910",
+ "pdf_url": "https://arxiv.org/pdf/2612.02910",
+ "summary_ja": "遠隔操作のエンボディメントギャップを解消するため、教示インターフェースと実機ハードウェアを同一化した完全3Dプリント製11自由度ロボットハンドを提案。手先サーボのトルクを無効化し、操作者が内側から直接装着してアームと手先を動かすことで、外付けセンサなしにロボット関節座標系で直接軌道を記録できる。製作コストを1,300ドル未満に抑えつつ高精度なデータ収集を可能にする。",
+ "generated": "2026-12-03",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.02910"
+}
