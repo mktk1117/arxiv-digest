@@ -1,6 +1,317 @@
 {
  "entries": [
   {
+   "date": "2026-12-04",
+   "rank": 0,
+   "id": "2612.05318",
+   "group": "focus",
+   "title": "Taming First-Order Gradients in Differentiable World Models for Agile Humanoid Control",
+   "title_ja": "敏捷なヒューマノイド制御に向けた微分可能ワールドモデルにおける1次勾配の抑制",
+   "summary_ja": "微分可能ワールドモデルを用いたヒューマノイドの全身追従制御において、敏捷な動作時に生じる勾配の歪み問題を解決する手法を提案。接触スパイクによる経路勾配の劣化や終端価値関数の導関数バイアスを抑制する勾配忠実度フレームワークを導入し、跳躍や急制動などの俊敏な全身運動の学習安定性と制御性能を大幅に向上させた。",
+   "summary_en": "This paper addresses gradient distortion in differentiable world models for agile humanoid control. The proposed framework mitigates pathwise gradient corruption caused by contact spikes and resolves bias in terminal value derivatives, enabling stable learning of agile dynamic skills such as jumping and sharp turns in full-body humanoid tracking.",
+   "authors": [
+    "Han Yu",
+    "Yubiao Ma"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.05318",
+   "image": "figures/2026-12-04/2612.05318.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 1,
+   "id": "2612.05666",
+   "group": "focus",
+   "title": "Thor2: Force-Aware Humanoid Whole-Body Control from Aligned Motion-Force Priors",
+   "title_ja": "Thor2: 整合された運動-力事前分布からの力認識ヒューマノイド全身制御",
+   "summary_ja": "外力や荷重下でのヒューマノイドのバランスと追従性を両立するため、VRモーションキャプチャと両手3軸力覚センサを統合して同期した運動・力デモデータを収集するシステムと制御手法「Thor2」を提案。実動力学と整合した事前分布を模倣学習に組み込むことで、無負荷時の追従精度を損なうことなく、未知の接触荷重に対するロバストな全身制御を実現した。",
+   "summary_en": "Thor2 is a force-aware humanoid whole-body control framework trained on synchronized motion-force demonstrations collected via VR mocap and bimanual force sensing. By integrating dynamically feasible motion-force priors, the system achieves robust whole-body balance and accurate tracking under external loads without compromising unloaded tracking fidelity.",
+   "authors": [
+    "Gangyang Li",
+    "Weitao Zhang",
+    "Hongwu Wang",
+    "Hongzhe Shi",
+    "Chenhao Yu",
+    "Zhongyuan Wang",
+    "Shaqi Luo"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.LG"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.05666",
+   "image": "figures/2026-12-04/2612.05666.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 2,
+   "id": "2612.05294",
+   "group": "focus",
+   "title": "Zero-Tracker: Enabling Zero-Shot Cross-Embodiment Whole-Body Tracking via Dual-Space Jacobian Transformers",
+   "title_ja": "Zero-Tracker: 双対空間ヤコビアンTransformerによるゼロショット・クロスエンボディメント全身トラッキング",
+   "summary_ja": "未知のヒューマノイド骨格や質量特性に対してゼロショットで適応可能な全身追従制御手法「Zero-Tracker」を提案。従来の関節目標角予測ではなく、解析的微分運動学を組み込んだTransformerにより運動・レンチ双対空間のインピーダンス・アドミタンス制御を行うことで、関節のチャタリングや接地衝撃による破綻を防ぎ、多様なロボット形態への汎化を達成した。",
+   "summary_en": "Zero-Tracker achieves zero-shot cross-embodiment whole-body tracking on unseen humanoid morphologies. Instead of directly predicting joint setpoints, it embeds analytical differential kinematics into a Transformer to output motion-wrench dual-space impedance/admittance control, preventing torque chatter and impact collapses across diverse robot scales and dynamics.",
+   "authors": [
+    "Yifei Huang",
+    "Yazhao Yang",
+    "Zhihui Cai",
+    "Xiaolong Wu",
+    "Weijia Li",
+    "Tianle Shi",
+    "Ji Jin",
+    "Zihao Liu",
+    "Jianzhuang Zhao",
+    "Songlin Dong",
+    "Xinyuan Chang",
+    "Yihong Gong",
+    "Dian Shen",
+    "Zhiheng Ma"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.05294",
+   "image": "figures/2026-12-04/2612.05294.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 3,
+   "id": "2612.04822",
+   "group": "focus",
+   "title": "UA-WMP: Uncertainty-Aware World Models toward Robust Perceptive Legged Locomotion over Challenging Terrains",
+   "title_ja": "UA-WMP: 困難な地形における頑健な知覚歩行に向けた不確実性認識ワールドモデル",
+   "summary_ja": "脚ロボットの難地形走破において、深度カメラの曖昧さや時間的不整合が歩行性能を損なう問題に対処するため、不確実性を考慮したワールドモデル知覚手法「UA-WMP」を提案。視覚観測の信頼度を明示的に推定して潜在表現と時間的統合に反映させることで、ノイズや欠損のある悪条件下でも安定した知覚歩行方策の学習を可能にした。",
+   "summary_en": "UA-WMP introduces an uncertainty-aware world-model-based perception framework for legged locomotion over challenging terrains. By explicitly estimating perceptual reliability and incorporating it into latent world-model representations and temporal aggregation, it enables robust policy learning under noisy, ambiguous, or inconsistent depth observations.",
+   "authors": [
+    "Jimin Song",
+    "Yongsik Jin",
+    "Sang Jun Lee"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "quadruped",
+    "world-model",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.04822",
+   "image": "figures/2026-12-04/2612.04822.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 4,
+   "id": "2612.04860",
+   "group": "focus",
+   "title": "QLIMB: End-to-End Whole-Body Control for Quadruped Loco-Manipulation and Balance on Complex Terrains",
+   "title_ja": "QLIMB: 複雑な地形における四足ロボットのロコマニピュレーションとバランスのためのエンドツーエンド全身制御",
+   "summary_ja": "関節トルクに制約がある小型四足ロボット向けに、荒地での歩行安定性とアーム作業性を両立するエンドツーエンド強化学習全身制御手法「QLIMB」を提案。ベースの揺れ外乱がマニピュレーション学習を阻害するトレードオフを解消する学習構造を導入し、不整地を移動しながらの正確な対象物操作と高い転倒耐性を実証した。",
+   "summary_en": "QLIMB presents an end-to-end reinforcement learning whole-body control framework for quadruped loco-manipulation on unstructured terrains. It resolves the inherent trade-off between base stabilization and precise manipulation under torque constraints, achieving robust balance and dexterous mobile manipulation on complex terrains.",
+   "authors": [
+    "Quancheng Qian",
+    "Peng Zhai",
+    "Zonghao Zhang",
+    "Long Yang",
+    "Yujie Xiong",
+    "Yuqi Li",
+    "Yueqi Zhang",
+    "Kangmai Hu",
+    "Mingyu Liu",
+    "Lihua Zhang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "manipulation",
+    "quadruped",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.04860",
+   "image": "figures/2026-12-04/2612.04860.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 5,
+   "id": "2612.06044",
+   "group": "general",
+   "title": "SeeingTouch: Grounding Touch in Vision for Contact-Rich Manipulation",
+   "title_ja": "SeeingTouch: 接触リッチなマニピュレーションに向けた触覚の視覚的グラウンディング",
+   "summary_ja": "触覚情報を専用エンコーダで処理する代わりに、グリッパに搭載した物理RGBディスプレイに接触状態を可視化レンダリングする手法「SeeingTouch」を提案。既存のカメラ視覚入力に触覚が直接統合されるため、追加のマルチモーダル融合モジュールなしに標準的な視覚ベース方策で接触リッチな操作が可能となり、汎用方策への触覚導入を容易にした。",
+   "summary_en": "SeeingTouch grounds tactile sensing directly into the robot's visual domain by rendering canonical contact representations on a gripper-mounted RGB display. This allows standard vision-based policies to perceive touch directly through existing cameras without dedicated tactile encoders or complex cross-modal fusion modules, simplifying contact-rich manipulation.",
+   "authors": [
+    "Zhiyuan Zhang",
+    "Md Rakibul Islam Prince",
+    "Katherine Pesetski",
+    "Davood Soleymanzadeh",
+    "Bihao Zhang",
+    "Jiuzhou Lei",
+    "Yicong Wang",
+    "Parth Yadav",
+    "Adyaa Khera",
+    "Cyrus Chan",
+    "Beiwen Li",
+    "Xiao Liang",
+    "Minghui Zheng",
+    "Yu She"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "perception",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06044",
+   "image": "figures/2026-12-04/2612.06044.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 6,
+   "id": "2612.04911",
+   "group": "general",
+   "title": "SimWorld as Policy: Reconstructed Worlds for Execution-Time Action Evaluation",
+   "title_ja": "SimWorld as Policy: 実行時行動評価のための再構成ワールド",
+   "summary_ja": "接触を伴う作業での不確実性を解消するため、RGB-D観測から物理シミュレーション環境をリアルタイムに再構成して方策の候補行動を並列評価する枠組みを提案。モデルの重みを更新することなく、作業進捗と相互作用の安定性に基づいて最適な行動プレフィックスを選択・実行することで、難関操作ベンチマークにおいて高い成功率を達成した。",
+   "summary_en": "SimWorld as Policy reconstructs an interactive simulation world from online RGB-D observations to evaluate policy proposals before physical execution. By searching perturbed action candidates in parallel based on task progress and contact stability without modifying model weights, it significantly boosts execution reliability in complex manipulation tasks.",
+   "authors": [
+    "Libo Long",
+    "Rui Hu",
+    "Dejie Yang",
+    "Xibo Ding",
+    "Youyin Wang",
+    "Changxin He",
+    "Hongyi Yang",
+    "Chenhao Wang",
+    "Jianhua Xu",
+    "Rui Hui",
+    "Lin Ma",
+    "Chao Yang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation",
+    "planning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.04911",
+   "image": "figures/2026-12-04/2612.04911.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 7,
+   "id": "2612.06259",
+   "group": "general",
+   "title": "Language to Co-Design (L2D): Towards Self Evolving Robots",
+   "title_ja": "Language to Co-Design (L2D): 自己進化ロボットに向けた言語駆動の機構・制御同時設計",
+   "summary_ja": "自然言語の指示からロボットのハードウェア機構と制御器を自動的に同時設計するフレームワーク「L2D」を提案。言語モデルによる設計変更案の立案と物理シミュレータによる定量的最適化を組み合わせ、アーム、グリッパ、多指ハンド、四足ロボットなど多様な形態において、製造可能な部品データと高性能なコントローラを一貫して出力できる。",
+   "summary_en": "Language to Co-Design (L2D) is a training-free framework that translates natural language prompts into optimized robot mechanics and controllers alongside manufacturable parts. Combining LLM proposals with physics simulation optimization, L2D spans diverse robot morphologies—including arms, hands, and quadrupeds—to automate the hardware-controller co-design loop.",
+   "authors": [
+    "Kehlani Fay",
+    "Michael Tolley",
+    "Sha Yi",
+    "Xiaolong Wang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "hardware",
+    "control",
+    "simulation",
+    "llm-agent"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06259",
+   "image": "figures/2026-12-04/2612.06259.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 8,
+   "id": "2612.05026",
+   "group": "general",
+   "title": "HuGEM: A Humanoid Manipulation Dataset with Paired Goal- and Execution-Level Instructions",
+   "title_ja": "HuGEM: 目標レベルおよび実行レベルの指示を対にしたヒューマノイドマニピュレーションデータセット",
+   "summary_ja": "言語指示の粒度（タスク目標のみ vs 手の選択や受け渡し等の実行詳細）に対する方策の追従性と転移性を評価するため、実世界ヒューマノイドによる33,365件のデモを収録したデータセット「HuGEM」を構築。同一動作に対して2段階の指示を付与し、指示の詳細度に応じた振る舞いの変化や制御の信頼性を検証できる基盤を提供する。",
+   "summary_en": "HuGEM is a real-world humanoid manipulation dataset containing 33,365 demonstrations paired with both goal-level and execution-level instructions. It provides a benchmark to systematically evaluate how policy performance and fidelity transfer across instruction granularities without altering underlying demonstration trajectories.",
+   "authors": [
+    "Yeongjae Choi",
+    "Woo-han Yun",
+    "Jaeho Shin",
+    "Jaehong Kim",
+    "ByungOk Han"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "manipulation",
+    "dataset",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.05026",
+   "image": "figures/2026-12-04/2612.05026.jpg"
+  },
+  {
+   "date": "2026-12-04",
+   "rank": 9,
+   "id": "2612.04415",
+   "group": "general",
+   "title": "InSync: Aligning System 1 and System 2 in Agentic Robotics via Reinforcement Learning",
+   "title_ja": "InSync: 強化学習を用いたエージェントロボティクスにおけるSystem 1とSystem 2のアライメント",
+   "summary_ja": "VLMプランナ（System 2）と低レベル制御方策（System 1）の連携において、実行結果と世界状態の不整合を防ぐ強化学習フレームワーク「InSync」を提案。実行前後の状態変化を検証する検証器をGRPO強化学習アルゴリズムに組み込み、ターフレベルのフィードバックを与えることで、長期タスクにおけるコマンドの破綻を防ぎ実行成功率を向上させた。",
+   "summary_en": "InSync aligns System 2 VLM planners with System 1 low-level execution policies in agentic robotics using reinforcement learning. By extending GRPO with a world-state verifier that provides turn-level rewards before and after action execution, it ensures proposed commands remain consistent with physical state changes, improving multi-step task success.",
+   "authors": [
+    "Junwei Yu",
+    "Tsung-Han Wu",
+    "Zirui Wang",
+    "Fangzhou Zhao",
+    "Guanyou Li",
+    "Joseph E. Gonzalez",
+    "Adam Yala",
+    "David M. Chan",
+    "XuDong Wang",
+    "Trevor Darrell"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "planning",
+    "vision-language-action",
+    "llm-agent"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.04415",
+   "image": "figures/2026-12-04/2612.04415.jpg"
+  },
+  {
    "date": "2026-12-03",
    "rank": 0,
    "id": "2612.03747",
