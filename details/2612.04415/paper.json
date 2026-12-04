@@ -1,0 +1,138 @@
+{
+ "title_ja": "InSync: 強化学習を用いたエージェントロボティクスにおけるSystem 1とSystem 2のアライメント",
+ "tldr_ja": "高レベルな計画を立てるVLM（System 2）と低レベルな実行を担う方策（System 1）のズレを解消するため、世界状態の検証器を用いてターン単位で矛盾を罰する強化学習手法「InSync」を提案しました。推論時の特権情報を一切使わずに計画の一貫性とタスク成功率を大幅に向上させ、未知環境や別の方策へのゼロショット転移も実証しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "InSyncの全体フレームワークと代表的な成果です。(a) VLMプランナ（System 2）と下位方策（System 1）の間に生じる実行状態の不整合をターン単位の報酬で検知・ペナルティ化して学習します。(b) EB-ALFREDやRoboLab-120で成功率を劇的に改善するだけでなく、学習時に使っていない別の方策（Cosmos3）へも追加学習なしで転移できます。",
+  "caption": "Figure 1 : I n S y n c aligns System 2 planning with System 1 execution. (a) In a dual-system agentic robotic learning, the System 2 VLM planner issues a command at each turn, and the System 1 low-level policy executes it. I n S y n c trains the planner with turn-level rewards that penalize misalignment between planning and execution. (b) I n S y n c substantially improves task success over the base VLM planner on EB-ALFRED and RoboLab-120 with vague instructions. The trained planner also generalizes to a different low-level policy without further training.",
+  "image": "details/2612.04415/F1.jpg"
+ },
+ "overview_ja": "近年のエージェント型ロボティクスでは、大局的な計画を担うビジョン言語モデル（System 2）と、ロボットの動作を直接制御する低レベル方策（System 1）を組み合わせる階層的なアプローチが主流です。しかし、この分離構造には大きな落とし穴があります。それは「System 2が、System 1による行動実行の結果として変化した環境状態を正しく追従できず、現実と矛盾した指示を出してしまう」という同期ズレの問題です。例えば、把持に失敗してグリッパーが空のままなのに「物体を箱に入れろ」と指示したり、既に物を掴んでいるのに別の物を掴もうとしたりします。従来の強化学習（RL）はエピソード全体の成否だけで報酬を与えるため、どのターンの指示が破綻していたのかを学習できませんでした。\n\nそこで著者らは、訓練時のみシミュレータの世界状態を参照する検証器（World-state Verifier）を組み込んだ強化学習フレームワーク「InSync」を考案しました。InSyncは実行前後の状態変化をルールベースで検証し、矛盾を起こした特定のターンに対して直接ペナルティを割り振る「ターン単位の信用割当」を導入しています。推論時には検証器もシミュレータの特権情報も不要で、VLM単体が純粋に画像と履歴から整合性の取れた計画を立てられるようになります。\n\n検証実験では、記号的スキルを扱うEB-ALFREDと、学習型方策（VLA/WAM）を扱うRoboLab-120の双方で評価を行いました。その結果、従来のGRPOに比べてEB-ALFREDで最大11.0ポイントの成功率向上を達成し、最大4.5倍の計算効率で収束しました。さらに、未知環境（EB-HabitatやLIBERO-PRO）や、学習時に使っていない未知の低レベル方策へのゼロショット転移でも高い頑健性を示し、世界状態との整合性を学習することの重要性を実証しました。",
+ "contributions_ja": [
+  "世界状態の検証器を用いてSystem 2の計画とSystem 1の実行のズレを明示的に検知し、ターン単位の信用割当を行う初のエージェント型ロボティクス向け強化学習フレームワーク「InSync」を提案したこと。",
+  "記号的スキル・VLA（$\\pi_{0.5}$）・WAM（Cosmos3）という多様な低レベル実行系において、従来のGRPOや既存の階層型エージェントを大幅に上回るタスク成功率と学習効率（最大4.5倍高速）を実証したこと。",
+  "InSyncで訓練したSystem 2プランナが、未知の環境（EB-Habitat、LIBERO-PRO）や追加学習なしの未知の低レベル方策へ高い汎化性能を持ち、計画の破綻を最大3分の1以下に抑えられることを示したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜVLMプランナは「空振りの指示」を繰り返してしまうのか",
+   "summary_ja": "高レベルな推論を担うSystem 2と低レベルな実行を担うSystem 1の組み合わせは有望ですが、プランナが実行結果の世界状態を見落として矛盾した指示を出す問題が多発します。従来のエピソード単位の強化学習ではどのターンの判断が悪かったかを特定できないため、ターン単位で計画エラーをペナルティ化するInSyncを提案しました。",
+   "details_ja": "人間の二重過程理論に着想を得て、熟考型のSystem 2（VLMプランナ）と直感・自動型のSystem 1（低レベル方策）を組み合わせるアプローチが普及しています。System 1には、あらかじめ定義された記号的スキルだけでなく、VLA（Vision-Language-Actionモデル）やWAM（World Action Model）のようなエンドツーエンドの学習型モデルも使われます。\n\nしかし、この分業には根本的な課題があります。それは、System 2が「方策の実行によって世界がどう変化したか」を正確に追従できない点です。例えば、物体を掴んでいる最中に別の物体を掴もうとしたり、把持に失敗したというフィードバックが返ってきているのに掴めた前提で配置動作を指示したりします。\n\n強化学習（RL）を用いた事後学習は自然な解決策ですが、既存手法（GRPOなど）はエピソード終了時の成否（0か1か）に基づく粗い報酬に頼っています。これでは、たまたま成功した試行の中に含まれる致命的な矛盾指示は見逃され、失敗した試行でも「どのターンの判断が元凶だったのか」がモデルに伝わりません。\n\nInSyncはこの課題を解決するため、訓練時限定の世界状態検証器を導入し、個々のターンの計画決定に対してきめ細やかなフィードバックを与えます。推論時には特権情報や検証器を一切必要としない点が実用上の大きな強みです。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "計画の破綻例と従来のGRPO、InSyncの違いです。(a) サラダ作りの例では、レタス把持後にリンゴを掴もうとしたり、把持失敗後に保持していると誤認するエラーが発生します。(b) 従来のGRPOがエピソード全体に均一な報酬を与えるのに対し、InSyncは検証器が検出したエラーターン（赤）に個別のペナルティを課して信用割当を行います。",
+     "caption": "Figure 2 : I n S y n c turns verifiable planning errors into fine-grained RL supervision. (a) Existing System 2 planners often fail to account for the evolving world state, leading to commands inconsistent with preceding actions or actual execution outcomes. As illustrated, the planner may attempt to pick up another object while already holding one, or incorrectly assume an object is held despite a failed grasp. (b) Conventional GRPO assigns episode-level success rewards shared across all turns. …",
+     "image": "details/2612.04415/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Aligning System 1 and System 2 through RL",
+   "heading_ja": "訓練時だけの検証器で「悪手」を見抜き、ターンごとに罰する仕組み",
+   "summary_ja": "低レベル方策を固定したままVLMプランナを強化学習するパイプラインを構築しました。シミュレータの状態から計画の矛盾を判定するルールベースの検証器を設計し、エピソード全体の成否報酬とターンごとの矛盾ペナルティを組み合わせた新しいターン単位のアドバンテージ計算式を提案しています。",
+   "details_ja": "### 2.1 Problem Setup\nエージェント型タスクでは、各ターン $t$ においてVLMプランナがカメラ画像 $o_t$ と過去の対話履歴 $h_t$ を受け取り、言語計画 $y_t$（複数のコマンド列）を生成します。固定されたSystem 1方策がそのコマンドを順次実行し、更新された環境観測 $o_{t+1}$ が次のターンに渡されます。\n\n### 2.2 World-state Verifier\n検証器 $\\mathcal{V}$ は訓練時のみ動作し、シミュレータの内部状態を読み取ってプランナの指示に矛盾がないかをチェックします。検証器はLLMジャッジではなく、完全に確定的なルールベースで実装されています。人手による抜き取り検査でも152件中144件が真の矛盾であり、誤検出はゼロと極めて高精度です。\n- 記号的スキルの場合: 「既に開いている冷蔵庫を開ける」「手が塞がっているのに物を拾う」「失敗した直後に何も状況が変わっていないのに同じ行動を再試行する」といったエラーを判定します。\n- 学習型方策（$\\pi_{0.5}$ など）の場合: 自由言語指示から対象物と必要な把持状態を抽出し、「グリッパーが空なのにボトルをバケツに落とせと命じる」といった物理的矛盾を検出します。\n\n### 2.3 InSync RL Training Pipeline\n学習アルゴリズムにはGRPOをベースにした新しい信用割当を導入しています。\n- 報酬設計: 総ターン数 $K$ のロールアウトに対し、成功フラグ $S \\in \\{0, 1\\}$ と矛盾検出数 $V = \\sum v_t$ から、総報酬を $R = S - \\lambda V$ と定義します。さらにタスク完了の優先度を保つため成功フロア $\\phi$ を適用します。\n- ターン単位の信用割当: 各ターン $t$ のアドバンテージ $A_{i,t}$ は次のように計算されます。\n$$A_{i,t} = \\frac{\\bar{K}}{K_i}(S_i - \\bar{S}) - w_{i,t}(S_i - R_i) + \\frac{1}{G}\\sum_{j=1}^G w_{j,t}(S_j - R_j)$$\nここで第1項は従来通りのエピソード成功の恩恵を均等配分する項、第2項はInSync独自のもので、そのターンが犯した矛盾の割合 $w_{i,t}$ に応じてペナルティを局所的に課す項です。第3項はグループ内での平均を中心化するための補正です。\n\nつまり、エピソード全体としては最終的に成功した場合であっても、第1ターンで無駄な空振り指示を出していればそのターンだけ負の信用（ペナルティ）を受け、正しくリカバーした後半のターンは正の報酬で強化されます。",
+   "figures": []
+  },
+  {
+   "heading": "3 Experiments",
+   "heading_ja": "圧倒的な計画精度と計算効率、そして未知環境へのゼロショット転移",
+   "summary_ja": "EB-ALFRED（記号的スキル）とRoboLab-120（VLA/WAM）の双方で実験を行いました。InSyncはGRPOや先行研究を大きく上回る成功率を達成し、約4倍少ない計算量で収束することを示しました。さらに未知環境や未知の低レベル方策に対しても追加学習なしで頑健に転移することを確認しました。",
+   "details_ja": "### 3.1 Experimental Setup\n評価環境として、記号的スキルを用いるEmbodiedBench（EB-ALFRED、転移先としてEB-Habitat）と、実ロボット操作に近いRoboLab-120（転移先としてLIBERO-PRO）を用いました。プランナにはQwen3.5-4BやGemma-4-E4B-itを用い、低レベル方策にはOpenVLA系の $\\pi_{0.5}$ や世界行動モデルCosmos3-Nano-Policyを接続しています。\n\n### 3.2.1 In-domain Evaluation Results\n- 記号的スキル（EB-ALFRED）: InSyncは成功率83.7%を達成し、GRPO（72.7%）を11.0ポイント上回り、計画の矛盾発生率を半分以下に減らしました。オープンウェイトのVLMでありながら、商用モデルのGPT-5.6をも6.8ポイント上回る最高性能です。\n- 学習型方策（RoboLab-120）: 曖昧な指示が与えられる120タスクにおいて、$\\pi_{0.5}$ と組み合わせたInSyncは成功率30.3%を達成し、ベースの13.9%から2倍以上に向上しました。またCosmos3を用いた場合も40.8%を記録し、Cosmos3ネイティブの推論器（28.6%）やGRPO（34.2%）を大きく凌駕しました。\n\n### 3.2.2 Ablations and Analysis\nアブレーション実験から、単に検証器のペナルティをエピソード全体の報酬に足し算するだけでは成功率は72.7%から75.7%へとわずかしか伸びず、矛盾率も減らないことが判明しました。成果の大部分は、ペナルティを原因となったターンに直接割り振る「ターン単位の信用割当」によってもたらされています。\nまた収束性に関しては、InSyncはGRPOが150ステップかけて到達した最高性能をわずか30ステップ（3.3倍少ないステップ数、FLOPs換算で3.9〜4.5倍高効率）で追い抜く圧倒的な学習効率を示しました。\n\n### 3.2.3 & 3.2.4 Generalization\n学習時の環境と異なる未知タスクへの汎化でも顕著な差が出ました。EB-ALFREDで学んだプランナをEB-Habitatに適用した際、GiGPOなどの従来法はドメイン転移後に性能向上が消失したのに対し、InSyncは成功率を維持しつつ矛盾発生率を4分の1に抑えました。\nさらに驚くべきことに、$\\pi_{0.5}$ を相手に訓練したQwen3.5-4Bプランナを、一度も学習に使っていないCosmos3-Nano-Policyに接続したところ、追加学習なしで成功率が20.6%から35.8%へと跳ね上がりました。InSyncが特定の方策の癖にオーバーフィットせず、本質的な世界状態の整合性を身につけている証拠です。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "RoboLabでの定性比較です。従来のGRPO（左）はグリッパーが空であるにもかかわらず「ボトルをバケツに落とせ」という矛盾した指示を何度も繰り返して失敗しています。一方InSync（右）は把持状態を正しく認識し、状況に整合した指示を出し続けてタスクを完遂しています。",
+     "caption": "Figure 4 : Qualitative results on RoboLab. We show the inference episode of the GRPO planner (left) and the I n S y n c planner (right) on the same task. We display the ground truth gripper state from the simulator. The GRPO planner repeatedly commands $\\pi_{0.5}$ to drop a bottle into the pail while the gripper is empty (red), while the commands of I n S y n c stay consistent with the gripper state at every turn.",
+     "image": "details/2612.04415/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "EB-ALFREDにおけるGRPOとInSyncの行動比較です。GRPO（左）は既にナイフを持っているのに別の物を拾おうとするなどの矛盾行動を頻発し、複数ターンを浪費して失敗します。InSync（右）は1ターンで無駄のない一連のコマンド列を生成し、一発でタスクを成功させています。",
+     "caption": "Figure D.1 : GRPO vs. I n S y n c on EB-ALFRED. Each row shows one evaluation task. A turn is one planner response, which can contain several commands. Left: the GRPO planner issues commands that contradict the world state (red): picking up an object while its hand is full, or putting one down while its hand is empty. It repeats such errors across turns and fails all five tasks. Right: I n S y n c completes each task with a single plan, and every command remains consistent with the world state as the plan executes.",
+     "image": "details/2612.04415/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "RoboLabで訓練したモデルをLIBERO-PROへゼロショット転移させた結果です。GRPO（左）は未把持での解放など矛盾コマンドを出して破綻しますが、InSync（右）は未知のタスク・配置に対してもグリッパー状態と完全に整合した計画を維持できています。",
+     "caption": "Figure D.3 : GRPO vs. I n S y n c on LIBERO-PRO. Each row shows one evaluation task. Each column is one planner decision, which sends one command to $\\pi_{0.5}$ . Both planners are trained only on RoboLab. Left: the GRPO planner issues commands that contradict the world state (red), such as releasing an object while the gripper is empty, and fails both tasks. Right: I n S y n c completes each task, and every command remains consistent with the world state.",
+     "image": "details/2612.04415/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Related Work",
+   "heading_ja": "エージェント強化学習のフロンティア：粗い報酬からきめ細やかな整合性へ",
+   "summary_ja": "大規模基盤モデルを用いたエージェントロボティクスは発展を続けていますが、高レベルプランナと低レベル方策の相互作用に着目した強化学習は手薄でした。InSyncはエージェント向け強化学習における信用割当の課題に対し、ロボットならではの世界状態変化を検証器で捉えるアプローチを確立しました。",
+   "details_ja": "エージェント型ロボティクスの系譜は大きく4つに分類されます。\n- コード生成による方策（Code as Policy）: LLMが知覚や制御のAPIを呼び出すプログラムを生成する手法。\n- System 2単体型: VLMが記号的スキルを選択して再計画するか、推論モデル自体が直接ロボット動作を出力するアプローチ。\n- System 1 + System 2の階層型: 高レベルなVLMプランナと学習済みの低レベル方策（VLAやWAM）を組み合わせる構成。本論文が対象とする領域です。\n- ハーネスに基づく自己改善: Reflexionのように過去の失敗履歴をメモリに蓄積したり、計画・復元ルールそのものを更新していくアプローチ。\n\n近年のエージェント強化学習研究（PPOやGRPOの拡張）では、マルチターン対話におけるロールアウト選定や中間報酬の設計（RAGENやGiGPOなど）が盛んに議論されてきました。しかし、GiGPOのような最新手法でも、アドバンテージの計算自体はエピソード全体の成否に依存していました。\nロボティクス環境では行動の成否によって物体やロボットの状態が刻一刻と変化します。InSyncは、低レベル方策がもたらす環境変化とプランナの指示のズレを「世界状態の検証」という形で直接捉え、個別の決定にペナルティを与える点において、これまでにない新しい立ち位置を築いています。",
+   "figures": []
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめと今後の展望：共進化とコード生成エージェントへの展開",
+   "summary_ja": "InSyncは、階層型ロボティクスにおけるSystem 1とSystem 2の非同期問題を解決する初めての強化学習フレームワークです。検証器によるターン単位のフィードバックによって高い性能と汎化性を証明し、今後は両システムの同時学習やコード生成型エージェントへの拡張が期待されます。",
+   "details_ja": "本研究では、System 2（VLMプランナ）がSystem 1（低レベル方策）の実行結果を見失うという重大な同期ズレ問題を定義し、それを解消するRLフレームワークInSyncを提示しました。\n\n検証器を用いたターンレベルのペナルティ付与により、記号的スキルから最先端のVLA・WAMまで一貫して性能が向上し、未知ドメインや別の方策へのゼロショット転移という実用的な強みも確認されました。\n\n著者らは今後の展望として、今回は固定していたSystem 1とSystem 2を同時に最適化する共学習（co-training）パラダイムの探求や、言語指示だけでなくプログラムを生成するCode-as-policy型エージェントへのInSyncの拡張を挙げています。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：ルールベース検証器の詳細と訓練ハイパーパラメータ",
+   "summary_ja": "付録では検証器の厳密な判定ルール、SFTおよび強化学習のデータ作成手順、ハイパーパラメータが詳述されています。シミュレータの内部フラグや座標から矛盾を確実にトラップする設計が、InSyncの信頼性を支えています。",
+   "details_ja": "### ルールベース検証器の仕様\n検証器はLLMによる曖昧な判定を排し、シミュレータの確定的なメタデータ snapshot を使って判定します。\n- EB-ALFRED向け: エージェントの手の保持状態 $\\mathrm{held}(s)$、自身が開けた収納の集合 $\\mathcal{O}_{\\mathrm{agent}}$、およびロボット姿勢を含む状態キー $\\kappa$ を追跡します。「手が塞がっているのに把持」「空なのに置く」「既に開いている収納を開ける」に加え、前ターンでシミュレータから拒絶されたコマンドを同一状態で繰り返す「repeated error」を厳格にペナルティ化します。\n- RoboLab向け: 自由言語指示を文単位に分解し、146種類の物体辞書と照合します。「指示対象の物体を掴んでいないのに、その物体を落とせ／離せと指示する」「すでに掴んでいるのに別の物体を掴もうとする」といった矛盾を、グリッパーの接触フラグと座標追跡から100%の精度で検出します。\n\n### 学習設定\n- SFT: ALFREDの4,005エピソードから抽出した19,819件のトレースを用い、LoRAにより言語モデル部分を1エポック微調整して初期重みを作成します。RoboLabではSFTをあえて行わず、ベースモデルから直接RLを開始しています。\n- RL: 学習率 $1\\times 10^{-6}$、バッチサイズ32（グループサイズ8）、動的サンプリング（全ロールアウトの報酬が同一のグループは除外）を採用しています。報酬の矛盾ペナルティ係数 $\\lambda$ はEB-ALFREDで0.5、RoboLabで0.25に設定されています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "エピソード完了報酬（0か1か）だけに頼る強化学習では、途中で起きた「物理的にあり得ない指示」を矯正できず、未知環境での汎化性も落ちる。",
+  "訓練時にシミュレータの特権情報を使った厳密な「世界状態検証器」を用意し、矛盾したターンに局所的なペナルティを与える信用割当を行えば、推論時は特権情報なしでも賢い計画が立てられる。",
+  "正しく世界状態と整合するよう鍛えられたSystem 2プランナは、低レベル方策（System 1）を丸ごと別の方策に差し替えてもそのまま適応できるほどの抽象的な計画能力を獲得する。"
+ ],
+ "limitations_ja": [
+  "検証器がカバーできるエラーが事前に定義されたルール（把持状態や開閉状態の矛盾など）に限られており、目標と違う物体を選んでしまうような意味的・大局的な誤りはタスク成否報酬でしか是正できない。",
+  "訓練時にはシミュレータの特権的内部状態（正確な接触情報や物体座標）に依存しているため、実環境のセンサデータだけで同様の検証器をどう構築するかは未検証である。",
+  "低レベル方策との通信が自然言語で行われるため、プランナが正しい指示を出しても方策側が指示のニュアンスを誤認するリスクが残る（方策との同時学習やコード形式の指示が必要）。"
+ ],
+ "keywords": [
+  "System 1 and System 2",
+  "Agentic Robotics",
+  "Vision-Language-Action Models",
+  "Reinforcement Learning",
+  "World-state Verifier",
+  "GRPO"
+ ],
+ "id": "2612.04415",
+ "title": "InSync: Aligning System 1 and System 2 in Agentic Robotics via Reinforcement Learning",
+ "authors": [
+  "Junwei Yu",
+  "Tsung-Han Wu",
+  "Zirui Wang",
+  "Fangzhou Zhao",
+  "Guanyou Li",
+  "Joseph E. Gonzalez",
+  "Adam Yala",
+  "David M. Chan",
+  "XuDong Wang",
+  "Trevor Darrell"
+ ],
+ "date": "2026-12-04",
+ "group": "general",
+ "tags": [
+  "reinforcement-learning",
+  "planning",
+  "vision-language-action",
+  "llm-agent"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV",
+  "cs.LG"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.04415",
+ "pdf_url": "https://arxiv.org/pdf/2612.04415",
+ "summary_ja": "VLMプランナ（System 2）と低レベル制御方策（System 1）の連携において、実行結果と世界状態の不整合を防ぐ強化学習フレームワーク「InSync」を提案。実行前後の状態変化を検証する検証器をGRPO強化学習アルゴリズムに組み込み、ターフレベルのフィードバックを与えることで、長期タスクにおけるコマンドの破綻を防ぎ実行成功率を向上させた。",
+ "generated": "2026-12-04",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.04415"
+}
