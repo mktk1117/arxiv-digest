@@ -1,0 +1,129 @@
+{
+ "title_ja": "UA-WMP: 困難な地形における頑健な知覚歩行に向けた不確実性認識ワールドモデル",
+ "tldr_ja": "ワールドモデルが推定する深度の不確実性と潜在状態の予測不一致をロボットの歩行方策に直接組み込み、見えにくく危険な地形での踏み込みや速度追従性能を大幅に改善した研究です。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "狭い通路を通過するTilt地形での歩行成功と速度追従の比較です。ベースラインのWMPでは途中で前進を諦めて停止してしまいますが、提案手法のUA-WMPは目標速度を維持したままスムーズに通過できています。",
+  "caption": "Fig. 1: Comparison of locomotion success and velocity tracking on the Tilt terrain. WMP [ 4 ] fails in the illustrated narrow-passage case, whereas the proposed method maintains forward motion and command tracking.",
+  "image": "details/2612.04822/F1.jpg"
+ },
+ "overview_ja": "四脚ロボットが階段や障害物などの険しい地形を走破するには、カメラなどの視覚情報を使った環境認識が欠かせません。最近では、ワールドモデル（環境の遷移ダイナミクスを潜在表現として内部に学習するモデル）を用いて、高次元な深度画像を扱いやすい潜在表現に圧縮し、歩行方策の入力にする手法が登場しています。しかし、従来のワールドモデルベースの手法には大きな弱点がありました。それは「いま見えている世界をどれくらい信用してよいか」という認識の信頼性を、歩行方策へ一切伝えていなかった点です。そのため、狭い隙間や頭上障害物のようにカメラ映像が曖昧になりやすい場所では、不正確な予測を信じ込んでロボットが停止したり転倒したりしていました。\n\nそこで著者らは、不確実性を考慮したワールドモデル歩行フレームワーク「UA-WMP」を考案しました。ポイントは、ワールドモデルに深度画像の「空間的な不確実性マップ」と「潜在状態の予測の食い違い（事後・事前分布のKLダイバージェンス）」を推定させ、それを方策の入力として明示的に渡す点です。さらに、過去の隠れ状態を信頼度に応じて重み付け統合することで信頼できる記憶だけを活用し、認識の不確実性が高いときに無謀に速度を出すとペナルティを与える「リスク速度ペナルティ」も導入しました。\n\nIsaac Labシミュレータ上で四脚ロボットを用いて評価したところ、傾斜や這いずりといった視覚的にシビアな地形において、速度追従誤差が大幅に削減されました。また、現実世界の階段を3D Gaussian Splatting（3DGS）で再構成した環境でも高い走破性能を示し、認識の不確実性を考慮することが脚式ロボットの歩行安定性に直結することを実証しました。",
+ "contributions_ja": [
+  "ワールドモデルの事前深度予測に対してヘテロスケダスティック（入力依存）な不確実性推定ヘッドを導入し、教師ラベルなしで空間的な信頼度マップを獲得できるようにした点",
+  "空間的不確実性、事後・事前分布の不一致度、および信頼度に基づく重み付け過去記憶を統合して歩行方策に渡す、信頼性を考慮した表現を構築した点",
+  "高い知覚的不確実性と大きな移動速度が重なった際に抑制をかける「知覚リスク・速度ペナルティ」を報酬設計に組み込んだ点",
+  "シミュレーションの6種類の地形および実環境から3DGSで再構成したリアル・トゥ・シム環境の両方で、ベースラインを上回る走破性と速度追従性を実証した点"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "「見えている世界」は本当に信じられるか？",
+   "summary_ja": "四脚ロボットの視覚的歩行において、特権的な教師なしで学習できるワールドモデルが注目されています。しかし従来手法は認識の信頼性を考慮していないため、曖昧な視覚情報に直面した際に破綻しやすいという課題がありました。",
+   "details_ja": "四脚ロボットは車輪型ロボットでは入れないような瓦礫や段差、不整地を移動できるため、災害救助や屋外探査での活躍が期待されています。近年は強化学習によって高い運動性能が獲得できるようになりましたが、複雑な地形を安定して踏破するには、関節の角度や角速度といった固有感覚（プロプリオセプション）だけでなく、深度カメラなどの外界認識（視覚情報）を組み合わせることが必須です。\n\n従来はシミュレータの特権情報（地形の完全な高さデータなど）を持つ教師方策から視覚ベースの生徒方策へ知識蒸留する手法が主流でした。しかしこの手法は、教師が走破できる地形でしか学習できず、教師の性能が天井になってしまうという制約がありました。そこで登場したのがWMP（World Model-based Perception）です。WMPはRecurrent State-Space Model（RSSM: 決定論的な再帰状態と確率的な潜在状態を組み合わせた時系列ダイナミクスモデル）を用いて、自己の動きと深度画像の時系列変化をコンパクトな潜在表現にまとめ、特権教師なしで方策を直接学習します。\n\nところが、WMPには「予測の信頼性が方策に伝わらない」という落とし穴がありました。RSSM内部で計算される事後分布と事前分布の不一致は単なる学習時の正則化として使われるだけで、歩行方策には渡されません。その結果、狭い隙間（Tilt）や頭上障害物（Crawl）のように視覚情報が曖昧になりやすい状況で、誤った予測を信じ込んで進路を見失い、停止してしまう問題が生じます（図 F1）。\n\nそこで本論文では、予測深度の空間的な不確実性と潜在状態の予測不一致度を直接方策に与え、さらに信頼度に応じた過去記憶の統合と速度抑制ペナルティを組み合わせた「UA-WMP」を提案しています。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "Tilt地形の狭い通路を通過する際の速度変化とスナップショットです。WMPは通路進入時にロボットの肩が壁に接触しそうになると前進速度がゼロに落ちてしまいますが、UA-WMPは目標速度（黒破線）に追従し続けて走り抜けています。",
+     "caption": "Fig. 1: Comparison of locomotion success and velocity tracking on the Tilt terrain. WMP [ 4 ] fails in the illustrated narrow-passage case, whereas the proposed method maintains forward motion and command tracking.",
+     "image": "details/2612.04822/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "ワールドモデルとロボットの不確実性推定",
+   "summary_ja": "ロボット制御におけるワールドモデルの応用と、視覚認識や強化学習における不確実性推定の先行研究を整理しています。本研究はダイナミクスモデル自体の遷移確率ではなく、視覚知覚の信頼性を直接歩行制御に結びつける点が独自です。",
+   "details_ja": "### II-A World Models for Robot Control\nワールドモデルは、一連の観測と行動からコンパクトな予測表現を学習し、高次元センサ入力を直接扱わずに制御を行えるようにする技術です。代表例であるDreamerV3や実機適応例のDayDreamerでは、RSSMベースの潜在空間内で想像した軌道（Imagination）を使って方策を最適化します。一方、脚式ロボットの歩行においては、WMPのように「潜在表現を知覚特徴量として取り出す」使い方が有効視されています。高頻度なモータ制御（50Hz）と低頻度なワールドモデル更新を分離することで、計算負荷を抑えつつ時間的な視覚情報を活用できます。しかし、WMPでは得られた潜在状態の信頼性が考慮されていませんでした。\n\n### II-B Uncertainty Estimation for Robot Perception and Control\n予測の不確実性は、観測ノイズや情報不足による「偶然的（データ）不確実性（Aleatoric uncertainty）」と、学習データの不足による「認識的（モデル）不確実性（Epistemic uncertainty）」に大別されます。密な視覚タスクでは、入力依存の分散を同時に予測するヘテロスケダスティックモデルにより、画像のどこが信頼できないかを空間的に特定できます。\n\n強化学習や脚式ロボットの文脈でも不確実性は研究されてきましたが、これまでの多くは価値関数の分布推定（Distributional RL）を通じてリターン（将来得られる累積報酬）のリスクを考慮するアプローチや、オフライン強化学習で信頼できない潜在遷移にペナルティを与えるアプローチでした。対照的に本手法は、視覚ワールドモデル自身から知覚の信頼度（空間的深度の分散と潜在状態の不一致）を直接抽出し、方策の表現・記憶統合・報酬ペナルティの3箇所に組み込む点が新しい位置づけとなります。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "UA-WMPの設計：信じられる情報だけを選んで動く",
+   "summary_ja": "ワールドモデルに空間的不確実性を予測するヘッドを追加し、負の対数尤度で学習します。方策側には粗い不確実性マップ、潜在状態の不一致度、信頼度で重み付けした過去記憶を入力し、さらに不確実かつ高速なときに課すペナルティを導入しました。",
+   "details_ja": "全体アーキテクチャの概要は図 F2に示されています。問題設定として、部分観測マルコフ決定プロセス（POMDP）のもと、固有感覚観測 $o_t^p$ と深度画像 $d_t$ から関節位置指令 $a_t$ を出力します。\n\n### III-A Preliminaries\n本手法では、Dreamerのように潜在空間内の想像軌道で方策を訓練するのではなく、シミュレータ実環境の物理ダイナミクスで方策を訓練します。ワールドモデルはあくまで「時系列の視覚・自己状態を統合した知覚器」として機能します。\n\n### III-B Uncertainty-Aware World Model Learning\nRSSMは、決定論的再帰状態 $h_t$（GRUで更新）、観測に基づく事後潜在状態 $z_t$、そして再帰状態のみから予測する事前潜在状態 $\\hat{z}_t$ で構成されます。本手法では、事前予測ブランチに「信頼度ヘッド（Confidence Head）」を追加しました。転置畳み込み層で構成されたこのヘッドは、$h_t$ と $\\hat{z}_t$ からピクセルごとの信頼度マップ $c_t \\in (0, 1)$ を出力します。\n\nこれを不確実性マップ $u_t = 1 - c_t$ と予測標準偏差 $\\sigma_t$ に変換し、事前深度予測 $\\hat{d}_t$ に対するガウス負の対数尤度（NLL）損失を用いて自己教師あり形式で学習します。これにより、明示的な不確実性の教師ラベルがなくても、「外れやすい場所ほど大きな分散（不確実性）を予測する」ようになります。ワールドモデル全体の損失は、観測再構成損失、事後・事前分布のアライメントをとるKLダイバージェンス損失、そしてこの不確実性損失の3つの和になります。\n\n### III-C Reliability-Aware Policy Learning\n方策（Actor）の学習には非対称Actor-Critic構成のPPOを用います。訓練時のCriticにはシミュレータの特権情報を用いますが、配備されるActorは自身のセンサとワールドモデルの表現のみを使用します。Actorへの入力 $\\xi_t$ には、現在の再帰状態 $h_t$ に加えて次の3つを連結します：\n- **粗い空間的不確実性 $u_t^s$**: $64\\times64$ の不確実性マップを $8\\times8$ にダウンサンプリングしてフラット化した64次元ベクトル。\n- **潜在不一致度 $D_t^{\\mathrm{KL}}$**: 事後分布と事前分布のKLダイバージェンス $\\kappa_t$ をシグモイド関数で $[0, 1]$ に正規化した指標。\n- **信頼度で重み付けした過去記憶 $H_t$**: 過去 $K$ ステップ（本実験では $K=4$）の再帰状態を、それぞれの深度信頼度マップの平均値で重み付けして合算し、32次元にプーリングした表現。これにより、過去に見えにくかった瞬間の不確かな記憶の影響を自動的に弱めます。\n\nさらに報酬関数において、平均不確実性スコア $\\bar{u}_t$ とロボットの水平移動速度 $v_t^{xy}$ の積に比例する「知覚リスク・速度ペナルティ」 $-\\lambda_{\\mathrm{risk}} \\bar{u}_t \\|v_t^{xy}\\|^2$ を追加しました。これにより、視界が不確かで危険な状況では不用意にスピードを出さず、慎重に減速する挙動を促します。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "提案手法UA-WMPの全体構成図です。赤枠部分がベースライン（WMP）からの変更点であり、事前予測ブランチへの信頼度マップ $c_t$ の追加、信頼度で重み付けした過去記憶 $H_t$ の統合、および方策入力への不確実性特徴の供給が組み込まれています。",
+     "caption": "Fig. 2: Overview of the proposed training pipeline for uncertainty-aware world model-based perception at timestep $t$ . Components highlighted in red denote the proposed modifications to the architecture of baseline WMP [ 4 ] . While the policy is executed at every timestep, the world model is updated only once every $k$ timesteps.",
+     "image": "details/2612.04822/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "実験結果：死角の多い難関地形で真価を発揮",
+   "summary_ja": "Isaac Labの6種類の地形と、実世界の階段を3DGSで再現した環境で評価を行いました。特に視覚認識が難しいTiltやCrawl地形で速度追従誤差が激減し、不確実性の推定値が実際の危険予測として機能していることが示されました。",
+   "details_ja": "### IV-A Experimental Setup and Training Details\n実験はIsaac Labを用い、Unitree A1ロボットで実施しました。地形はSlope（坂）、Stair（階段）、Gap（溝）、Climb（段差）、Tilt（傾斜・狭路）、Crawl（這いずり）の6種類です。制御周期は50Hzで、ワールドモデルの更新と深度画像取得は5ステップに1回（10Hz）行われます。評価は各地形100エピソードの累積リターンと平面速度追従誤差 $e_{\\mathrm{track}}$ で比較しました。\n\n### IV-B Comparison in Simulation Environments\n特権教師・生徒モデル（Chengらの手法）およびWMPとの比較を行いました。坂や階段などの一般的な地形では、ワールドモデルベースの手法が特権教師と同等以上の性能を発揮します。特権教師が苦手とするGapやClimbにおいても、UA-WMPは10,000イテレーションという限られた訓練時間（元のWMPプロトコルの1/10）でありながら、高いリターンを記録しました。\n\n本手法の強みが最も顕著に現れたのが、視覚幾何がシビアなTiltとCrawlです。TiltではベースラインのWMPに比べて速度追従誤差が大幅に低下しました。またCrawlでもリターンの向上と追従誤差の減少を両立しています。\n図 F3の定性比較を見ると、WMPの事前深度予測は壁の境界や頭上障害物の下で大きく歪んでいるのに対し、UA-WMPは予測精度そのものが改善している上、予測誤差が大きい境界領域を「不確実性が高い領域」として正しくハイライトできています。\nさらに図 F4の時系列グラフからは、ロボットが狭路や低い天井に接近したまさにその瞬間に推定不確実性（赤線）が急上昇し、それに追従するように追従誤差（青線）が跳ね上がっていることが分かります。不確実性の推定値が、運動破綻の早期警告シグナルとして機能している明確な証拠です。\n\n### IV-C Comparison in Real-to-Sim Environments\nシミュレーション内の自動生成地形だけでなく、現実世界の階段をスマホ等で撮影した動画から3D Gaussian Splatting（3DGS）を用いて忠実に再現した環境（図 F5）でも検証を行いました。幾何学的に狭く難しいScene 2を含む検証において、ベースラインのWMPと比較して平均追従誤差が 0.0213 から 0.0149 へと約30.05%も削減され、平均リターンも 27.410 から 28.381 へと向上しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "深度の事前予測と不確実性推定の比較です。WMP（左）では構造物の境界で大きな予測誤差（黄色）が出ていますが、提案手法（右）は予測精度が向上しているだけでなく、誤差の大きいエッジ部分に正確に高い不確実性（明るい青緑）を割り当てています。",
+     "caption": "Fig. 3: Qualitative comparison of prior depth prediction and uncertainty estimation. In the depth maps, blue and red denote near and far regions, respectively, while purple and yellow in the absolute error maps indicate low and high prediction errors, respectively. The proposed method produces spatial uncertainty estimates that tend to increase in regions with larger depth prediction errors.",
+     "image": "details/2612.04822/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "TiltおよびCrawl地形における平均深度不確実性（赤線）と速度追従誤差（青線）の時間変化です。紫の枠で囲まれた狭路進入部などの難所で、不確実性の急増と追従誤差の上昇が密接に連動していることが分かります。",
+     "caption": "Fig. 4: Temporal relationship between the estimated uncertainty and velocity tracking error on challenging tilt and crawl terrains. The red and blue curves denote the mean depth uncertainty and tracking error, respectively. Purple boxes indicate representative intervals in which changes in perceptual uncertainty are accompanied by increased tracking error, and the corresponding snapshots illustrate the robot–terrain configurations at those time steps.",
+     "image": "details/2612.04822/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "3D Gaussian Splatting（3DGS）を用いた現実環境のシミュレータ再現例です。撮影されたRGB画像からCOLMAPと3DGSを用いて実世界の階段の凹凸や形状をシミュレータ内に高精度に落とし込んでいます。",
+     "caption": "Fig. 5: Examples of real-to-simulation scene reconstruction using 3DGS.",
+     "image": "details/2612.04822/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "認識の不確実性をワールドモデルと方策学習に組み込むUA-WMPを提案し、その有効性を確認しました。今後は実機ロボットへの展開や、より多様な実環境での不確実性適応が課題となります。",
+   "details_ja": "本論文では、脚式ロボットが過酷な地形を踏破するための新しい視覚歩行フレームワーク「UA-WMP」を提示しました。空間的不確実性マップ、潜在状態の予測不一致、そして信頼度で重み付けした時系列記憶を統合し、さらに知覚リスクに応じた速度抑制ペナルティを導入することで、視覚情報が不確かな状況でも粘り強く安全に歩行を継続できるシステムを実現しました。\n\nシミュレータの標準地形6種における実験だけでなく、現実環境から生成した3DGSシーンによる評価でも、速度追従精度の劇的な向上が確認されています。\n今後の課題として著者らは、シミュレーションにとどまらない実機四脚ロボットへの実配備と、現実世界のより多様でノイジーな環境（天候変化や動的障害物など）に対する不確実性推定の適応を挙げています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "ワールドモデルの潜在表現を方策にそのまま流し込むのではなく、「その表現がどれくらい信用できるか」のメタ情報を明示的に添えることで、運動破綻を大幅に防げる",
+  "事前予測の分散をヘテロスケダスティック（入力依存）なNLL損失で自己教師あり学習させれば、不確実性の正解ラベルがなくても信頼できる領域を空間的に切り分けられる",
+  "不確実性の高い記憶を過去履歴から減衰させる重み付け機構と、不確実性×速度に罰則を与えるペナルティ設計の組み合わせは、リスクに敏感なロボット制御において極めて実践的である"
+ ],
+ "limitations_ja": [
+  "実験がIsaac Lab上のシミュレーションおよび3DGSを用いた再構成環境（Real-to-Sim）にとどまっており、実機の四脚ロボットを使った物理実験が未検証である点",
+  "ベースラインのWMPの評価イテレーション数が元の論文（100,000回）よりも大幅に少ない10,000回で打ち切られており、収束時の極限性能との厳密な比較とは言い切れない点",
+  "カメラのオクルージョン（遮蔽）や極端なブレ、動的障害物など、静的な幾何構造以外の実世界特有の外乱に対する頑健性はまだ検証されていない点"
+ ],
+ "keywords": [
+  "Legged Locomotion",
+  "World Models",
+  "Uncertainty Estimation",
+  "Reinforcement Learning",
+  "3D Gaussian Splatting"
+ ],
+ "id": "2612.04822",
+ "title": "UA-WMP: Uncertainty-Aware World Models toward Robust Perceptive Legged Locomotion over Challenging Terrains",
+ "authors": [
+  "Jimin Song",
+  "Yongsik Jin",
+  "Sang Jun Lee"
+ ],
+ "date": "2026-12-04",
+ "group": "focus",
+ "tags": [
+  "locomotion",
+  "quadruped",
+  "world-model",
+  "reinforcement-learning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.04822",
+ "pdf_url": "https://arxiv.org/pdf/2612.04822",
+ "summary_ja": "脚ロボットの難地形走破において、深度カメラの曖昧さや時間的不整合が歩行性能を損なう問題に対処するため、不確実性を考慮したワールドモデル知覚手法「UA-WMP」を提案。視覚観測の信頼度を明示的に推定して潜在表現と時間的統合に反映させることで、ノイズや欠損のある悪条件下でも安定した知覚歩行方策の学習を可能にした。",
+ "generated": "2026-12-04",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.04822"
+}
