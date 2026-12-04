@@ -1,0 +1,146 @@
+{
+ "title_ja": "SeeingTouch: 接触リッチなマニピュレーションに向けた触覚の視覚的グラウンディング",
+ "tldr_ja": "触覚信号をグリッパー上の物理LEDディスプレイに表示してカメラで直接観察させることで、専用の触覚エンコーダなしに視覚ポリシーだけで高度な接触作業とゼロショットなセンサ間転移を実現しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "SeeingTouchの全体像と主要な成果。異種触覚センサの信号を統一フォーマットに変換し、グリッパー上のLEDマトリクスに描画してカメラで捉えます。実機6タスクの平均成功率（中段）および未知センサへのゼロショット転移（下段）において、従来の触覚事前学習ベースラインを大幅に上回っています。",
+  "caption": "Fig. 1: SeeingTouch grounds tactile feedback in vision. Heterogeneous tactile signals are mapped to a shared contact representation and displayed on a gripper-mounted RGB LED matrix observed by the robot’s cameras. Middle: six-task manipulation success (840 trials). Bottom: Gear and Peg success across the training sensor (DM-Tac) and two unseen sensors (GelSight Mini and FlexiTac), without policy fine-tuning.",
+  "image": "details/2612.06044/F1.jpg"
+ },
+ "overview_ja": "ロボットがペグ挿入やギアの組み立てなどの接触リッチな作業を行う際、接触部分はグリッパーや物体自身に遮られてカメラからは見えなくなります。そのため触覚センサが不可欠ですが、従来のやり方は「触覚専用のニューラルネットワーク」を用意し、視覚特徴量と複雑に融合（マルチモーダルフュージョン）する設計が主流でした。しかしこの手法は、センサのハードウェア形式にポリシーが強く依存してしまい、センサを取り替えると再学習が必要になるという大きな課題を抱えています。\n\nそこで著者らは、極めてユニークかつ直感的なアイデアを提案しました。「触覚情報をグリッパーに取り付けた小さな物理RGBディスプレイにリアルタイム表示し、作業観察用のカメラでそのまま見せればいいのではないか」というアプローチです。これが本手法「SeeingTouch」です。触覚信号を正規化した接触マップに変換してLEDを光らせるため、ロボットのポリシー自体は通常のカメラ画像を入力とする標準的な視覚ポリシーのままで動作します。さらに、学習時のみ潜在的なワールドモデルで未来の視覚特徴と触覚特徴を自己教師ありでアラインメントする枠組み（WAM）を導入し、接触に対する表現力を底上げしました。\n\n実機ロボットを用いた1,400試行におよぶ大規模な検証の結果、SeeingTouch-WAMは6つの接触作業で平均68.3%の成功率を達成し、パラメータ数を大幅に抑えつつ強力な触覚基盤モデルのベースライン（49.2%）を凌駕しました。さらに、学習時とは全く異なる未知の触覚センサ（GelSight MiniやFlexiTac）に交換した際も、ポリシーの追加学習なし（ゼロショット）で65.0%の成功率を維持できることを示しました。",
+ "contributions_ja": [
+  "物理的な触覚・視覚グラウンディング: 触覚信号をグリッパー上のRGB LEDディスプレイに表示し、推論時に専用の触覚エンコーダや融合モジュールを一切使わず視覚カメラだけで触覚を捉える枠組みを提案したこと。",
+  "接触を意識した予測学習（WAM）: 訓練時のみ動作する行動条件付きワールドモデルと凍結触覚VAEのアラインメントを導入し、推論コストを増やさずに視覚特徴量の接触認識精度を向上させたこと。",
+  "実機での大規模検証と未知センサへの転移性能の実証: 6つの接触作業（1,400試行）において高い成功率を達成し、未学習の2種類の触覚センサに対してもポリシーの再訓練なしで高い成功率を維持できることを示したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "触覚を「見る」：なぜ専用エンコーダを捨てるのか",
+   "summary_ja": "接触作業におけるオクルージョン問題を解決するため、触覚を別系統で処理するのではなく、物理ディスプレイを介してロボット自身の視覚環境に溶け込ませる新手法SeeingTouchを導入します。訓練時のみの予測学習を組み合わせることで、軽量な視覚ポリシーだけで高度な接触作業とセンサ間転移を両立します。",
+   "details_ja": "ロボットの精密な組み立て作業では、グリッパーや対象物自身による遮蔽（オクルージョン）が発生するため、通常のカメラ視覚だけでは接触状態の把握が極めて困難です。そのため触覚センサの利用が盛んに研究されてきましたが、従来の主流アーキテクチャは「視覚エンコーダ」と「触覚専用エンコーダ」を並行して走らせ、それらの特徴量を結合するマルチモーダル統合でした。しかしこの設計は、特定のセンサ信号形式にポリシーが縛られてしまうという根深い問題を抱えています。\n\nそこで本研究は、「触覚情報を視覚の中に直接落とし込む（グラウンディングする）ことで、専用の触覚表現学習を代替できるのではないか？」という問いを立てました。グリッパーの指先付近に小型のRGB LEDマトリクスを配置し、触覚信号を標準的な接触マップとして可視化します。これにより、カメラ画像を入力とする通常の視覚ポリシーが、視覚経路を通じて自然に触覚を知覚できるようになります。\n\nさらに、RGB画像から接触ダイナミクスを十分に捉えやすくするため、行動条件付き予測学習フレームワーク「SeeingTouch-WAM」を開発しました。訓練時限定で動作する潜在ワールドモデルと凍結された触覚オートエンコーダを用い、未来の接触特徴を予測・整列させることで視覚表現を強化します。1,400回におよぶ実機評価の結果、14.9Mという軽量な展開パラメータ数でありながら、102.6Mものパラメータを持つ最新の触覚基盤モデルベースラインを大きく凌駕する性能を確認しました。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "関連研究との違い：デジタル合成ではなく「物理的な表示」を選ぶ理由",
+   "summary_ja": "従来のマルチモーダル融合や触覚基盤モデル、画像へのデジタル投影手法と本研究を対比します。SeeingTouchはソフトウェア的に画像を加工するのではなく、物理世界にディスプレイを置くことでキャリブレーション不要な視覚・触覚統合を実現しています。",
+   "details_ja": "本研究の位置づけを理解するために、関連する3つの研究潮流を整理します。\n\n- **視覚・触覚マニピュレーションと表現学習**: GelSightやDIGIT、FlexiTacなどの多様なセンサが登場し、T3やSparsh、AnyTouchといったセンサ横断的な触覚基盤モデルが提案されてきました。しかし、これらは依然として「触覚専用の表現ベクトル」を生成して視覚と融合する枠組みにとどまっています。SeeingTouchは、共通の視覚インターフェースを物理空間に構築することで、専用エンコーダそのものを不要にします。\n\n- **触覚の視覚的グラウンディング**: 触覚情報を点群空間にマッピングする手法（3D-ViTacなど）や、カメラ画像上にデジタル的に接触情報を重畳・投影する手法（Visible Touchなど）が存在します。しかし後者は、正確なカメラ・触覚センサ間のキャリブレーションや座標変換が不可欠です。対照的にSeeingTouchは、グリッパーに物理的なLEDディスプレイを取り付け、カメラでそのまま撮影します。視点変化、遠近感、作業中の遮蔽が自然な物理現象としてカメラ画像に含まれるため、複雑な幾何学的キャリブレーションが不要になります。\n\n- **予測型表現学習**: 潜在ワールドモデルを用いたダイナミクス予測は制御や表現学習で成果を上げています。SeeingTouch-WAMはこの着想を発展させ、訓練時のみ触覚VAEの潜在表現と視覚特徴を対照学習で整列させます。オンラインプランニングに使われる重いワールドモデルとは異なり、推論時には破棄されるため計算負荷が一切増えません。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "手法の全貌：物理グラウンディングと訓練時ワールドモデル",
+   "summary_ja": "異種センサの出力を統一マップに落とし込んでLEDに描画する物理インターフェースと、Flow Matchingを用いた視覚模倣学習ポリシー、そして訓練時のみ視覚エンコーダを鍛え上げるワールドモデル（WAM）の設計について詳述します。",
+   "details_ja": "### III-A 物理的な触覚・視覚グラウンディング\n触覚フィードバックを追加入力ではなく「環境の一部」として扱います。センサごとのアダプタ $A_s$ を介して、任意の触覚信号 $T_t^s$ を標準接触マップ $D_t \\in \\mathbb{R}_{\\geq 0}^{240 \\times 320}$ に変換します。このマップを共有レンダラー $R$ でダウンサンプリングし、青（無接触・低圧）から赤（高圧）への固定カラーマップを適用してLEDに表示します。フレームごとの正規化を行わず固定スケールを用いることで、接触強度の一貫した視覚的解釈を維持します。センサを変更する場合も、アダプタ $A_s$ を差し替えるだけで済み、ポリシーの再訓練は一切不要です。\n\n### III-B 視覚ベースのマニピュレーションポリシー\nポリシーは、正面カメラと手先（手首）カメラのRGB画像（ $224 \\times 224$ ）およびロボット状態（7次元）を入力とする標準的な模倣学習アーキテクチャです。ImageNet事前学習済みのResNet-18を共有バックボーンとして使い、アテンションプーリングで各カメラ16トークンに集約します。行動生成には4層のTransformerによるFlow Matching（ $\\pi_0$ 実装に準拠）を採用し、30Hzで50ステップ先までの行動チャンクを予測します。\n\n### III-C 接触を意識した予測学習（WAM）\nLEDの光を見るだけでは、ポリシーが接触のダイナミクスを十分に学べない可能性があります。そこで訓練時専用の補助学習機構「SeeingTouch-WAM」を導入します。\n\n1. **未来の視覚表現予測**: 行動条件付き予測器 $W_\\phi$ により、現在の特徴量とロボット状態、提示された行動列から $K=15$ ステップ（0.5秒）先の視覚特徴 $\\hat{z}_{t+K}$ を予測し、EMA（指数移動平均）ターゲットのエンコーダ出力とのコサイン類似度損失 $\\mathcal{L}_{\\mathrm{pred}}$ で最適化します。\n2. **触覚による潜在整列**: DM-Tacのデータで事前学習した凍結触覚VAEを用いて、未来の接触潜在変数 $h_{t+K}$ を抽出します。予測された手首カメラの視覚特徴と触覚潜在変数を共通の128次元空間へ射影し、温度パラメータ $\\kappa=0.07$ の対称対照学習損失 $\\mathcal{L}_{\\mathrm{align}}$ と、滑らかなL1回帰損失 $\\mathcal{L}_{\\mathrm{tac}}$ で整列させます。\n\nこれらの補助モジュールは推論時にはすべて破棄されるため、実行時のモデルサイズや計算コストはベースのSeeingTouchと完全に同一です。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "SeeingTouchのシステム比較。(a) 従来のマルチモーダル融合。(b) 物理LEDディスプレイを通してカメラ画像から直接触覚を捉えるSeeingTouch。(c) 訓練時のみ潜在ワールドモデルと凍結触覚VAEを用いて視覚エンコーダに接触ダイナミクスを教え込むSeeingTouch-WAMの構造。",
+     "caption": "Fig. 2: Overview of SeeingTouch. (a) Conventional visuotactile policies fuse visual and tactile features. (b) SeeingTouch conveys touch through a physical LED display observed by the cameras, without a dedicated tactile encoder. (c) SeeingTouch-WAM adds training-only predictive supervision: future visual features are predicted from actions and aligned with a frozen tactile VAE. Only the vision-based policy is deployed.",
+     "image": "details/2612.06044/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experimental Setup",
+   "heading_ja": "実験セットアップ：6つの高難度接触タスクと厳密な比較設計",
+   "summary_ja": "6自由度アームと平行グリッパー、視覚・触覚センサ、LEDディスプレイからなる実機環境を構築しました。ペグ挿入やギア組み立てなど6種類の接触作業において、合計1,400試行におよぶ大規模実機評価を実施しました。",
+   "details_ja": "### ハードウェア構成と作業タスク\n実機システムは6自由度ロボットアーム「reBot B601」、平行グリッパー、Intel RealSense D415（正面カメラ）、D405（手先カメラ）、指先に取り付けた視覚触覚センサ「DM-Tac」、およびRP2040マイコンで駆動する $13 \\times 9$ の小型RGB LEDマトリクスで構成されます。検証タスクとして、以下の6つの精密な接触作業を用意しました。\n- Peg: ペグ挿入（Peg-in-Hole Insertion）\n- Adapter: 3ピン電源アダプタの挿入（Three-Prong Power Adapter Insertion）\n- Clip: 弾性クリップの取り外し（Elastic Clip Removal）\n- Gear: ギアの噛み合わせ組み立て（Gear Assembly）\n- Plug: 2ピン電源プラグの挿入（Two-Prong Power Plug Insertion）\n- USB: USB端子の挿入（USB Insertion）\n\n### デモンストレーション収集とデータ分離\n遠隔操作により1タスクあたり100エピソード、計600エピソードの教示データを収集しました。収集順序の偏りを防ぐため、LED点灯条件と消灯条件を10試行ごとに交互に切り替えて各50エピソードを記録しました。LED点灯データは提案手法系に、消灯データはLEDなしのベースライン群に割り当てています。画像のデジタルマスキングを行うと視覚的アーティファクトが生じるため、実データ自体を完全に独立して収集しています。各条件から5エピソードを検証用に確保し、残り45エピソードを学習に使用しました。\n\n### 比較対象とパラメータ効率\n比較手法には、画像のみを用いる「Vision」、ゼロから学習するResNet-18触覚エンコーダを追加した「CNN」、そしてLoRA適応を用いた触覚基盤モデル「T3」「Sparsh」「AnyTouch2」を採用しました。すべての手法で視覚バックボーンやTransformer、Flow Matchingヘッドの条件を統一しています。ベースライン群が推論時に26.5M〜102.6Mのパラメータを消費するのに対し、SeeingTouchおよびSeeingTouch-WAMはわずか14.9Mのパラメータで動作します。\n\n### 未知センサへの適応プロトコル\nセンサ転移実験では、未学習の視覚触覚センサ「GelSight Mini」と抵抗膜式触覚アレイ「FlexiTac」を使用しました。各センサの最大応答をDM-Tacの接触応答に合わせる簡単なスケーリングと閾値処理を施したアダプタを1度設定するだけで、共通のLEDに投影しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "実機実験環境と6つの評価タスク。(a) ロボットアーム、正面・手先カメラ、およびグリッパー上のLEDマトリクスの配置。(b) 評価時の配置バリエーション。(c) 6タスクそれぞれの正面および手先カメラ視点における実際の観測画像。",
+     "caption": "Fig. 3: Experimental setup and manipulation tasks. (a) Robot platform, front and wrist cameras, and gripper-mounted LED display. (b) Evaluation placements and configurations for the six tasks; overlays indicate the tested variations. (c) Front and wrist RGB observations across all six tasks with tactile feedback displayed.",
+     "image": "details/2612.06044/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Results",
+   "heading_ja": "実験結果：圧倒的な作業成功率とゼロショット転移の実現",
+   "summary_ja": "実機6タスクにおいてSeeingTouch-WAMが平均68.3%の成功率を記録し、基盤モデルを凌駕しました。さらに未知の触覚センサ2種に対してもポリシーの再学習なしで65.0%の成功率を維持し、優れた汎用性を示しました。",
+   "details_ja": "### V-A 触覚は視覚特徴量から復元できているか？\nまず、凍結した視覚エンコーダの特徴量から接触の幾何情報（接触位置・向き・面積）を線形プローブで推定できるかを検証しました。SeeingTouchでは、手先画像内のLED表示を可視化することで接触位置の推定誤差が37.8pxから24.8pxへと大幅に減少し、接触面積の決定係数 $R^2$ は0.40から0.69へと跳ね上がりました。さらにWAM学習を加えたSeeingTouch-WAMでは誤差21.7px、 $R^2=0.78$ と最高の精度を記録しました。\n\n### V-B 接触作業における成功率の比較\n6タスク×各20試行（計840試行）の実機実験において、Visionのみが38.3%、触覚エンコーダ群が42.5%〜49.2%にとどまる中、SeeingTouchは52.5%を達成しました。さらに予測学習を加えたSeeingTouch-WAMは平均68.3%に達し、6タスク中5タスクで単独首位を獲得しました。最も強力なAnyTouch2ベースライン（49.2%）に対して+19.2ポイントもの大差をつけています（統計的有意差 $p=0.002$ ）。\n\nまた、推論時に手先画像のLED表示部分だけを無点灯の画像にすり替える介入実験を行ったところ、接触前には行動誤差の変化がほぼ見られないのに対し、接触中にはアーム動作の予測誤差が30%〜35%、グリッパー指令誤差が67%〜68%も急増しました。これは、ポリシーが単に背景を見ているのではなく、LEDの接触信号を直接利用して行動を決定している決定的な証拠です。\n\n### V-C 実機アブレーション：物理表示 vs デジタル重畳\nGearとPegの2タスクを用いたアブレーションでは、いくつかの重要な事実が判明しました。\n- **Vision+WAM**: 推論時にLEDを見せない（触覚フィードバックなし）場合でも、訓練時にWAM予測学習を行っているだけで成功率が45.0%から67.5%へと大幅に向上しました。触覚教師を用いた表現学習が視覚バックボーン自体を強化していることが分かります。\n- **Digital LED（デジタル合成）**: LED表示を物理ディスプレイではなく、カメラ画像上に固定矩形としてデジタル重畳した場合、成功率は55.0%にとどまりました。物理LEDを用いたSeeingTouch（75.0%）やSeeingTouch-WAM（87.5%）の方が明確に優れていました。\n\n### V-D 未知触覚センサへのゼロショット転移\nDM-Tacのみで訓練したポリシーを、GelSight MiniおよびFlexiTacを装着したロボットへそのまま展開しました。触覚エンコーダベースライン群はセンサ信号のドメインギャップを埋められず、成功率が7.5%〜21.3%へと壊滅的に低下しました。対照的に、SeeingTouchは56.3%、SeeingTouch-WAMは65.0%という極めて高い成功率をゼロショットで維持しました（ $p < 10^{-4}$ ）。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "視覚特徴量からの接触幾何パラメータの復元性能（線形プロービング）。LED表示を可視化（ベタ塗りバー）することで、接触位置誤差（b）や向き誤差（c）が減少し、接触面積の推定精度R²（d）が劇的に向上することが分かります。",
+     "caption": "Fig. 4: Contact geometry decoded from frozen visual features. (a) Linear probes estimate contact location, orientation, and area. (b–d) Probe performance with the physical display visible or masked on identical held-out observations. Bars show six-task means, dots individual tasks, and error bars 95% episode-bootstrap confidence intervals. Lower errors and higher $R^{2}$ indicate better decoding.",
+     "image": "details/2612.06044/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "特徴表現の解析とLED情報への感度。(a) ポリシー特徴量のPCA可視化。接触面積に応じた明確なクラスタが形成されています。(b) WAMによる各種接触指標の向上。(c) 接触中にLED信号を遮断した際の行動予測誤差の急増を示すグラフ。",
+     "caption": "Fig. 5: Contact-aware representations and action sensitivity. (a) PCA of policy features on held-out Gear observations, colored by contact area (gray: no contact). (b) Future-touch retrieval, contact-phase recognition, and contact-area estimation from frozen representations. (c) Relative increase in offline action-prediction error when recorded LED signals are replaced by an unlit display, evaluated across contact stages. Error bars indicate 95% confidence intervals.",
+     "image": "details/2612.06044/F5.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "未知センサへのゼロショット展開の様子。DM-Tacで学習した単一のポリシーを変更することなく、GelSight Mini（光学式）およびFlexiTac（抵抗膜式）へと差し替えても、同一のタスクを正確に完遂できています。",
+     "caption": "Fig. 7: Zero-shot cross-sensor deployment of SeeingTouch-WAM. Front and wrist observations of completed Gear and Peg rollouts using DM-Tac, GelSight Mini, and FlexiTac. Each task-specific policy is deployed across sensors without fine-tuning.",
+     "image": "details/2612.06044/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VI Conclusion",
+   "heading_ja": "まとめと今後の展望：物理世界をハブにするロボット学習",
+   "summary_ja": "触覚情報を物理LED経由で視覚化し、訓練時ワールドモデルで表現力を高めるSeeingTouchの有効性を総括します。今後の課題として、物理表示とデジタル表示の厳密な因果関係の切り分けや、より高解像度な触覚表示への拡張が挙げられます。",
+   "details_ja": "SeeingTouchは、「触覚センサの多様性をどう吸収するか」という難問に対し、専用の触覚エンコーダを作るのではなく、物理的なRGBディスプレイを介してロボット自身の視覚に統合するという全く新しい視点を提供しました。訓練時限定のワールドモデル予測学習（WAM）と組み合わせることで、推論時の計算負荷を一切増やすことなく、高いマニピュレーション性能とセンサ間転移能力を両立させています。\n\n一方で論文では限界点も率直に認められています。物理ディスプレイとデジタル重畳の比較実験において、デモンストレーションの収集条件が完全に対になっていないため、物理グラウンディングそのものがもたらす純粋な因果効果を統計的に完全に単離しきれていない点です。今後は、より情報密度の高い触覚ディスプレイの開発や、より広範なセンサ・タスク群における汎化性能の検証が期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "触覚センサの統合に必ずしも専用のエンコーダや複雑なマルチモーダル融合は不要であり、物理世界に視覚情報として提示するだけで視覚ポリシーが十分に接触を扱える。",
+  "訓練時のみ触覚VAEの潜在表現と行動条件付きワールドモデルを整列させる（WAM）ことで、推論コストを1バイトも増やさずに視覚エンコーダの接触認識力を大幅に強化できる。",
+  "センサ固有の信号を共通フォーマットの接触マップに正規化してLEDに映す設計により、モデルのファインチューニングなしで全く原理の異なる未知センサへのゼロショット転移が可能になる。"
+ ],
+ "limitations_ja": [
+  "物理ディスプレイとデジタル重畳表示の比較において、データ収集プロトコルの違いから、物理配置がもたらす優位性の厳密な因果関係の証明には統計的限界が残る。",
+  "本手法のLEDディスプレイは13×9ピクセルと比較的低解像度であり、微細なテクスチャや複雑なすべり情報の表現には限界がある。",
+  "カメラの視野からグリッパーのLEDディスプレイが完全に外れるような極端な姿勢や作業アングルでは、触覚情報が失われるリスクがある。"
+ ],
+ "keywords": [
+  "Tactile Sensing",
+  "Visuotactile Fusion",
+  "Robot Manipulation",
+  "Cross-Sensor Generalization",
+  "World Models",
+  "Flow Matching"
+ ],
+ "id": "2612.06044",
+ "title": "SeeingTouch: Grounding Touch in Vision for Contact-Rich Manipulation",
+ "authors": [
+  "Zhiyuan Zhang",
+  "Md Rakibul Islam Prince",
+  "Katherine Pesetski",
+  "Davood Soleymanzadeh",
+  "Bihao Zhang",
+  "Jiuzhou Lei",
+  "Yicong Wang",
+  "Parth Yadav",
+  "Adyaa Khera",
+  "Cyrus Chan",
+  "Beiwen Li",
+  "Xiao Liang",
+  "Minghui Zheng",
+  "Yu She"
+ ],
+ "date": "2026-12-04",
+ "group": "general",
+ "tags": [
+  "manipulation",
+  "perception",
+  "hardware"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.06044",
+ "pdf_url": "https://arxiv.org/pdf/2612.06044",
+ "summary_ja": "触覚情報を専用エンコーダで処理する代わりに、グリッパに搭載した物理RGBディスプレイに接触状態を可視化レンダリングする手法「SeeingTouch」を提案。既存のカメラ視覚入力に触覚が直接統合されるため、追加のマルチモーダル融合モジュールなしに標準的な視覚ベース方策で接触リッチな操作が可能となり、汎用方策への触覚導入を容易にした。",
+ "generated": "2026-12-04",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.06044"
+}
