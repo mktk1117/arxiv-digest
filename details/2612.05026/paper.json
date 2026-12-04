@@ -1,0 +1,126 @@
+{
+ "title_ja": "HuGEM: 目標レベルおよび実行レベルの指示を対にしたヒューマノイドマニピュレーションデータセット",
+ "tldr_ja": "同じ作業目標でも「どの手で掴み、持ち替えるか」といった実行詳細の指示追従性を評価できる実機ヒューマノイドデータセットHuGEMを構築し、作業成功率が高くても指示通りの手順を守れていないケースが多いという実態を明らかにしました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "HuGEMが検証する実行レベルの制御性（execution-level controllability）の概念図です。同じタスク目標（カボチャを赤いカゴへ入れる）に対し、直接右腕で運ぶのか、左手で取って右手に受け渡すのかといった実行詳細の指示にロボットが実際に従っているかを評価します。",
+  "caption": "Fig. 1: Conceptual graphical abstract of execution-level controllability in HuGEM. For the same task goal, an execution-level instruction specifies the requested hand and whether a handover should occur. The robot may have several task-successful execution alternatives, so HuGEM evaluates whether the requested execution is realized in addition to task success. The insets are frames of two separate rollouts of the same scene under the direct-placement and handover instructions; the thought bubbles are schematic.",
+  "image": "details/2612.05026/F1.jpg"
+ },
+ "overview_ja": "近年のビジョン-言語-行動（VLA: Vision-Language-Action）モデルの進化により、ロボットは自然言語指示から多様な作業をこなせるようになってきました。しかし、人型（ヒューマノイド）や双腕ロボットでは、「リンゴをカゴに入れる」という同じ目標でも、右手で直接入れるのか、左手から右手に持ち替えて渡すのかなど、複数の有効な手順が存在します。ここで生じる疑問が、「ロボットが作業に成功したとき、本当に指示された手順通りに動いているのか？」という点です。\n\nこれまでの大規模データセットはタスクの多様性や規模を追求する一方で、指示文の粒度（具体性）と実際の動作の関係は体系的に検証されていませんでした。そこで本研究は、実機のUnitree G1ヒューマノイドを用いて収集した33,365件の軌道データに、「何を達成するか」を示す目標レベル（goal-level）と「どう動くか」まで指定する実行レベル（execution-level）の指示文をペアで付与したデータセット「HuGEM」を構築しました。\n\n実機ベンチマークにより、学習時と評価時で指示の粒度を変えた場合（粒度間転移）や、同じシーンで指示手順だけを変えた場合（実行レベル制御性）を詳細に評価しました。その結果、両方の粒度を混ぜて学習したポリシーは一見どちらの指示でも高い作業成功率（85〜95%）を維持するものの、実行詳細の指示追従率は50〜62.5%まで大きく低下することが判明しました。つまり、「作業の成功」と「指示の遵守」は全く別物であり、データセット全体の動作バイアスに引きずられやすいという重要な課題が浮き彫りになりました。",
+ "contributions_ja": [
+  "実機ヒューマノイド（Unitree G1と多指ハンド）による33,365件の動作軌道に対し、目標レベルと実行レベルの指示文を対で付与した大規模データセット「HuGEM」を公開したこと",
+  "指示粒度の転移性（cross-granularity transfer）と、目標を固定したまま手順の追従度を測る実行レベル制御性（execution-level controllability）を分離して評価する実機ベンチマークプロトコルを提案したこと",
+  "作業成功率（TSR）と指示追従率（IFR）の間に大きな乖離が存在し、両方の粒度で訓練したモデルでも特定の動作バイアス（右手選好など）に引っ張られて指示を無視しやすい現象を実機検証で実証したこと"
+ ],
+ "sections": [
+  {
+   "heading": "I INTRODUCTION",
+   "heading_ja": "作業成功の裏に隠れた「指示無視」：なぜ指示の粒度が問題になるのか",
+   "summary_ja": "言語によるロボット制御が進展する中で、作業を達成したことと指示された具体的な手順に従ったこととは別問題です。特に双腕ヒューマノイドでは同じ目標を達成する手段が無数にあるため、指示の具体性（粒度）に応じた適応力と、指定された動作を実行する制御性を切り分けて評価する枠組みが必要です。",
+   "details_ja": "VLAモデルの台頭により、自然言語を入力するだけでロボットが自律的にマニピュレーションを実行できるようになってきました。しかし、そこで新たな問題が持ち上がっています。「リンゴをカゴに置く」という指示を受けたとき、ロボットが右手で直接置いても、左手で拾って右手にハンドオーバー（手渡し・持ち替え）してから置いても、最終的な作業結果は同じ「成功」になります。\n\n指示文が含む動作の具体性を、本論文では「指示粒度（instruction granularity）」と呼びます。「何を達成するか」だけを指定する目標レベル（goal-level）の指示に対し、どの手で掴み、どこを経由し、どの手で置くかといった「どのように達成するか」まで指定する指示を実行レベル（execution-level）と定義しています。\n\nヒューマノイドのように自由度が高く双腕を持つロボットでは、同じタスクに対して複数の解が存在します。そのため、ロボットが高いタスク成功率を記録していても、単にモデル自身が学習時に獲得した「お気に入りの戦略」を繰り返しているだけで、ユーザーが意図した動作の指定を無視している可能性があります。\n\n既存のOpen X-EmbodimentやDROIDなどの大規模データセットは、環境やタスクの規模拡大には貢献してきたものの、同一タスク内で指示の粒度を体系的にコントロールして動作との関係を調べる設計にはなっていませんでした。そこで本論文では、33,365件のヒューマノイド動作それぞれに目標レベルと実行レベルの指示を紐づけた実機データセット「HuGEM」を構築し、粒度間での転移性能と実行レベルの追従性を精密に検証できる実機ベンチマークを立ち上げました。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "HuGEMにおける実行レベル制御性の評価概念図です。同じ初期配置・同じ目標であっても、指示が「直接置く」か「手渡しする」かによってロボットが意図通りの動作を選択できるかを検証します。",
+     "caption": "Fig. 1: Conceptual graphical abstract of execution-level controllability in HuGEM. For the same task goal, an execution-level instruction specifies the requested hand and whether a handover should occur. The robot may have several task-successful execution alternatives, so HuGEM evaluates whether the requested execution is realized in addition to task success. The insets are frames of two separate rollouts of the same scene under the direct-placement and handover instructions; the thought bubbles are schematic.",
+     "image": "details/2612.05026/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II H u GEM DATASET",
+   "heading_ja": "3.3万件の実機ヒューマノイドデータ：HuGEMデータセットの全貌",
+   "summary_ja": "HuGEMはUnitree G1と多指ハンドを用いた上半身マニピュレーションデータセットで、4つのタスクファミリーから計33,365件（76.5時間分）の遠隔操作軌道を収録しています。各軌道には16種類の目標レベル指示と88種類の実行レベル指示が体系的にペアリングされています。",
+   "details_ja": "### II-A データセットの設計思想\nHuGEMは、双腕と多指ハンドを持つヒューマノイドが「何をすべきか」だけでなく「どう実行すべきか」に従えるかを検証するために設計されました。対象タスクは卓上での4種類（カゴへの物体配置、拭き掃除、鍋の移動、鍋への野菜投入）です。作業空間をあらかじめ領域分割し、物体の初期位置、最初に使用する手、ハンドオーバーの有無、最終的な配置場所などを体系的に変化させています。\n\n### II-B 目標レベル指示と実行レベル指示のペアリング\nすべてのデモ軌道には、同じ動作を表す2種類の指示文が付けられています。\n- 目標レベル指示（16種類）：具体的な動作詳細を意図的に省き、タスクの最終ゴールのみを記述します（例：「リンゴをカゴに入れる」）。\n- 実行レベル指示（88種類）：どの手で掴み、どちらへ手渡しし、どの手で完了させたかという動作の差異を明示的に記述します（例：「中央下のリンゴを左手で取り、右手に渡して、右のカゴに入れる」）。\nこのように、動作そのものを変えずに言語側の粒度だけを対比させられる構造になっています。\n\n### II-C 収集環境とデータ仕様\nロボットにはUnitree G1を用い、両手にはBrainCo Revo 2多指ハンド（各6自由度）を搭載しています。下半身・腰・頭部は固定し、両腕（各7自由度）と両手ハンドの計26自由度を操作対象としました。収集にはApple Vision Proを用いたテレオペレーションフレームワーク（xr_teleoperate v1.5）を活用し、逆運動学（IK）とdex-retargetingによって人間の手腕の動きを高精度に追従させています。データは60Hzの26次元関節状態・指令値と、頭部・両手首の4視点カメラによる30Hz RGB画像（640×480）で構成され、LeRobotDataset v3.0形式で保存されています。\n\n### II-D データセット統計\n総エピソード数は33,365件、実時間で76.5時間分に及びます。全体の41.0%（13,667件）にハンドオーバーが含まれ、60.6%（20,222件）が右手での把持から始まります。また全体の4.9%（1,648件）には、失敗した動作から立て直して完了させる「リカバリー動作」が含まれており、エラーからの復帰学習にも寄与する設計です。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "HuGEMで扱う8種類の物体（リンゴ、柿、桃、玉ねぎ、キュウリ、カボチャ、台拭き、鍋）と6箇所の目標位置です。4つのタスクファミリーそれぞれにおける初期配置例が示されています。",
+     "caption": "Fig. 3: The eight objects and six goal locations. Initial configurations of the four tasks, taken from the first frames of real-robot evaluation videos recorded by a fixed camera facing the robot; L/R denote the robot’s left/right. Objects: 1 apple, 2 persimmon, 3 peach, 4 onion, 5 cucumber, 6 pumpkin, 7 dishcloth, 8 pot. Goal locations: A blue basket (L), B red basket (R), C pot on the table (R), D pot on the cooktop (L), E top of the cooktop, F table surface. The main photo of (b) has the cooktop on the robot’s left; the inset is the robot’s head view of a training demonstration in which the cooktop is placed on the right side of the table.",
+     "image": "details/2612.05026/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "III BENCHMARK",
+   "heading_ja": "タスク成功と手順遵守を切り分ける：実機ベンチマークの評価設計",
+   "summary_ja": "学習時と評価時で指示の粒度を変えた際の適応力を測る「粒度間転移テスト」と、同じ環境で指示された手順だけを変えて追従性を測る「実行レベル制御性テスト」の2つの評価プロトコルを提案しました。評価指標として作業成功率（TSR）に加え、指示通りの手順を守れたかを示す指示追従率（IFR）を導入しています。",
+   "details_ja": "HuGEMを用いた実機評価では、物体の手動配置による微小なズレへの感度を下げるため、各試行で最大3回までのトライアルを許容し、いずれかで完了すれば成功とみなすプロトコルを採用しています。\n\n### III-A 粒度間転移テスト（Cross-Granularity Transfer Test）\n学習時に見た指示の粒度と、推論時に与えられる指示の粒度が異なるときに、作業成功率がどう変化するかを検証します。4タスクから各10パターン、計40通りの物理配置（コンフィギュレーション）を用意し、それぞれに対して対になる目標レベル指示と実行レベル指示の両方を与えて評価します。\n\n### III-B 実行レベル制御性テスト（Execution-Level Controllability Test）\n物体やゴールなどの物理的な配置を全く変えずに、指示文の中の「実行手順」だけを切り替えたときに、ロボットが動作を適切に変更できるかを調べます。タスク1（カゴへの配置）から12通りの配置を選び、同一のシーンに対して「目的側の手で直接掴んで入れる指示」と「反対側の手で掴んでから手渡しして入れる指示」の2通りを与えます（計24評価）。\n\n### III-C 評価指標の定義\n評価には2つの指標を用います。\n- 作業成功率（TSR: Task Success Rate）：指示の粒度にかかわらず、最終的に作業目標が達成された割合です。\n- 指示追従率（IFR: Instruction-Following Rate）：実行レベル指示において、作業目標を達成した上で、指示された初期把持手、手渡しの有無、配置手などの実行詳細をすべて満たしていた割合です（$IFR = \\frac{1}{N_E} \\sum_{i=1}^{N_E} \\Phi_i$）。\n目標レベル指示は手順を指定していないためIFRは定義されず、TSRのみで評価されます。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "実機評価の様子です。(a)粒度間転移テストでは各コンフィギュレーションに対して最大3回の試行を実施。(b)実行レベル制御性テストでは同じ初期配置に対して直接配置と手渡しの両指示を与え、動作が切り替わるかを追跡します。",
+     "caption": "Fig. 4: Real-robot evaluation examples. (a) Cross-granularity transfer: each configuration is evaluated with paired goal- and execution-level instructions, with up to three attempts and manual resets. (b) Execution-level controllability: the same Task-1 configuration is evaluated with direct-placement and handover instructions. Frames show $\\pi_{M1}$ rollouts; instructions are verbatim from the evaluation protocol.",
+     "image": "details/2612.05026/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV EXPERIMENTAL RESULTS",
+   "heading_ja": "成功率100%でも指示追従率は50%？ 実機実験が暴いた驚きのギャップ",
+   "summary_ja": "GR00T N1.7をベースに学習させたポリシーで評価した結果、大まかな指示で学んだモデルは詳細指示にもある程度適応できる一方、詳細指示だけで学んだモデルは大まかな指示で性能が急落する非対称性が判明しました。さらに、混合データで学習したモデルは高いタスク成功率を誇るものの、実行指示への追従率は最大でも62.5%にとどまりました。",
+   "details_ja": "### IV-A 実験設定\n3BパラメータのVLAモデル「GR00T N1.7」をベースに、4種類のポリシーを学習させました。全デモを目標レベル指示で学んだ$\\pi_{\\mathrm{S}}$、実行レベル指示で学んだ$\\pi_{\\mathrm{L}}$、両方の指示を約半分ずつ割り当てたMixed-1$\\times$（$\\pi_{\\mathrm{M1}}$）、全デモに両方の指示を付与して2倍のステップ数で学習させたMixed-2$\\times$（$\\pi_{\\mathrm{M2}}$）です。ビジョンエンコーダと言語モデルは固定し、プロジェクタと拡散行動ヘッド（アクションホライズン $H=16$）を学習させました。\n\n### IV-B 粒度間転移テストの結果\n結果は顕著な非対称性を示しました。\n- $\\pi_{\\mathrm{S}}$（目標レベル学習）：目標指示でTSR 92.5%、実行指示で70.0%を維持。\n- $\\pi_{\\mathrm{L}}$（実行レベル学習）：実行指示でTSR 80.0%を達成するも、目標指示では27.5%へと劇的に低下。\n詳細指示に依存して行動を生成するモデルは、その詳細が省かれると行動計画が破綻してしまうことが分かります。一方、両方を混ぜて学習した混合ポリシー（$\\pi_{\\mathrm{M1}}$、$\\pi_{\\mathrm{M2}}$）は、どちらの指示に対しても82.5〜95.0%という極めて高いTSRを維持しました。\n\n### IV-C 実行レベル制御性テストの結果\nしかし、この混合ポリシーを実行詳細の制御性という観点から見ると、全く異なる実態が浮かび上がりました。\n- $\\pi_{\\mathrm{L}}$：TSR 91.7% に対し、IFRも91.7% と高い一致を示しました。\n- $\\pi_{\\mathrm{M1}}$：TSR 95.8% であるのに対し、IFRは62.5% に低下。\n- $\\pi_{\\mathrm{M2}}$：TSRは完璧な100.0% を記録したにもかかわらず、IFRは50.0% まで半減。\nつまり、目標レベル指示を混ぜて学習させると「タスクを成功させる能力」は向上するものの、「指示された手順を守る能力」が著しく損なわれてしまうことが実証されました。\n\n### IV-D データセットバイアスと動作選好\nなぜ混合モデルは指示を無視するのでしょうか？ 失敗ケースを分析すると強烈な「右手バイアス」が確認されました。右手での把持が指示された場合、$\\pi_{\\mathrm{M1}}$のIFRは91.7%、$\\pi_{\\mathrm{M2}}$は83.3%と高水準です。しかし、左手把持が指示されると、それぞれ33.3%、16.7%へと激減しました。訓練データ全体で60.6%が右手開始であることや、特定タスクの設計が右手偏重であったため、大まかな指示を処理する過程で獲得された「とりあえず右手を使う」という行動バイアスが、詳細な言語指示を打ち消してしまったと考えられます。",
+   "figures": []
+  },
+  {
+   "heading": "V LIMITATIONS",
+   "heading_ja": "残された課題：単一ヒューマノイドと固定上半身のスコープ",
+   "summary_ja": "本研究の検証は定置型のUnitree G1ヒューマノイドによる上半身・卓上作業に絞られており、全身協調動作や移動マニピュレーション、未知環境への一般化までは踏み込んでいません。また、基底モデルとしてGR00T N1.7のみを検証対象としている点も制約として挙げられます。",
+   "details_ja": "本研究が明かした知見には、いくつかの制約があります。\n- ロボット構成の限定：Unitree G1の脚部、腰、頭部を固定した定置型の上半身双腕マニピュレーションに限定されています。移動を伴うモバイルマニピュレーションや、脚部を含めた全身協調（whole-body control）において指示粒度がどう影響するかは未検証です。\n- 環境・タスクの範囲：あらかじめ定義された4つの卓上タスクおよび決まった物体群で評価されており、オープンエンドな実世界環境への展開にはさらなる検証が必要です。\n- モデルアーキテクチャの単一性：検証に用いたVLAモデルがGR00T N1.7ファミリーのみであるため、他のモデル構造（自己回帰型VLAなど）でも同様の乖離やバイアスが生じるかは今後の研究課題です。\n- 制御性テストの規模：実行レベル制御性の評価はタスク1の12設定に限定されているため、より多様な作業における手順追従性の網羅的な検証が望まれます。",
+   "figures": []
+  },
+  {
+   "heading": "VI CONCLUSION",
+   "heading_ja": "まとめ：「どう動くか」まで制御できるロボットを目指して",
+   "summary_ja": "HuGEMは、指示の具体性とロボットの実行動作の関係を厳密に評価できる先駆的なデータセットとベンチマークを提供しました。作業の成否だけでなく手順の追従度を測る重要性を示し、指示に忠実な言語制御ポリシー開発に向けた新たな基盤を築きました。",
+   "details_ja": "本論文では、目標レベルと実行レベルの指示文をペアで備えた初の大規模ヒューマノイドデータセット「HuGEM」を提案し、粒度間転移と実行レベル制御性を測定する実機ベンチマークを実施しました。\n\n得られた最大の知見は、訓練時と評価時における指示粒度の不一致が性能に大きな非対称性をもたらすこと、そして「タスクの達成」と「指示通りの手順の遂行」には無視できない乖離があることです。特に、指示を混合して学習させたモデルは、一見すると高い汎用性を示しながらも、データセット内に潜む行動バイアスに依存して指示された手順を平然と無視してしまう傾向が明らかになりました。\n\n今後の言語駆動型ロボティクスにおいては、単にタスクが完了したかどうかを測るだけでなく、人間が意図した「やり方」をどれだけ正確に再現できているかを評価することが不可欠です。公開されたHuGEMデータセットと評価コードが、より従順で信頼性の高いヒューマノイド制御ポリシーの開発を加速させることが期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「タスク成功率（TSR）」だけを評価指標にしていると、ロボットが指示された手順を無視して自分の癖で動いていることを見落としてしまう。",
+  "大まかな指示（Goal-level）で学んだモデルは詳細指示にある程度適応できるが、詳細指示（Execution-level）だけで学んだモデルは大まかな指示を与えられると大きく破綻する。",
+  "大まかな指示と詳細指示を混ぜて学習すると成功率は高くなるが、データセット内の動作バイアス（右手選好など）に引っ張られ、手順の指示追従率（IFR）が著しく悪化する。",
+  "実行手順まで言語で自在に操れるポリシーを作るには、タスク単位だけでなくデータセット全体での行動選択肢の偏りを排除したバランシングが重要になる。"
+ ],
+ "limitations_ja": [
+  "台座に固定されたUnitree G1ヒューマノイドの上半身作業に限定されており、移動や全身運動を伴うタスクでの挙動は未検証であること。",
+  "ポリシーの基底モデルとしてGR00T N1.7（拡散ヘッド型VLA）のみを使用しており、アーキテクチャごとの特性差までは検証されていないこと。",
+  "実行レベル制御性テストがタスク1（物体配置）の12コンフィギュレーションに絞られていること。"
+ ],
+ "keywords": [
+  "Humanoid Manipulation",
+  "Vision-Language-Action (VLA)",
+  "Instruction Granularity",
+  "Bimanual Coordination",
+  "Controllability Benchmark"
+ ],
+ "id": "2612.05026",
+ "title": "HuGEM: A Humanoid Manipulation Dataset with Paired Goal- and Execution-Level Instructions",
+ "authors": [
+  "Yeongjae Choi",
+  "Woo-han Yun",
+  "Jaeho Shin",
+  "Jaehong Kim",
+  "ByungOk Han"
+ ],
+ "date": "2026-12-04",
+ "group": "general",
+ "tags": [
+  "humanoid",
+  "manipulation",
+  "dataset",
+  "imitation-learning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.05026",
+ "pdf_url": "https://arxiv.org/pdf/2612.05026",
+ "summary_ja": "言語指示の粒度（タスク目標のみ vs 手の選択や受け渡し等の実行詳細）に対する方策の追従性と転移性を評価するため、実世界ヒューマノイドによる33,365件のデモを収録したデータセット「HuGEM」を構築。同一動作に対して2段階の指示を付与し、指示の詳細度に応じた振る舞いの変化や制御の信頼性を検証できる基盤を提供する。",
+ "generated": "2026-12-04",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.05026"
+}
