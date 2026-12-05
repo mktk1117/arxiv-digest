@@ -1,0 +1,147 @@
+{
+ "title_ja": "PlanSimArt: マルチモーダルLLMの構造計画に基づくシミュレーション即応型多関節アセット生成",
+ "tldr_ja": "単一画像からシミュレーションで動かせる可動オブジェクト（URDF/MJCF）を作るため、MLLMでパーツ構成や物理属性などの「構造計画」を粗く立ててから並列デコーダで形状を復元するフレームワークを提案しました。テキストの計画だけに頼って画像の手がかりを無視するショートカットを防ぐ学習手法を入れることで、高精度な形状生成と高速な推論を両立しています。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "PlanSimArtの全体パイプラインです。MLLMに2回問い合わせを行い、まずパーツの意味や3D配置、物理属性などの構造計画を出力させ、次にその対話コンテキストとDINOv3画像特徴量を融合して並列形状デコーダで大域占有格子を予測します。最後にOmniPartで詳細なパーツメッシュを合成して可動機構を組み立てます。",
+  "caption": "Figure 2 : Overview of PlanSimArt. We query the 3D MLLM twice. (I) Round 1 predicts a structured object description, including part semantics, physical attributes, visible-part bounding boxes, and spatial layouts. (II) Round 2 processes the full multimodal context to obtain geometry-related VLM contextual representations. (III) Query-based decoders aggregate VLM contextual representations and DINOv3 image features for parallel geometry decoding. (IV) The predicted occupancy, 3D part boxes, input image, and part masks condition a frozen OmniPart generator to synthesize articulated assets.",
+  "image": "details/2612.06124/F2.jpg"
+ },
+ "overview_ja": "ロボットのシミュレーション環境で使える3Dオブジェクトを作るには、外見のメッシュだけでなく、どのパーツがどう分かれ、関節がどう動き、どんな質量や弾性を持つかといった情報が必要です。従来の単一画像からの3D生成は形状復元に強く、マルチモーダル大規模言語モデル（MLLM）はパーツの意味や物理属性の推定に強いという相補的な特徴を持っていましたが、これらを高精度かつ効率的に統合するのは困難でした。\n\nそこで著者らは「物体の構造的な計画（何で構成され、どう動くか）は、精密な形状よりも大まかに記述できる」という人間の認知特性に着目しました。まずMLLMにパーツの意味、3Dバウンディングボックス、画像上の2D位置、関節パラメータ、物理属性をテキストとして計画させます。その文脈表現と画像特徴量をクエリベースのデコーダで統合し、物体の粗い3D占有格子を並列にデコードします。\n\nしかし、MLLMの計画が正確すぎると、形状デコーダが元の画像を見ずにテキスト計画だけを頼りにしてしまう（ショートカット学習）という問題が起きます。そこで学習時にテキスト計画にノイズを混ぜる破損処理と、画像の輪郭（シルエット）に基づく直接的な幾何拘束を導入しました。これにより、大まかな構造は計画に従いつつ、細かな形状は画像に忠実に復元されます。\n\nPhysXNetやPhysX-Mobilityの1,310物体を用いた実験では、既存手法を上回る形状精度と3Dパーツ配置精度を達成しました。さらに従来手法（PhysX-Anything）と比べて学習計算量を約5分の1に削減し、構造予測の推論速度を約20倍高速化できることを示しました。",
+ "contributions_ja": [
+  "単一画像からシミュレーション対応の可動3Dアセット（URDF/MJCF形式）を生成するため、MLLMによる明示的な構造計画と画像特徴量を統合する統一フレームワーク「PlanSimArt」を提案したこと",
+  "MLLMの全対話コンテキストと高密度な画像特徴量を融合し、物体の粗い幾何コードを並列に予測するクエリベースの形状デコーダを開発したこと",
+  "形状デコーダがテキスト計画に過剰適合するのを防ぐため、構造コンテキスト破損とシルエット直接教師を導入し、画像に根ざした幾何復元を実現したこと",
+  "1,310物体のベンチマークにおいて最高の形状・パーツ配置精度を達成しつつ、従来手法より約5倍少ない学習計算量と約20倍速い構造推論を実現したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ「構造の計画」と「形状の復元」を分けるのか",
+   "summary_ja": "シミュレーション対応の可動アセット生成には形状・パーツ分割・関節・物理属性のすべてが必要です。物体の構造は大まかに記述できるという直感に基づき、MLLMで構造計画を立ててから画像特徴量と融合して形状を並列生成する方針を提案しています。",
+   "details_ja": "単一画像からの3D生成技術は近年大きく進歩しましたが、ロボットのシミュレーションにそのまま投入できるアセットを作るには、目に見える表面形状だけでは足りません。どの部分が動くパーツで、どのような関節でつながり、各パーツの質量や摩擦、弾性率がどうなっているかまで推定する必要があります。\n\n既存の取り組みは、3D生成モデルを拡張してパーツ分割や関節を扱うアプローチと、MLLM（マルチモーダル大規模言語モデル）の推論能力を使って意味や物理情報を構造化テキストとして予測するアプローチの2つに分かれていました。前者は幾何学的な妥当性に優れ、後者は物理や構造の意味理解に長けていますが、これらをきれいに組み合わせる決定打はありませんでした。\n\n著者らの着想は、「物体の構造（何でできていてどう動くか）は、細かな表面形状よりもずっと粗いレベルで定義できる」という点にあります。例えばキャビネットなら、表面の精密なテクスチャや凹凸を決める前に、まず枠組みがあって扉があって蝶番でつながっているという大枠が定まります。つまり、物体の構造計画をMLLMに立てさせ、その計画のガイド下で画像に根ざした精密な幾何デコードを行えばよいわけです。\n\nただし、構造計画が手厚すぎると、形状デコーダが元の入力画像を見ずに計画のテキスト情報だけに頼ってしまう「ショートカット学習」が発生します。これに対処するため、学習時に計画情報へノイズを加える破損処理と、画像の輪郭（シルエット）で形状を縛る損失を導入し、画像の手がかりを必ず使うように誘導しています。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "3D生成・可動モデル化・物理特性推定のいま",
+   "summary_ja": "全体の形状を生成するネイティブ3Dモデル、パーツや可動機構を扱う研究、物理特性を推定する研究の3系統を整理しています。本研究は、構造計画と粗い形状デコードを分離し、並列かつ画像に根ざした推論を行う点で独自性があります。",
+   "details_ja": "### 3D物体の全体生成\n近年のネイティブ3D生成モデルは、潜在拡散モデルやフローマッチング、自己回帰モデルを用いて精細な形状と外見を生成します。MichelangeloやTRELLIS、ShapeLLM-Omniなどが代表例です。しかし、これらは物体全体を一つの塊として捉えることが多く、関節運動や機能パーツ、物理属性を同時に扱う設計にはなっていません。PlanSimArtはShapeLLM-Omniをベースにしつつ、パーツ配置や物理属性の予測を組み込んでいます。\n\n### パーツ分割と可動3Dモデリング\n一体のメッシュではなくパーツ構造を持つ生成として、PartNetやSAPIEN環境を基盤とした研究が展開されてきました。PartCrafterやOmniPartのようにパーツごとにメッシュを生成する手法や、Articulate-Anything、PActのように関節構造を予測する手法があります。PlanSimArtではパーツの精密なメッシュ生成自体は既存のOmniPartを利用し、自らの役割を「画像に根ざした意味・空間・物理の統合計画」に特化させています。\n\n### 物理特性を考慮した3D生成\n幾何学的な整合性だけでなく、力学的なパラメータを同時に予測・最適化する試みも進んでいます。PhysX-3DやPhysX-Anythingはその代表例で、物理記述の予測とボクセル生成を組み合わせています。PlanSimArtの独自性は、これらと同じ物理モデリングを扱いながらも、自己回帰的なボクセル生成や反復的なサンプリングを廃し、粗い幾何コードを並列に一括デコードする高速かつ安定した設計にした点にあります。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "PlanSimArtの仕組み：構造計画、並列デコード、そして視覚への接地",
+   "summary_ja": "MLLMに2回問い合わせることで構造計画と文脈表現を得て、DINOv3の画像特徴量と統合して粗い3D占有格子を並列デコードします。計画への過度な依存を防ぐ破損処理とシルエット損失を入れ、最後にOmniPartでパーツ化してURDF/MJCFを書き出します。",
+   "details_ja": "### 3.1 構造化オブジェクト表現\n入力画像 $I$ に対し、まずは物体の全体寸法 $d$、各パーツのラベル $s_i$、3Dバウンディングボックス $b_i$、画像上の可視2Dボックス $v_i$、物理属性 $a_i$（材料、密度、ヤング率、ポアソン比など）、そして関節グラフ $\\mathcal{G}$ を予測します。これを構造化テキストとして表現し、ShapeLLM-OmniベースのMLLMに自己回帰的に出力させます（Round 1）。続いて、画像とこの予測テキストを入力としてMLLMに2回目の問い合わせを行い、幾何生成用の最終層隠れ状態（コンテキスト表現）を取り出します（Round 2）。\n\n### 3.2 並列幾何デコード\n取り出したMLLMの隠れ状態を、Q-Formerスタイルのデコーダで固定長トークンに集約します。同時に、凍結したDINOv3エンコーダから得られる密な画像パッチ特徴量も別のクエリで集約し、両者を融合します。この融合トークンに対し、空間位置埋め込みを持つ $N=1{,}024$ 個のクエリを用いて、物体全体の幾何コードを一気に並列予測します。予測された潜在埋め込み $u_j$ は凍結されたVQ-VAEのコードブックと照合され、VQ-VAEデコーダを通じて $64^3$ の占有格子 $\\hat{V}$ に復元されます。\n\n### 3.3 学習時の視覚への接地（グラウンディング）\nテキストの計画が整いすぎていると、デコーダが画像を見なくなる近道（ショートカット）が生じます。これを防ぐために2つの工夫を入れています。\n- **構造コンテキスト破損**: 学習時、3Dバウンディングボックスの座標をランダムにずらしたり、一部のボックスを削除したり、テキストの特定フィールドをマスクします。画像と正解幾何はそのまま保つため、モデルは不正確なテキストに頼らず画像の手がかりを見て形状を作るよう鍛えられます。\n- **シルエット直接教師**: デコードされた占有格子を微分可能な推定器（Straight-Through Estimator）を介してカメラ視点に投影し、画像の前景シルエット $m^\\star$ と比較します。二値交差エントロピーとDice損失で拘束することで、形状が入力画像の輪郭にぴったり合うように強制します。\n\n### 3.4 パーツ合成と可動機構の組み立て\n得られた3D占有格子、3Dボックス、入力画像、2Dパーツマスクを、凍結したOmniPartに渡してパーツごとのテクスチャ付きメッシュを合成します。完全自動モードでは、予測した2DボックスをプロンプトにしてSAM3で2Dマスクを自動抽出します。最後に予測された関節グラフ $\\mathcal{G}$ に従ってパーツを配置し、URDFやMJCF形式で直接シミュレーション可能なアセットとして書き出します。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "PlanSimArtのパイプライン詳細。(I) MLLMが画像から物理属性・2D/3D配置などの構造化記述を生成、(II) 全文脈から幾何コンテキストを抽出、(III) Q-FormerでDINOv3画像特徴量と融合して占有格子を並列デコード、(IV) OmniPartで詳細パーツを生成して可動アセットを組み立てます。",
+     "caption": "Figure 2 : Overview of PlanSimArt. We query the 3D MLLM twice. (I) Round 1 predicts a structured object description, including part semantics, physical attributes, visible-part bounding boxes, and spatial layouts. (II) Round 2 processes the full multimodal context to obtain geometry-related VLM contextual representations. (III) Query-based decoders aggregate VLM contextual representations and DINOv3 image features for parallel geometry decoding. (IV) The predicted occupancy, 3D part boxes, input image, and part masks condition a frozen OmniPart generator to synthesize articulated assets.",
+     "image": "details/2612.06124/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実験結果：幾何精度・推論速度・ロボット操作での実証",
+   "summary_ja": "1,310個のテストデータで評価し、既存の可動アセット生成手法を上回る形状精度と3Dパーツ配置精度を実証しました。PhysX-Anythingと比べて構造予測が約20倍高速で学習効率も高く、実機ロボットポリシーによるシミュレーション操作も成功しています。",
+   "details_ja": "### 4.1 実験設定とベースライン\nPhysXNetおよびPhysX-Mobilityから抽出した計31,412物体（785,300ペア）で学習し、1,310物体でテストしました。比較対象は、最新の物理可動生成モデルであるPhysX-Anythingをはじめ、PAct、Articulate-Anything、URDF-Anything+、URDFormerなどです。評価指標には形状再現性（F-score、Chamfer Distance (CD)、新視点RGB PSNR）、物理属性マップのPSNR、関節パラメータの誤差やVLMによる動作品質スコアを用いました。\n\n### 4.2 主要な結果とパーツ配置精度\nPlanSimArtは、既存の可動・物理対応アセット生成手法の中で最も高い幾何学的忠実度（Chamfer Distanceの低減とF-scoreの向上）を達成しました。外見や物理属性、関節動作の自然さにおいてもトップクラスのスコアを維持しています。また、SAM3を用いた完全自動パイプラインでも、正解マスクを与えた場合と比べて性能低下がほとんど見られず、実用性の高さが裏付けられました。\n\nさらに3Dバウンディングボックスの配置精度を評価したところ、IoUに基づくハンガリアンマッチングや1対1マッチングのF値において、OmniPart付属の計画器やTRELLIS+PartFieldを大きく引き離して最高精度を記録しました。これにより、後段のメッシュ合成に正確な空間配置を提供できていることが分かります。\n\n### 4.3 効率性とスケーラビリティ\n推論時間において、MLLMによる構造化予測ステージはPhysX-Anythingの135.97秒に対し、PlanSimArtはわずか7.08秒と約20倍の高速化を達成しました。OmniPartを含むエンドツーエンドの総推論時間でも約1.2倍高速です。また学習コストの面でも、PhysX-Anythingの再現に約2,800 H200時間が必要だったのに対し、PlanSimArtは約600 H200時間（約5分の1）で完了しており、計算リソースやデータ量を増やした際のスケーリング特性も良好であることが確認されました。\n\n### 4.4 アブレーション研究とシミュレーション検証\n並列Q-Formerデコーダを自己回帰方式に置き換えると幾何精度が大幅に低下し、構造コンテキスト破損やシルエット損失を取り除くと形状や物理属性の整合性が悪化することが確認されました。さらに、生成されたURDF/MJCFアセットを物理シミュレータ（MuJoCo）内の再構成シーンに配置し、事前学習済みロボット操作モデル（$\\pi_{0.5}$）を搭載したFranka Pandaロボットでキャビネットの扉や引き出しを閉める、ホッチキスを押すなどの接触を伴うインタラクションが問題なく動作することを実証しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "既存手法との可動アセット生成結果の比較。ライター、スイッチ、ナイフ、コンロなどにおいて、提案手法（Ours）は入力画像に忠実な詳細形状を保ちながら、正確な可動パーツと関節軸を再構成できています。",
+     "caption": "Figure 3 : Qualitative Results of Asset Generation and Articulation Generation.",
+     "image": "details/2612.06124/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "物理属性予測（アフォーダンス、テキスト記述、材質・密度）の可視化。PhysX-Anything（左）と比較して、PlanSimArt（右）はキャビネットの扉やスイッチのボタンといった機能部位に対して整然とした属性マップを出力しています。",
+     "caption": "Figure 4 : Qualitative results of physical attributes. Given a single real-world image as input, PlanSimArt produces high-quality physical attributes across diverse object categories.",
+     "image": "details/2612.06124/F4.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "再構成環境におけるロボットアームの操作デモ。生成されたノートPCの開閉、引き出しの押し込み、メガネの展開、キャビネット扉の開閉、ホッチキスの押し込みなど、回転・並進両方の関節が正しく動作しています。",
+     "caption": "Figure 6 : Robot manipulation demonstrations using articulated assets generated by PlanSimArt in reconstructed environments. The examples cover both rotational and translational articulation, illustrating that the generated geometry and kinematic structures support downstream object interaction.",
+     "image": "details/2612.06124/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：これからのロボット環境構築に向けて",
+   "summary_ja": "単一画像からシミュレーション対応の可動アセットを高速・高精度に生成するPlanSimArtを確立しました。明示的な構造計画と画像への接地を分ける設計が、高い幾何忠実度と効率的な学習を可能にしました。",
+   "details_ja": "PlanSimArtは、明示的な構造計画と画像に根ざした並列幾何デコードを組み合わせることで、単一画像からシミュレーション可能な可動アセットを生成する新しい枠組みを切り開きました。\n\nこれまでの手法が抱えていた「幾何の崩れ」や「莫大な計算コスト・推論時間の長さ」という弱点を、認知的な洞察（構造は粗く、幾何は細かく）と学習時の工夫（破損処理とシルエット拘束）によって見事に克服しています。再構成された室内環境に生成オブジェクトを配置し、ロボットポリシーで動かせることを示したデモは、デジタルツイン構築やロボット学習用の環境自動生成に向けた大きな一歩と言えます。",
+   "figures": []
+  },
+  {
+   "heading": "A1-A6 Appendix",
+   "heading_ja": "付録：実装の詳細、アブレーションの可視化、接触駆動マニピュレーション",
+   "summary_ja": "幾何デコーダのアーキテクチャ詳細、破損処理のハイパーパラメータ、直接的な数値による物理評価、コンポーネントごとの詳細なアブレーション画像、MuJoCoでの物理接触マニピュレーションの連続フレームを補足しています。",
+   "details_ja": "### 幾何デコーダと学習設定の詳細\n幾何デコーダは $16\\times 16\\times 4$ の配置を持つ $N=1{,}024$ 個の幾何クエリを用い、$K=8{,}192$ 種（次元数 $C=32$）のコードブックから分類を行います。DINOv3（ViT-L/16）の第4、11、17、23層の特徴量を結合して利用しています。構造コンテキスト破損では、学習サンプルの75%に対して3Dバウンディングボックスの座標に $\\{-4, -2, 0, 2, 4\\}$ ビンのランダムオフセットを加えたり、10%の確率でボックスを間引くなどのノイズを加えています。\n\n### 物理数値評価と関節パラメータ\nレンダリング画像のPSNRだけでなく、直接的な物理数値（密度、ヤング率、ポアソン比）の平均絶対誤差（MAE）を評価したところ、PlanSimArtはヤング率やポアソン比でPhysX-Anythingより大幅に低い誤差を達成し、密度の推定でも同等の性能を示しました。また関節タイプ分類精度（Type Accuracy）でも42.45%を記録し、PhysX-Anythingの38.37%を上回りました。\n\n### 接触駆動によるロボットマニピュレーション\nMuJoCoシミュレータ内で、ロボットアーム（Franka Panda + Robotiq 2F-85グリッパー）が事前学習済みVLAポリシー $\\pi_{0.5}$ の制御下で物体を動かす詳細な検証を行いました。関節を直接プログラムで回すのではなく、グリッパーがキャビネットの扉や引き出しの表面に物理的に接触して押し込む動作が、適切な質量分布と関節摩擦によって破綻なくシミュレートできることが確認されています。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "幾何アブレーションの視覚的比較。Q-Formerなし、破損処理なし、シルエット損失なし、VLM条件付けなし、そして完全モデル（Ours）を並べています。完全モデルが最も破綻の少ない外形と可動状態を再現できていることが分かります。",
+     "caption": "Figure A2 : Qualitative geometry comparison across ablation variants. Seven objects are shown, with input images in the leftmost column. The remaining columns compare w/o Q-Former, w/o corruption, w/o silhouette loss, w/o VLM conditioning, and the full model. For each variant, we visualize the reconstructed geometry in resting and articulated configurations.",
+     "image": "details/2612.06124/F8.jpg"
+    },
+    {
+     "key": "F9",
+     "caption_ja": "Franka Pandaロボットによる接触駆動マニピュレーションの時系列フレーム。キャビネット扉を閉める（上段）、ホッチキスを上から押し込む（中段）、引き出しを押し込む（下段）様子が、物理シミュレーションとして正しく再現されています。",
+     "caption": "Figure A3 : Contact-driven manipulation of PlanSimArt-generated articulated assets by a $\\pi_{0.5}$ -controlled Franka Panda equipped with a Robotiq 2F-85 gripper. The sequences show closing a cabinet door (top two rows), pressing down a stapler lid (third row), and pushing a drawer back into its cabinet (bottom row). We uniformly sample 16, 8, and 8 frames from the corresponding complete recorded rollouts, respectively, including their initial and final states. Yellow labels indicate the original video frame indices at 15 fps.",
+     "image": "details/2612.06124/F9.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「大まかな構造計画はMLLM、細かな形状復元は専用デコーダ」という役割分担が、可動アセット生成において極めて効果的かつ高効率であること",
+  "テキストプロンプトや計画に頼りすぎると画像の手がかりを無視するショートカットが生じるため、入力情報の破損処理や画像輪郭の直接拘束が不可欠であること",
+  "自己回帰的なボクセル生成を並列クエリ型デコーダに置き換えることで、幾何精度を劇的に高めつつ推論時間を20倍近く短縮できること",
+  "生成されたURDF/MJCFアセットは、物理シミュレータ上で事前学習済みロボット操作ポリシーによる直接の接触インタラクションに耐えうる品質であること"
+ ],
+ "limitations_ja": [
+  "パイプライン全体の生成時間は、後段で別モジュールとして動作するOmniPart（拡散モデルベース）のサンプリング時間に律速されていること",
+  "関節や可動パラメータの推定は単一視点の画像とデータセットのアノテーションのみに基づいており、生成過程で物理的なインタラクションによるフィードバックを取り込めていないこと",
+  "MuJoCoなどの剛体シミュレータでは凹形状ボディの干渉処理（凸包近似の重なり）に対する特別な回避策が必要になるなど、シミュレータ側の表現制約への配慮が依然として求められること"
+ ],
+ "keywords": [
+  "Articulated Asset Generation",
+  "Multimodal Large Language Model",
+  "Simulation-Ready 3D",
+  "Robotic Manipulation",
+  "Visual Grounding"
+ ],
+ "id": "2612.06124",
+ "title": "PlanSimArt: Image-Grounded Structural Planning with a Multimodal Large Language Model for Simulation-Ready Articulated Asset Generation",
+ "authors": [
+  "Xiaoye Wang",
+  "Yang Miao",
+  "Runyi Yang",
+  "Letian Shi",
+  "Deheng Zhang",
+  "Lei Sun",
+  "Luc Van Gool",
+  "Danda Pani Paudel"
+ ],
+ "date": "2026-12-05",
+ "group": "focus",
+ "tags": [
+  "simulation",
+  "llm-agent",
+  "planning"
+ ],
+ "categories": [
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.06124",
+ "pdf_url": "https://arxiv.org/pdf/2612.06124",
+ "summary_ja": "単一の部分画像からシミュレーションで利用可能な多関節アセットを生成するPlanSimArtを提案。MLLMが部品構成、レイアウト、関節パラメータ、物理属性などの明示的な構造計画を立案し、その計画に基づいて幾何形状をクエリベースのデコーダで復元することで、物理シミュレーションに耐えうるアセットを自動生成する。",
+ "generated": "2026-12-05",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.06124"
+}
