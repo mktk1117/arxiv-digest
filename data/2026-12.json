@@ -1,6 +1,295 @@
 {
  "entries": [
   {
+   "date": "2026-12-06",
+   "rank": 0,
+   "id": "2612.06272",
+   "group": "focus",
+   "title": "Gait Synthesis for Bioinspired Soft Slender Robotic Locomotion",
+   "title_ja": "生体模倣軟体細長ロボットのロコモーションに向けた歩容合成",
+   "summary_ja": "軟体細長ロボットの内部変形と剛体運動を分離し、SE(2)上の運動指向ポーズを再構築する平面ラグランジュ–ポアンカレ–コセラ定式化を提案。周期的な腱張力入力に対する制約付き歩容合成を行い、実行可能メモリ付き交差エントロピー法で最適化する。4節の腱駆動ロッド上で前進および旋回歩容の実証に成功した。",
+   "summary_en": "This paper proposes a planar Lagrange-Poincare-Cosserat formulation that decouples internal deformation from rigid motion to reconstruct SE(2) locomotion poses for soft slender robots. Constrained gait synthesis over periodic tendon tension inputs is optimized using a Cross-Entropy Method with persistent feasible memory. Forward and turning gaits are successfully demonstrated on a four-section tendon-driven rod.",
+   "authors": [
+    "Vaughn Gzenda",
+    "Robin Chhabra"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06272",
+   "image": null
+  },
+  {
+   "date": "2026-12-06",
+   "rank": 1,
+   "id": "2612.06147",
+   "group": "focus",
+   "title": "LoopEngine: Recursive Self-Improvement of Generalist Robot Policies from Deployment Rollouts",
+   "title_ja": "LoopEngine: デプロイ時ロールアウトからの汎用ロボット方策の再帰的自己改善",
+   "summary_ja": "実環境デプロイで生じる成功と失敗が混在したロールアウトから、汎用ロボット方策を効率的に自己改善する再帰的ポストトレーニング枠組みLoopEngineを提案。失敗ロールアウトを単独で評価するノイズの多い価値関数に依存せず、成功と失敗の双方を活用して効率的に方策を向上させる。",
+   "summary_en": "This paper presents LoopEngine, a recursive post-training framework that efficiently improves generalist robot policies using deployment rollouts containing both successes and failures. Unlike existing post-training methods that rely on noisy value models on isolated failures, LoopEngine leverages both outcomes to iteratively refine policy performance.",
+   "authors": [
+    "Bofang Jia",
+    "Runxu He",
+    "Xinyang Song",
+    "Fengyin Ke",
+    "Jingbo Gao",
+    "Qi Zhang",
+    "Wei Xiao",
+    "Zhenyu Wu",
+    "Haichao Liu",
+    "Haoqian Wang",
+    "Shizhe Zhang",
+    "Jingsong Liang",
+    "Yingqi Zheng",
+    "Peizhi Tang",
+    "Minghui Lin",
+    "Yuquan Xue",
+    "Xiaofeng Wang",
+    "Zheng Zhu",
+    "Wanhua Li",
+    "Ziwei Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06147",
+   "image": "figures/2026-12-06/2612.06147.jpg"
+  },
+  {
+   "date": "2026-12-06",
+   "rank": 2,
+   "id": "2612.06153",
+   "group": "focus",
+   "title": "Aligning Imagination to Action: Self-Imagination Post-Training for World Action Models",
+   "title_ja": "想像を行動へ整合させる：世界行動モデルのための自己想像ポストトレーニング",
+   "summary_ja": "世界行動モデル（WAM）において、世界モデルが予測する未来映像を逆ダイナミクスエキスパートが実行可能にする自己想像ポストトレーニング手法を提案。従来の観測再現に偏った学習課題を解消し、世界モデルの「想像」を行動実行へ整合させることで方策性能を大きく向上させた。",
+   "summary_en": "This paper proposes self-imagination post-training for World Action Models (WAMs) to ensure that the future imagined by the world model can actually be executed by an inverse dynamics action expert. By addressing the gap caused by standard observation-supervised training, this method aligns imagination directly with action execution.",
+   "authors": [
+    "Bofang Jia",
+    "Xinyang Song",
+    "Runxu He",
+    "Wei Xiao",
+    "Fengyin Ke",
+    "Haichao Liu",
+    "Qi Zhang",
+    "Bairan Zhang",
+    "Zhenyu Wu",
+    "Peizhi Tang",
+    "Minghui Lin",
+    "Shizhe Zhang",
+    "Jingsong Liang",
+    "Jingbo Gao",
+    "Yuquan Xue",
+    "Yudong Lin",
+    "Wanhua Li",
+    "Ziwei Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "control",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06153",
+   "image": "figures/2026-12-06/2612.06153.jpg"
+  },
+  {
+   "date": "2026-12-06",
+   "rank": 3,
+   "id": "2612.05803",
+   "group": "focus",
+   "title": "Cosmos as a Few-Shot Robot Learner",
+   "title_ja": "フューショットロボット学習器としてのCosmos世界モデルの検証",
+   "summary_ja": "事前学習済み動画世界モデルCosmos3-Nano-16Bを凍結し、軽量な行動クローニングヘッドを追加したフューショット学習器としての有効性を検証。MetaWorldやKitchenなどの複数環境において、中間層の理解特徴やノイズ除去初期の生成特徴がロボット制御方策の表現として有効であることを実証した。",
+   "summary_en": "This work evaluates the frozen pretrained video world model Cosmos3-Nano-16B as a few-shot robot learner with a lightweight behavior-cloning head. Across MetaWorld, Franka Kitchen, and Adroit, the study reveals that intermediate-layer understanding features and early-denoising generation features provide effective representations for robot control.",
+   "authors": [
+    "Zhuoyang Chen",
+    "Jiahang Cao",
+    "Hanzhong Guo",
+    "Qihao Zheng",
+    "Chunfeng Song",
+    "Ping Luo",
+    "Andrew F. Luo"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "world-model",
+    "imitation-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.05803",
+   "image": "figures/2026-12-06/2612.05803.jpg"
+  },
+  {
+   "date": "2026-12-06",
+   "rank": 4,
+   "id": "2612.06185",
+   "group": "general",
+   "title": "WAX: Grounding World-Action Representation for Cross-Embodiment Robot Learning",
+   "title_ja": "WAX: 異種ロボット学習のための世界行動表現のグラウンディング",
+   "summary_ja": "人間や多様なロボット形態間の行動空間の差異を埋めるため、タスク空間運動と視覚コンテキストに基づく世界行動モデルWAXを提案。2段階の学習手順により、まず人間とロボットのデータから共通のエンドエフェクタ運動を学習し、クロスエンボディメントな操作タスクでの汎用性を高めた。",
+   "summary_en": "This paper presents WAX, a world-action model that grounds shared action representations in task-space motion and dynamics learning in visual contexts across diverse human and robot embodiments. A staged training procedure learns shared end-effector motions to improve cross-embodiment manipulation generalization.",
+   "authors": [
+    "Zhihao Sun",
+    "Xinjiang Wang",
+    "Yujian Hu",
+    "Liu Liu",
+    "Yuhan Guo",
+    "Haoyi Jiang",
+    "Xia Chen",
+    "Taojun Ding",
+    "Zhizhong Su",
+    "Yu-Gang Jiang",
+    "Zuxuan Wu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "world-model",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06185",
+   "image": "figures/2026-12-06/2612.06185.jpg"
+  },
+  {
+   "date": "2026-12-06",
+   "rank": 5,
+   "id": "2612.06297",
+   "group": "general",
+   "title": "RoboLINE: Learning Interaction-Aware Navigation from Egocentric Human Videos",
+   "title_ja": "RoboLINE: 主観視点人間動画から学ぶインタラクション考慮型ナビゲーション",
+   "summary_ja": "人間共存環境での自律移動に向け、目的地へ向かいながら周囲の会話者に適切に向きを変える「インタラクション考慮型ナビゲーション」を定式化。主観視点の人動画からマルチモーダルに学習する初フレームワークRoboLINEを開発し、動的で人が多い環境下での社会的ナビゲーション能力を実現した。",
+   "summary_en": "This paper formulates interaction-aware navigation, enabling robots to pursue a destination while naturally orienting toward active speakers, and presents RoboLINE, the first multimodal framework learned from egocentric human videos. It advances social navigation in dynamic, human-centric environments.",
+   "authors": [
+    "Mingfei Chen",
+    "Amrita Mazumdar",
+    "Elie Aljalbout",
+    "Alperen Degirmenci",
+    "Shengze Wang",
+    "Claudia D'Arpino",
+    "Christian Jacobsen",
+    "Yashraj Narang",
+    "Eli Shlizerman",
+    "Shalini De Mello",
+    "Koki Nagano"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV",
+    "cs.HC"
+   ],
+   "tags": [
+    "navigation",
+    "perception",
+    "humanoid"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06297",
+   "image": "figures/2026-12-06/2612.06297.jpg"
+  },
+  {
+   "date": "2026-12-06",
+   "rank": 6,
+   "id": "2612.06308",
+   "group": "general",
+   "title": "Introspective Features for Failure Prediction in Vision-Language-Action Models",
+   "title_ja": "VLAモデルの失敗予測に向けた内省的特徴量WAIT",
+   "summary_ja": "Vision-Language-Action（VLA）モデルのタスク失敗を早期予測するため、注意の重みや隠れ状態の遷移など内部信号に着目したWAIT特徴量を提案。世界感度や内部協調性など4つの観点からモデルの挙動を内省的に捉え、入出力情報のみに頼る従来手法よりも高精度かつ早期に失敗を検出できることを示した。",
+   "summary_en": "This paper introduces WAIT features, a set of introspective signals capturing attention weights and hidden state dynamics to predict VLA model failures early and accurately. Structured into four categories such as internal coordination and temporal consistency, it outperforms baseline failure predictors.",
+   "authors": [
+    "Ziyao Shangguan",
+    "Ann Song",
+    "Tesca Fitzgerald"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.LG"
+   ],
+   "tags": [
+    "vision-language-action",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06308",
+   "image": "figures/2026-12-06/2612.06308.jpg"
+  },
+  {
+   "date": "2026-12-06",
+   "rank": 7,
+   "id": "2612.06236",
+   "group": "general",
+   "title": "Compensating for Time Delay in Risk-Sensitive Teleoperation",
+   "title_ja": "リスク感受性を考慮した遠隔操作における時間遅延補償",
+   "summary_ja": "双方向ネットワーク遅延が存在する遠隔操作ロボットにおいて、オペレータのリスク選好を考慮して遅延を補償する制御手法を提案。オペレータが不確実な現在状態に対しリスク敏感な行動をとるとモデル化し、ロボット側が未遅延の行動を先回り予測することで、安全かつ高精度なタスク遂行を可能にした。",
+   "summary_en": "This paper presents a delay compensation approach for teleoperated robots under bidirectional network latency by modeling the human operator's risk-sensitive actions under uncertainty. The robot predicts the undelayed human action using a risk-aware model, enabling safer and more accurate teleoperation.",
+   "authors": [
+    "Mason O. Smith",
+    "Ash Srivastava",
+    "Chinmay Amrutkar",
+    "Wenlong Zhang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.HC"
+   ],
+   "tags": [
+    "teleoperation",
+    "control",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06236",
+   "image": "figures/2026-12-06/2612.06236.jpg"
+  },
+  {
+   "date": "2026-12-06",
+   "rank": 8,
+   "id": "2612.06316",
+   "group": "general",
+   "title": "LoopDrive: Compact End-to-End Autonomous Driving with Selectively Looped Transformers",
+   "title_ja": "LoopDrive: 選択的ループ型Transformerによるコンパクトなエンドツーエンド自動運転",
+   "summary_ja": "Transformerブロックを再利用するループ構造を認識・軌道生成・軌道評価モジュールに導入し、モデルサイズと推論コストを大幅に削減したエンドツーエンド自動運転手法LoopDriveを提案。認識と軌道生成にループを適用することで、高い走行性能を維持したままリアルタイム配備を可能にした。",
+   "summary_en": "This paper presents LoopDrive, an end-to-end autonomous driving framework using looped Transformers that reuse blocks across computation steps to reduce model size and latency. Selectively applying looping to perception and trajectory generation maintains strong driving performance while facilitating real-time deployment.",
+   "authors": [
+    "Haodi Weng",
+    "Bohan Li",
+    "Tong Zhao",
+    "Dongcheng Luo",
+    "Zhenxin Diao",
+    "Xiwu Chen",
+    "Feiyang Tan",
+    "Hangning Zhou",
+    "Hao Zhao"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.RO"
+   ],
+   "tags": [
+    "autonomous-driving",
+    "perception",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.06316",
+   "image": "figures/2026-12-06/2612.06316.jpg"
+  },
+  {
    "date": "2026-12-05",
    "rank": 0,
    "id": "2612.06159",
