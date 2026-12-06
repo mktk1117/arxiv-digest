@@ -1,0 +1,167 @@
+{
+ "title_ja": "リスク感受性を考慮した遠隔操作における時間遅延補償",
+ "tldr_ja": "操作者の「リスクに対する好み」を考慮して通信遅延を予測・補償する手法を提案し、タスク性能を落とすことなく操作者との協調感や信頼度を有意に向上できることを実機実験で示しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "提案システムの全体構成図です。操作者が観測遅延を予測して下したリスク感受性のある操作入力を、ロボット側のRS-ToMモデルがオンラインで予測し、遅れて届く実コマンドと確信度に応じてブレンドして実行します。",
+  "caption": "Figure 2 . Delayed Teleoperation System Diagram. The human operator has access to a delayed state $s_{t-{n_{d}}}$ and their action history ${{h}}_{t}$ . The yellow block then represents the human mode, in which the human reconstructs a belief about the undelayed state $s_{t}$ and makes a risk-sensitive decision that emits action $a_{t}$ . The robot emulates this human system on its side of the network to predict the undelayed action $\\hat{a}_{t}$ and fuses ( $\\Sigma$ ) it with the true, delayed human action $a_{t-{t_{d}}}$ according to the arbitration scheme in Sec. 4.3 . The fused action $a^{*}_{t}$ is then executed on the robot system where the true state progresses to $s_{t+1}$ . …",
+  "image": "details/2612.06236/F2.jpg"
+ },
+ "overview_ja": "宇宙探査や災害救助などの遠隔操作では、ネットワークの通信遅延が操作性を大きく損ないます。操作画面が届く下り遅延と、操作指令が届く上り遅延の双方が存在するためです。操作者は手元の映像から「いまロボットがどこにいるか」を頭の中で予測して操作しますが、その現在位置には不確実性が伴います。不確実な状況下での判断には、慎重にいくか大胆に攻めるかといった個人の「リスク感受性（危険に対する好み）」が強く現れます。しかし、従来の遅延補償手法は人間を単なる合理的な意思決定者とみなすか、膨大な事前データを必要とする模倣学習に依存しており、個々人のリスク選好に合わせた補償ができませんでした。\n\nそこで著者らは、他者の意図や心理を推定する心の理論（Theory of Mind: ToM）を行動経済学の累積プロスペクト理論（CPT）と融合させた「リスク感受性心の理論（RS-ToM）」を連続的な状態・行動空間へと拡張しました。様々なリスク選好を持つ複数のエキスパート方策を強化学習で事前構築しておき、実行時にベイズ線形回帰を用いて操作者のリスク選好をオンライン推定して即座に現在コマンドを予測します。さらに、予測誤差に応じた確信度ベースの共有制御（Shared Control）によって遅延指令と融合します。\n\nシミュレーション評価により、提案するベイズ推定がニューラルネットワーク系の手法よりも高精度かつ1.09 msという極めて高速に動作することを確認しました。さらにTurtleBot 4を用いた被験者実験（N=14）を実施したところ、従来型の期待効用最大化（リスク中立）パートナーと比較して、操作者の意図との一致度や主観的リスク適合度が高く、試行を重ねるごとにロボットへの信頼が強まることが実証されました。",
+ "contributions_ja": [
+  "累積プロスペクト理論（CPT）を組み込んだSoft Actor-Critic（CPT-SAC）により、連続空間で多様なリスク感受性を表現できる方策群を事前データなしで構築する枠組みを提案したこと",
+  "実行時に事前学習済み方策群の混合重みをベイズ線形回帰（Bayes-LR）で高速・高精度に推定し、操作者の現在の行動を実時間（約1 ms）で予測するアルゴリズムを確立したこと",
+  "予測誤差から算出する確信度に基づいてロボットの介入度合いを調整し、モデルの不一致による信頼低下を防ぐ共有制御アーキテクチャを構築したこと",
+  "TurtleBot 4の実機走行実験（N=14）において、タスク性能を犠牲にすることなく、操作指令との一致度・主観的適合度・人間からの信頼度を有意に向上させることを実証したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1. Introduction",
+   "heading_ja": "遠隔操作の遅延問題：なぜ「リスクの好み」を合わせる必要があるのか？",
+   "summary_ja": "遠隔操作における双方向の通信遅延は、操作者の認知とロボットの動作に深刻なズレを生じさせます。人間は不確実な現在位置に対して自身のリスク選好に応じた判断を下すため、ロボット側がこのリスク傾向を汲み取らずに遅延補償を行うと、操作者との間に違和感が生じ信頼が損なわれてしまいます。",
+   "details_ja": "完全自動化が難しい極限環境（宇宙探査、災害救助、原子力施設の廃炉など）では、人間の巧緻性や判断力を活かす遠隔操作が不可欠です。しかし、ネットワークの往復遅延が存在すると、1秒未満の遅延であっても移動ロボットの走行安全性や操作性は著しく低下します。\n\nここでの本質的な難しさは遅延が「双方向」である点にあります。操作者は下り（映像）遅延によって不確実になったロボットの現在位置を頭の中で予測しながら操縦しますが、ロボットのダイナミクス自体の不確実性も相まって、現在位置は確定値ではなく確率分布として認識されます。したがって、あらゆる操作入力は「リスクを伴う意思決定」になります。行動経済学の累積プロスペクト理論（CPT）が示すように、人間は単に期待効用を最大化するのではなく、障害物にどれだけ近づくか、どの程度の速度を出すかといった場面で、個人ごとに異なるリスク選好（慎重派か積極派か）を示します。\n\n一方、上り（コマンド）遅延の補償はロボット側で行うのが自然です。しかし従来のロボット側アプローチは、人間をノイズ混じりの合理的エージェントと仮定するか、大量の事前収集データから行動を複製（Behavioral Cloning）する手法が主流でした。これではリスクが絡む場面で個人の好みに合わせた行動予測ができません。例えば、慎重な操作者に対してロボットが大胆に障害物のスレスレを攻める補償をしてしまえば、仮に衝突しなくても操作者は恐怖を覚え、ロボットへの信頼を失ってしまいます。\n\nそこで本研究では、事前データなし（ゼロショット）で人間のリスク選好をモデル化できる「リスク感受性心の理論（RS-ToM）」を連続空間の遠隔操作へと拡張し、操作者のリスク傾向にぴったり寄り添った遅延補償を実現することを目指しました。",
+   "figures": []
+  },
+  {
+   "heading": "2. Related Work",
+   "heading_ja": "先行研究の系譜：遅延補償、プロスペクト理論、そしてロボットへの信頼",
+   "summary_ja": "遠隔操作の遅延補償、行動経済学におけるリスク下の意思決定、ロボティクスにおけるリスク考慮型強化学習、そして人間と機械の信頼関係という4つの研究領域を整理します。既存手法が見落としていた「データ不要で連続的なリスク適応」の重要性を位置づけています。",
+   "details_ja": "### 遅延下の遠隔操作と共有制御\n遠隔操作の遅延補償には、予測ディスプレイのように下り遅延を補うアプローチと、動的運動プリミティブ（DMP）やニューラルネットで操作者の現在コマンドを先読みして上り遅延を補うアプローチがあります。しかし後者は、人間が合理的であると仮定するか、事前データを大量に必要とします。本研究では、予測モデルの直近の誤差から確信度（Confidence）を求め、ロボットの介入度合いを調整する共有制御（Shared Control）を採用しています。\n\n### リスク下の意思決定モデル\n伝統的な期待効用理論（EUT）では説明できない人間の認知バイアスをモデル化するのが累積プロスペクト理論（CPT）です。人間は損失を利得よりも重く受け止め（損失回避）、極端に低い確率を過大評価する傾向があります。近年の研究では、車の運転時の車速や障害物とのクリアランス（横方向距離）の選択にもこのリスク感受性が如実に現れることが知られています。\n\n### ロボット工学におけるリスク感受性\nロボティクスではCVaR（条件付きバリューアットリスク）などを用いて安全マージンを確保する「リスク回避」が一般的でしたが、これでは積極的な人間の振る舞いを表現できません。CPTを用いた強化学習（CPT-RL）も登場していますが、多くは離散空間のグリッドワールドにとどまっていました。本研究ではこれを連続的な状態・行動空間を扱うSoft Actor-Critic（SAC）へと拡張しています。\n\n### 信頼とリスクの関係\n人間とロボットの協調において「信頼（Trust）」は極めて重要です。信頼は、人間がリスクにさらされている（脆弱な立場にある）ときに初めて意味を持ちます。また信頼は、単なる結果の良し悪し（パフォーマンス）だけでなく、ロボットがどのようなプロセスで判断したか（プロセス適合）にも大きく影響されます。操作者と同じリスク姿勢でアシストすることが、信頼形成の鍵となります。",
+   "figures": []
+  },
+  {
+   "heading": "3. Problem Formulation",
+   "heading_ja": "問題の定式化：不確実な現在地を推論し、遅れたコマンドを先読みする",
+   "summary_ja": "遠隔操作システム全体を定式化し、人間側とロボット側の役割分担を明確にします。人間は不確実なダイナミクスのもとで現在地を推論してリスクを考慮した操作を行い、ロボットは上り遅延したコマンドを先読みして補正します。",
+   "details_ja": "### タスクと実験環境\n遠隔操作タスクは、障害物が配置されたコースでロボット（TurtleBot 4）を衝突させずにできるだけ早くゴールへ到達させることです。操作者は別室から遅延のある映像ストリームと静的なマップを見ながら、ゲームコントローラーのジョイスティックで線速度と角速度を指令します（図F1）。片道のネットワーク遅延は $T_d \\in \\{0.1, 0.3, 0.5\\}$ 秒（往復で最大1秒）を設定しました。\n\n### 人間とロボットのモデル化\nシステム構成は図F2のように表されます。人間は遅延した観測 $s_{t-n_d}$ と自身の過去の入力履歴 $h_t$ から、ロボットの現在状態 $s_t$ を頭の中で推論します。ここでロボットの物理パラメータ（最高速度や加速度など）は未知であるため、人間はダイナミクスに対する事前信念（正規分布）を持つと仮定します。この不確実性により、現在状態の予測は確率分布（プロスペクト）となり、人間は自身のCPTパラメータに基づいてリスク感受性のある行動 $a_t$ を選択します。\n\n### 状態空間と報酬設計\nロボットの真の状態（図F3）は、線速度、進行方向、ゴールまでの最短経路距離と方位、そして12本の疑似LiDARによる障害物距離で構成されます（18次元）。ロボットの観測 $o_t$ には、これに過去の入力履歴を加えたベクトルが用いられます。報酬関数は、衝突時のペナルティ（$-100$）、ゴール到達報酬（$+5$）、時間短縮のためのステップコスト（$-0.5$）、および最短経路進行度に応じた密なポテンシャル報酬で設計されています。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "実験セットアップの様子です。操作者は別室で遅延映像を見ながらコントローラーで遠隔操作を行い、TurtleBot 4がEasy/Medium/Hardの3つの障害物コースを走行します。",
+     "caption": "Figure 1 . Illustration of the teleoperation testbed using the TurtleBot 4 robot. The operator is seated in front of a monitor and provided with a game controller, both of which are connected to a remote robot over a network with induced delay. The robot navigates one of three (easy, medium, and hard) layouts while the operator receives delayed video feedback. When the operator completes the task, their screen flashes green. Illustration of the teleoperation testbed using the TurtleBot 4 robot. The operator is seated in front of a monitor and provided with a game controller, both of which are connected to a remote robot over a network with induced delay. …",
+     "image": "details/2612.06236/F1.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "状態空間と観測の可視化です。(a)操作者への提示画面、(b)12本の疑似LiDARとゴール誘導ベクトルからなる状態表現、(c)遅延と不確実なダイナミクスから現在の状態分布を前方展開する様子を示しています。",
+     "caption": "Figure 3 . Illustration of state and observation space. In (a), the human observes a delayed camera feed and a static map of the layout. In (b), the human’s situational awareness and path planning are emulated using the pseudo-lidar rays $z_{1..12}$ and goal guidance vector $\\{{d_{goal}},{\\phi_{goal}}\\}$ , respectively. This image shows state reconstruction on hardware, where $z_{1..12}$ are reconstructed from ray intersections with the SLAM ( SLAM ) map while $\\{{d_{goal}},{\\phi_{goal}}\\}$ is computed from the shortest-path route to the goal retrieved from manually placed motion capture waypoints. …",
+     "image": "details/2612.06236/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4. Delay Compensation Pipeline",
+   "heading_ja": "遅延補償パイプライン：CPT-SAC方策群とベイズ混合によるオンライン推論",
+   "summary_ja": "提案手法の核となるパイプラインを詳述します。多様なCPTパラメータで学習させた連続強化学習方策のライブラリを作成し、実行時にベイズ線形回帰によって操作者の行動をリアルタイムブレンドして予測・共有制御を行います。",
+   "details_ja": "### 4.1 リスク感受性強化学習（CPT-SAC）\n累積プロスペクト理論（図F4）における効用変換パラメータ（損失回避度 $\\ell$、感応度逓減 $\\eta^+, \\eta^-$）および確率加重パラメータ（$\\delta^+, \\delta^-$）を変化させることで、多様なリスク選好を表現します。本研究ではSoft Actor-Critic（SAC）のCritic損失において、TDターゲットの期待値を単純平均ではなくCPT期待値（サンプリング近似推定量）に置き換えた「CPT-SAC」を開発しました。パラメータの組み合わせにより、リスク中立なEUT方策1種と、慎重派から積極派までを網羅する32種のCPT方策、計 $K=33$ 個の専門家方策（図F5）を事前にシミュレーション上で訓練しました。\n\n### 4.2 実時間行動推論アルゴリズム\n操作者の真のコマンド $a_t$ は、33個の専門家方策の平均出力 $M_t = [\\mu_1(o_t), \\dots, \\mu_K(o_t)]$ の凸結合にガウスノイズが加わったものとしてモデル化されます（$a_t = M_t w + \\epsilon_t$）。ロボット側はこの重みベクトル $w$ をオンラインで推定します。本研究では、共役事前分布を持つベイズ線形回帰（Bayes-LR）を適用し、十分統計量を逐次更新することで、超高速（約1 ms）かつ閉形式で重みの事後分布を求め、非負制約付き最小二乗法でシンプレックス上の重みを決定します。\n\n### 4.3 確信度ゲート付き共有制御\nロボットが予測した現在コマンド $\\hat{a}_t$ と、ネットワーク遅延を経て届いた実際の過去コマンド $a_{t-t_d}$ をブレンドして最終実行コマンド $a^*_t$ を生成します。このとき、過去の予測誤差の指数移動平均から「確信度 $\\Phi_t$」を計算します。予測がよく当たっている（＝操作者のリスク傾向と合致している）ときはロボットが積極的に遅延を補償し、予測が外れているときは介入を弱めて操作者の生コマンドを優先することで、無理なアシストによる信頼低下を防ぎます。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "累積プロスペクト理論（CPT）の代表的な曲線です。左図は参照点（0）を境に損失側が急峻になる効用関数、右図は低確率を過大評価し高確率を過小評価する確率加重関数を示しています。",
+     "caption": "Figure 4 . Prospect curves parameterized by the median estimates from ( Tversky and Kahneman, 1992 ) . Two line plots of the cumulative prospect theory transformations with the median parameters of Tversky and Kahneman. The left plot shows perceived value against value from minus 10 to 10: the curve for gains rises more slowly than the dashed rational identity line, and the curve for losses falls more steeply, which shows diminishing sensitivity and loss aversion. …",
+     "image": "details/2612.06236/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "CPT-SACによって学習された各方策の走行軌跡です。パラメータの違いにより、障害物に対してマージンを大きく取る慎重な軌道から、最短を突くアグレッシブな軌道まで幅広くカバーしていることが分かります。",
+     "caption": "Figure 5 . Examples of trained trajectories for Easy, Medium, and Hard layouts at ${n_{d}}=10$ . Each policy provides a slightly different tradeoff between acceptable speed and distance to an obstacle, depending on its CPT-based risk perceptions. Three top-down maps of the easy, medium and hard layouts, each with black walls and obstacles, a start point on the left and a green goal circle. Each map overlays the paths of many trained policies from the start to the goal. The paths form a band that curves around the obstacles, with some policies passing closer to the obstacles than others. Path color follows a color bar from blue at 0 to orange at about 0.45.",
+     "image": "details/2612.06236/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5. Methods",
+   "heading_ja": "評価実験の設計：シミュレーション比較と被験者走行実験",
+   "summary_ja": "提案パイプラインの有効性を検証する2段階の実験設計を説明します。まずシミュレーションで最適な推論アルゴリズムを選定し、次に実機実験（N=14）によって操作者の一致度や信頼関係のダイナミクスを検証します。",
+   "details_ja": "### 5.1 シミュレーション実験の設定\n複数の専門家方策をランダムに混合した合成操作者（11,756エージェント、計500万ステップ）を生成し、8種類の推論手法を比較しました。比較対象は、真の重みを知る理想上限（Oracle）、従来のリスク中立ベースライン（EUT）、提案するベイズ線形回帰（Bayes-LR）、単一エキスパートのみを選択するBayes-LR-1H、そして機械学習モデル（MLP、VAE、Transformer、VQ-BeT）です。1ステップの制御周期100 ms以内に推論が完了し、かつ予測誤差が最も小さい手法を実機実験に採用します。\n\n### 5.2 被験者実験（TurtleBot 4）の設定\n14名の参加者を「RS-ToMパートナー群（提案手法）」と「EUTパートナー群（リスク中立）」の2群に分けた被験者間比較実験を実施しました。参加者は難易度の異なる3つのコースと3種類の通信遅延（0.1s, 0.3s, 0.5s）の組み合わせで計9試行を行いました。\n\n### 評価指標と仮説\n評価指標は以下の4領域です：\n- パフォーマンス：ゴール到達時間、衝突回数\n- 行動的リスク傾向（BRP）：事前練習走行での「(1 - 障害物距離) × 速度」で定義される客観的リスク指標\n- リスク適合度：操作入力と予測値の不一致度（Action Disagreement）、主観的リスク適合度アンケート（SRA）\n- 信頼性指標：平均信頼度、試行間の信頼度変化量（Trust Adjustment）\n\n著者らは、RS-ToMパートナーはEUTパートナーに比べて操作意図の一致度が高く（H3）、主観的リスク適合度が高く（H4）、平均信頼度が高く（H5）、信頼が向上しやすい（H6）という仮説を立てました。",
+   "figures": []
+  },
+  {
+   "heading": "6. Simulated Experiments",
+   "heading_ja": "シミュレーション結果：ベイズ線形回帰が最高精度かつ超高速を達成",
+   "summary_ja": "シミュレーションにおける推論アルゴリズムの比較結果を報告します。すべての手法が実時間制約（100 ms）を余裕でクリアする中、Bayes-LRがニューラルネットモデルを抑えて圧倒的な高精度を達成しました。",
+   "details_ja": "### エキスパート群の多様性と実時間性能\n図F6(a)に示すように、構築されたCPT方策ライブラリは平均速度と障害物クリアランスの空間において多様な振る舞いを網羅していました。また図F6(b)の通り、1ステップあたりの計算時間はすべての手法で100 msの制約を大幅に下回りました。最も計算負荷の高いVQ-BeTでも1.53 msであり、Bayes-LRはわずか1.09 ms（標準偏差0.13 ms）で動作しました。\n\n### 行動予測精度の比較\n図F6(c)は未知の合成操作者に対するコマンド予測誤差（L2ノルム）を示しています。操作者の入力ノイズフロアを示すOracleの誤差が $0.04 \\pm 0.01$ であるのに対し、提案手法のBayes-LRは全く同じ $0.04 \\pm 0.012$ を達成しました。一方、単一方策しか選べないBayes-LR-1Hは0.06、固定のリスク中立方策を仮定するEUTは0.13と大きな誤差を出しました。\n\nさらに興味深いことに、大量データで行動複製を学習させたニューラルネットワーク群（MLP: 0.06、VAE: 0.07、Transformer: 0.06、VQ-BeT: 0.06）よりも、閉形式で逐次ベイズ更新を行うBayes-LRの方が高精度でした。これにより、実機実験に投入するアルゴリズムとしてBayes-LRが選定されました。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "シミュレーション実験の結果です。(a)エキスパート方策の速度と障害物距離の分布、(b)各手法の推論計算時間（100 ms制約に対して全手法が数ms以下）、(c)未知の操作者に対するコマンド予測誤差を示しており、Bayes-LRがOracleに迫る最高精度を記録しています。",
+     "caption": "Figure 6 . Simulated experiment results. (a) shows the average speed against average distance to the nearest obstacle to characterize the risk-sensitivity of the experts. (b) shows wall-clock time spent per prediction against the 100 ms control period. (c) shows the L2 error and its steering and velocity components between the predicted and executed commands. Bars show the mean and error bars $\\pm 1$ standard deviation across held-out episodes. Three panels of simulation results. Panel (a) is a scatter plot of the expert policies, with normalized average speed on the horizontal axis and one minus the normalized average distance to the nearest obstacle on the vertical axis. …",
+     "image": "details/2612.06236/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "7. Human Experiments",
+   "heading_ja": "被験者実験の結果：タスク成績は同等ながら、信頼と納得感が大幅に向上",
+   "summary_ja": "実機TurtleBot 4を用いた実験結果を報告します。RS-ToMパートナーは操作指令との乖離を有意に抑え、操作者のリスク感覚に合致していると知覚され、試行を通じた信頼構築を促進しました。",
+   "details_ja": "### 行動的一致度と主観的リスク適合度\n操作者の入力とロボットの予測コマンドとの不一致度（Action Disagreement）において、RS-ToMパートナー（平均0.34）はEUTパートナー（平均0.39）に対して有意に低い値を記録しました（$p = 0.060, \\eta_p^2 = 0.22$）。また、「アシストが危険すぎた/安全すぎた」という主観的リスク不適合度（$|\\text{SRA}|$）でも、RS-ToM（平均0.18）はEUT（平均0.40）より大幅に乖離が小さいと評価されました（$p = 0.072, \\eta_p^2 = 0.20$）。ロボットが操作者自身のリスク感覚に合わせたアシストを行えていることが主観・客観の両面で確認されました。\n\n### 信頼度（Trust）の動態\n全試行を通じた平均信頼度スコアは、RS-ToM群が0.74、EUT群が0.61と、RS-ToM群が有意に高くなりました（$p = 0.093, \\eta_p^2 = 0.17$）。さらに最も顕著な差が現れたのは「試行ごとの信頼度調整（Trust Adjustment）」でした（$p = 0.030, \\eta_p^2 = 0.31$）。EUTパートナーでは試行が進むにつれて信頼が低下していった（平均 $-0.017$）のに対し、RS-ToMパートナーでは試行を重ねるごとに信頼が向上（平均 $+0.016$）しました。\n\n### タスクパフォーマンス\nゴール到達時間や衝突回数については、両群の間で統計的な有意差は見られませんでした（到達時間はRS-ToMが平均3秒短縮、衝突回数はほぼ同等）。つまり、タスクの客観的成果（Performance）が変わらなくても、操作者の意図や好みに沿ったプロセス（Process）を踏むことで信頼が大きく向上することが実証されました。",
+   "figures": []
+  },
+  {
+   "heading": "8. Discussion",
+   "heading_ja": "考察：なぜパフォーマンスではなく「プロセスの納得感」が信頼を生むのか？",
+   "summary_ja": "実験結果から得られた学術的示唆と限界点を議論します。操作者のリスク感受性に寄り添うアプローチが、自動化システムへの信頼獲得においてプロセスレベルの重要な経路であることを強調しています。",
+   "details_ja": "### プロセスレベルの適合がもたらす信頼\n本研究の最も重要な示唆は、「タスクの達成結果（タイムや衝突回避）が同等であっても、ロボットの振る舞いプロセスが操作者のリスク選好に合致していれば信頼は劇的に高まる」という点です。リスクが存在する環境下では、操作者はロボットの挙動に対して脆弱性を感じています。そのため、自分自身の感覚（アクセルの踏み込み具合や障害物との間合い）を理解して動いてくれるパートナーに対して、自然と信頼が育まれると考えられます。\n\n### リスク傾向の測定に関する知見\n自己申告式の質問紙（RPS）と実走行から算出した行動的リスク指標（BRP）の相関は極めて低い（$r = 0.20$）ことが分かりました。RPSは操作者が「出したい速度」とは相関したものの、実際の障害物クリアランスとはほとんど相関しませんでした。遠隔操作のような身体的・運動的タスクでは、アンケートよりも実際の走行ログからリスク選好を測定する方がはるかに妥当であると言えます。\n\n### 本研究の限界\n- サンプルサイズが $N=14$（各群7名）と小規模であり、有意水準 $\\alpha = .10$ での評価である点。\n- コース難易度と遅延の順序が固定されていたため、試行後半における信頼の変化に疲労や学習効果が交絡している可能性がある点。\n- CPT以外のサブオプティマルな要因（単純な操縦の不慣れや遅延の誤認）もリスク選好の重みとして吸収されている可能性がある点。",
+   "figures": []
+  },
+  {
+   "heading": "9. Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "本研究の総括です。連続空間におけるリスク感受性心の理論（RS-ToM）を用いた遅延補償が、操作者の信頼を獲得する上で極めて有効であることを示し、今後の拡張の方向性を提示しています。",
+   "details_ja": "本論文では、通信遅延を伴う遠隔操作において操作者のリスク感受性を考慮した新しい遅延補償フレームワークを提案しました。連続空間向けに拡張したCPT-SACにより多様なリスク方策ライブラリを構築し、実行時にベイズ線形回帰で操作者のリスク選好を推定して現在の行動を予測、確信度ゲート付き共有制御で融合しました。\n\n被験者実験を通じて、提案手法はタスクの失敗率や所要時間を悪化させることなく、操作者の意図との一致度を高め、主観的なリスク感覚のズレを解消し、持続的な信頼関係を構築できることが示されました。今後は、より多様な遠隔操作ドメイン（マニピュレータの遠隔操作など）への適用や、より大規模な被験者群での検証が期待されます。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix B & C",
+   "heading_ja": "付録：フォワードモデルの学習詳細とハイパーパラメータ選定",
+   "summary_ja": "シミュレーションで比較された機械学習モデル（MLP, VAE, Transformer, VQ-BeT）の訓練設定、データ前処理、およびハイパーパラメータ探索の詳細について補足をまとめます。",
+   "details_ja": "### データセットと前処理\n合成操作者のロールアウトから得られた約479万ウィンドウのデータセットを作成しました。衝突で終了したエピソードも敢えてデータセットに残しています。衝突直前のデータを除外してしまうと、最もアグレッシブ（リスク追求的）な操作挙動が学習データから失われてしまうためです。各入力特徴量は標準化され、入力ウィンドウ長には過去 $n_d$ ステップ分の履歴が用いられました。\n\n### ハイパーパラメータの探索\nモデルのチューニングには4分割交差検証とは完全に分離された独立グループを用い、ランダムサーチを実施しました。特にVQ-BeTについては、コードブックサイズ $C=32$ や各種損失関数の重みなど40通りの設定を探索しました。十分にチューニングされた最新の深層学習モデルであっても、事前学習済み方策の出力をベイズ的に線形混合するシンプルな手法（Bayes-LR）の汎化性能には及ばないという結果は、実用上非常に示唆に富む知見です。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "通信遅延下の遠隔操作では、操作者が抱く「リスクの好み（慎重さ・大胆さ）」をロボット側が予測して合わせることが、信頼構築の決め手になる",
+  "累積プロスペクト理論（CPT）パラメータを変化させた強化学習方策群を用意しておけば、実行時はベイズ線形回帰による高速な重み推定だけで未知の操作者スタイルをほぼ完璧に補間できる",
+  "深層学習によるエンドツーエンドの行動予測モデルよりも、ドメイン知識に基づき多様性を持たせたエキスパート方策のベイズ混合の方が、データ効率・計算速度・予測精度のすべてで優れていた",
+  "自動化システムへの信頼は、タスク完了時間などの「結果（Performance）」だけでなく、操作者の感覚と一致しているかという「プロセス（Process）」に強く依存する"
+ ],
+ "limitations_ja": [
+  "被験者実験のサンプル数が14名と小規模であり、有意水準を $\\alpha = .10$ に設定しているため、より大規模な追試による検証が望まれる",
+  "操縦の不慣れや単純な操作ミスによる挙動の乱れもすべて「リスク感受性のパラメータ」として解釈・適合されてしまう可能性がある",
+  "行動的リスク傾向（BRP）の測定値が被験者間での相対比較にとどまっており、絶対的なCPTパラメータ空間との厳密な対応付けまではできていない"
+ ],
+ "keywords": [
+  "Teleoperation",
+  "Time Delay Compensation",
+  "Cumulative Prospect Theory",
+  "Theory of Mind",
+  "Shared Control",
+  "Human-Robot Trust"
+ ],
+ "id": "2612.06236",
+ "title": "Compensating for Time Delay in Risk-Sensitive Teleoperation",
+ "authors": [
+  "Mason O. Smith",
+  "Ash Srivastava",
+  "Chinmay Amrutkar",
+  "Wenlong Zhang"
+ ],
+ "date": "2026-12-06",
+ "group": "general",
+ "tags": [
+  "teleoperation",
+  "control",
+  "safety"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.HC"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.06236",
+ "pdf_url": "https://arxiv.org/pdf/2612.06236",
+ "summary_ja": "双方向ネットワーク遅延が存在する遠隔操作ロボットにおいて、オペレータのリスク選好を考慮して遅延を補償する制御手法を提案。オペレータが不確実な現在状態に対しリスク敏感な行動をとるとモデル化し、ロボット側が未遅延の行動を先回り予測することで、安全かつ高精度なタスク遂行を可能にした。",
+ "generated": "2026-12-06",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.06236"
+}
