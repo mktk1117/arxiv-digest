@@ -1,0 +1,138 @@
+{
+ "title_ja": "LoopDrive: 選択的ループ型Transformerによるコンパクトなエンドツーエンド自動運転",
+ "tldr_ja": "End-to-End自動運転の各モジュールに対して、重みを共有して繰り返し適用する「ループ型Transformer」の適用可否を検証し、認識と軌道生成のみを選択的にループ化することで、性能を落とさずにパラメータ数を半減させた研究です。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "LoopDriveの全体アーキテクチャ。画像認識エンコーダ（5ブロック中3つをループ）と軌道生成デコーダ（1ブロックをループ）の重みを共有・再帰実行する一方で、候補軌道の採点モジュール（Scorer）はあえて独立パラメータのまま保持しています。",
+  "caption": "Figure 2 : Overview of LoopDrive. LoopDrive loops DrivoR’s perception encoder and trajectory decoder. Left: the full pipeline. In the top row, patch tokens from each camera image and the corresponding camera registers pass through five blocks distilled from a pretrained ViT. All five blocks are adapted with LoRA, with their distilled weights kept frozen. The first and last blocks are applied once, while the middle three are applied repeatedly. The registers are then projected into the scene tokens $\\mathbf{S}$ . In the bottom row, the ego status is added to the trajectory queries to form $\\mathbf{z}_{0}$ . …",
+  "image": "details/2612.06316/F2.jpg"
+ },
+ "overview_ja": "End-to-End自動運転では、カメラ画像から周囲を認識し、走行軌道の候補を生成して評価する一連のパイプラインにTransformerが広く使われています。しかし、ViTの巨大化に伴ってパラメータ数や計算コストが膨らみ、車載コンピュータのリアルタイム要件に収めることが難しくなってきています。\n\nそこで著者らは、少数のブロックを繰り返し使い回す「ループ型Transformer（Looped Transformer）」に注目しました。層を深く積み上げる代わりに、同じブロックを再帰的に適用して計算を深めるアプローチです。しかし、自動運転パイプラインのすべてのモジュールを一律にループ化してよいのでしょうか？\n\n強力な自動運転ベースラインであるDrivoRを対象に検証したところ、驚くべき非対称性が明らかになりました。「認識」と「軌道生成」はループ化することでパラメータと計算量を大きく削減しつつ性能を維持できましたが、「軌道採点（スコア付け）」をループ化するとかえって性能が低下してしまったのです。認識や生成は特徴量を反復的に洗練（refine）する処理ですが、採点は複数の独立した安全性チェックを行うため、単一ブロックの反復には向いていないためです。\n\nさらに、事前学習済みViTをループ化する際、直接ファインチューニングするのではなく、一度ImageNet上で蒸留した後にLoRAで運転タスクに適応させる2段階学習が不可欠であることも突き止めました。こうして完成した「LoopDrive」は、ベースラインと比べてパラメータ数を48%、計算量を16.5%削減しながら、NAVSIMやHUGSIMなどの主要ベンチマークで同等以上の走行スコアを達成しています。",
+ "contributions_ja": [
+  "自動運転パイプラインの認識・軌道生成・採点の各モジュールにおけるループ化の向き不向きを解明し、認識と生成のみをループ化する「選択的ループ」の有効性を示した。",
+  "事前学習済みViTをループ型エンコーダへと変換するため、ImageNetでの知識蒸留と運転データによるLoRA適応を組み合わせた2段階学習法を提案した。",
+  "推論時に追加の再学習なしでループ回数を動的に変更し、計算量と精度のトレードオフを調整可能にした。",
+  "NAVSIM-v1/v2や閉ループシミュレータHUGSIMにおいて、パラメータ数をほぼ半減させながら従来と同等以上の走行性能を実証した。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "すべてのモジュールをループ化してはいけない？",
+   "summary_ja": "車載システムでのリアルタイム動作に向けて、層を共有して再帰的に実行するループ型Transformerの適用を検討しました。その結果、特徴量を段階的に洗練する認識と軌道生成はループ化と相性が良い一方、多様な観点で候補を識別する採点モジュールはループ化すると性能が落ちることが分かりました。",
+   "details_ja": "自動運転のプランナーは近年ますます巨大化しており、ViT-LやViT-Hといった重い画像バックボーンが使われるようになっています。しかし、車載システムの限られた計算リソースでリアルタイムに動かすには、モデルサイズと推論コストの削減が避けて通れません。\n\nこの課題に対し、自然言語処理や画像認識で成果を上げている「ループ型Transformer」が有望な選択肢になります。これは新しい層を追加するのではなく、1つのブロックを繰り返し呼び出して計算ステップを進める仕組みです。しかし、自動運転システムの中には役割の異なるモジュールが混在しています。どのモジュールならループ化しても性能が落ちないのでしょうか？\n\n著者らが調査した結果、重要な発見が得られました。それは「すべてのモジュールをループ化すべきではない」ということです。画像から大域的な文脈を抽出する「認識」や、候補軌道を少しずつ更新する「軌道生成」は、同じ文脈を参照しながら特徴量を反復的に磨き上げる（refineする）処理なので、ループ構造と抜群の相性を示します。しかし、生成された候補軌道を評価する「採点（スコア付け）」は、似たような軌道同士のわずかな違いを見分け、衝突や車線逸脱など異なる安全基準を同時に判定する必要があります。ここに同じブロックを使い回す反復処理を当てはめると、かえって判定精度が鈍ってしまうのです。\n\nさらに、事前学習済みViTを直接ループ構造にして自動運転データで学習させようとすると、元の優れた視覚表現が崩れて性能が出ないという問題も見つかりました。これらを解決するために設計されたのが、本研究の「LoopDrive」です。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "効率化のトレンドとループ型ネットワークの系譜",
+   "summary_ja": "End-to-End自動運転におけるモデル大型化の課題と、それに対する従来の効率化アプローチを整理しました。また、重み共有によってモデルを軽量化するループ型Transformerの先行研究を踏まえ、本研究が自動運転の各構成要素に対してその効果を初めて体系的に検証した位置づけを明らかにしています。",
+   "details_ja": "### End-to-End自動運転の進化と効率化\n近年のEnd-to-End自動運転（NAVSIMベンチマークなど）では、事前学習済みViTによる画像エンコーダ、軌道候補を生成するデコーダ、そしてPDM（Predictive Driver Model）指標に基づいて候補をランク付けするスコアラーという3段構成が主流です。しかし、性能向上に伴ってモデル規模は膨れ上がり、計算負荷の増大が深刻化しています。これまでの軽量化の取り組みとしては、タスクの並列化、トークンの間引き・マージ、軽量バックボーンの採用などが行われてきましたが、ネットワークの深さ方向でパラメータを共有するアプローチは十分に探求されていませんでした。\n\n### ループ型Transformerの先行研究\nループ型Transformerは、Universal TransformerやALBERTのように、1つのブロックを繰り返し呼び出すことで深さを稼ぐ手法です。近年の視覚分野でも、3D再構成（RAPTORなど）や画像生成において、層を積み重ねたモデルと同等の表現力を少数のループブロックで実現できることが示されてきました。しかし、自動運転のように「認識」「生成」「採点」という性質の異なるサブタスクが連動するパイプライン全体に対し、ループ化をどう適用すべきかを体系的に調査した研究はこれまで存在しませんでした。\n\n### 事前学習モデルのループ化手法\n既存の事前学習済みViTをループ型モデルへと作り直すアプローチとしては、アダプタの付加や知識蒸留が知られています。本研究ではRAPTORの知見を参考に、ImageNet上でDINOv2から特徴量を蒸留した上で、運転タスクへとLoRAを用いて適応させる堅牢なアプローチを採用しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "LoopDriveの構造と2段階学習戦略",
+   "summary_ja": "ベースラインであるDrivoRを元に、認識エンコーダと軌道生成デコーダのみをループ化し、採点部は独立ブロックを残すアーキテクチャを提案しました。また、推論時にステップ数を動的に変えられる時間間隔条件付けと、蒸留後にLoRAで適応させる2段階学習を導入しています。",
+   "details_ja": "### 3.1 基礎となるベースライン（DrivoR）\n本研究は、強力な生成・選択型プランナー「DrivoR」をベースにしています。DrivoRは4台のカメラ画像と自車状態を入力とし、$M=64$本の4秒間（8ポーズ）の候補軌道を生成、それらに点数をつけて最も良い軌道を実行します。構成モジュールは、(1) 12ブロックのDINOv2 ViT-Sからなる認識エンコーダ、(2) 4ブロックの軌道生成デコーダ、(3) 4ブロックの軌道スコアラーの3つです。\n\n### 3.2 運転モジュールごとの選択的ループ化\nこれら3つのモジュールはすべて同じ形式のTransformerブロックでできていますが、著者らはその役割の違いに着目して仮説を立てました。(1)認識と(2)生成は反復的な特徴洗練に適しているためループ化が機能するが、(3)採点は多角的な判断基準を分離して評価する必要があるためループ化には向かない、という仮説です。実験の結果この仮説が裏付けられたため、LoopDriveではエンコーダとデコーダのみをループ化し、スコアラーは独立パラメータ（Untied）のまま残す構成に決定しました。\n\n### 3.3 ループ構造と2段階学習戦略\nループ化にあたっては、推論時に計算量を自由にコントロールできる工夫を取り入れています。\n\n- **時間間隔条件付け（Interval Conditioning）**: ブロックを$K$回適用する際、ステップ番号そのものではなく、区間 $[t_k, t_{k+1}] = [k/K, (k+1)/K]$ の埋め込み表現を使ってチャネルごとのスケーリング係数 $\\boldsymbol{\\alpha}$ を生成します。これにより、単一の重みで任意の反復回数 $K$ に滑らかに対応できるようになります。\n- **可変ステップ学習**: 学習時、反復回数 $K$ を毎回ランダムにサンプルすることで、推論時にユーザーが計算リソースに応じて反復回数を柔軟に変更できるようにします。\n- **第1段階（蒸留）**: 12層のViT-Sを5つのブロックに集約します。最初と最後の層はループさせず（$K_1=K_5=1$）、中間の3ブロックを繰り返し適用します。これを凍結したDINOv2を教師としてImageNet上で蒸留し、中間状態と出力の一致度を高めます。\n- **第2段階（運転適応）**: 蒸留したエンコーダの重みと時間埋め込みを完全に凍結したまま、LoRA（ランク32）を挿入して自動運転データでEnd-to-End学習します。デコーダ（1ブロックを $K_{\\text{traj}}$ 回ループ）とスコアラーはゼロから学習させます。この「凍結＋LoRA」により、蒸留で得た豊かな視覚特徴を破壊することなく、運転特有のシーン表現を獲得できます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "LoopDriveの詳細構造。左側では認識エンコーダ（中間の3ブロックをループ）と軌道デコーダ（1ブロックをループ）の接続を示し、右側では時間間隔条件付けによって動的にスケール $\\boldsymbol{\\alpha}$ を変化させる各ブロックの内部構成を示しています。",
+     "caption": "Figure 2 : Overview of LoopDrive. LoopDrive loops DrivoR’s perception encoder and trajectory decoder. Left: the full pipeline. In the top row, patch tokens from each camera image and the corresponding camera registers pass through five blocks distilled from a pretrained ViT. All five blocks are adapted with LoRA, with their distilled weights kept frozen. The first and last blocks are applied once, while the middle three are applied repeatedly. The registers are then projected into the scene tokens $\\mathbf{S}$ . In the bottom row, the ego status is added to the trajectory queries to form $\\mathbf{z}_{0}$ . …",
+     "image": "details/2612.06316/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "ベンチマーク評価とアブレーション：半分のサイズで同等以上の走り",
+   "summary_ja": "NAVSIM-v1/v2および実写型閉ループシミュレータHUGSIMで評価を行いました。LoopDriveはDrivoRと比較してパラメータ数を48%、GFLOPsを16.5%削減しながら、すべてのベンチマークで同等以上の性能を達成し、アブレーションによって各設計判断の妥当性が実証されました。",
+   "details_ja": "### 4.1 エンコーダ蒸留の検証\nImageNetでの蒸留実験において、ブロックを連続した層ごとにまとめる構造が、交互に配置する構造よりも優れていることが確認されました。また、最初と最後の層をループの外に出す構成が最も高い精度を示しました。デフォルト設定である総ステップ数 $K_{\\text{enc}}=10$ において、元のDINOv2教師モデルとほぼ同等の特徴再現性（$R^2=0.80$）を維持しつつ、計算量を1/6削減できています。\n\n### 4.2 主要ベンチマークでの結果\n- **NAVSIM-v1**: 追加データなしの設定において、LoopDriveはPDMSスコア93.8を記録し、DriveSuprim（93.5）を16倍以上少ないパラメータと21.9%少ない計算量で上回りました。ベースラインのDrivoR（21M vs 40Mパラメータ）に対しても同等以上のスコアを達成しています。\n- **HUGSIM（閉ループ評価）**: 未知環境のゼロショット閉ループ走行において、平均ルート完走率（RC）51.3、ドライビングスコア（HD-Score）37.3を達成し、DrivoR（RC: 49.8, HD-Score: 35.7）を上回る頑健性を示しました。\n- **NAVSIM-v2**: 視点変化を加えた難関ベンチマークでも、追加データなしで最高スコアとなるEPDMS 48.6を記録しました。\n- **効率性**: 単一PPU上での推論において、ピークメモリは480 MiBから403 MiBへと低下し、93 PDMSを超えるモデル群の中で最も軽量なパラメータ数を誇ります。\n\n### 4.3 アブレーション研究で判明したこと\n- **どのモジュールをループ化すべきか**: エンコーダとデコーダの両方をループ化したモデルが最も高いスコア（91.5）を記録しました。一方でスコアラーまでループ化すると、パラメータは18Mまで減るもののスコアは90.9へと明確に低下しました。\n- **2段階学習の必然性**: 蒸留を行わずに直接ViTから初期化してLoRA適応したモデルは87.5までスコアが落ちました。また、蒸留後のエンコーダを全結合ファインチューニングすると89.5にとどまり、凍結＋LoRAの組み合わせ（91.5）が最適であることが裏付けられました。\n- **ステップ数の影響**: 推論時のエンコーダ反復回数は10回で精度がほぼサチュレーションします。一方でデコーダのループ回数は、回数が少ないと候補軌道が人間の走行ラインから大きく乖離し、反復を重ねることで徐々に安全な軌道へと洗練されていく様子が確認されました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "推論時のループ回数と性能の関係。左上グラフではエンコーダの反復が10回付近で飽和することを示し、右上では学習範囲外（5回や20回）になると特徴マップが崩壊する様子が分かります。下段ではデコーダの反復回数を増やすほど（1回→8回）、生成される軌道（赤線）が人間の軌道（青破線）へと綺麗に洗練されていく過程を示しています。",
+     "caption": "Figure 4 : Loop count versus accuracy. Left: navval PDMS as the number of encoder loops (top, decoder fixed at 8) or decoder loops (bottom, encoder fixed at 10) is varied at test time; the red dot marks the default. Right: the front-camera feature map of the looped encoder (PCA of the patch tokens, with the $R^{2}$ to the DINOv2 features) and the trajectory (red) against the human trajectory (blue dashed) for three scenes, with the scene PDMS in the corner. “1 loop per block” means 5 total encoder loops.",
+     "image": "details/2612.06316/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "End-to-End自動運転におけるループ型Transformerの有効性を検証し、モジュールの計算役割に応じた「選択的ループ化」という設計指針を確立しました。今後は時系列入力やマルチモーダル統合、シーンに応じた動的な計算量割り当てへの発展が期待されます。",
+   "details_ja": "本研究では、自動運転プランナーの各モジュールに対してループ型アーキテクチャを適用した際の影響を体系的に明らかにしました。特徴量を段階的に研ぎ澄ます「認識」と「軌道生成」にはループ化が絶大な効果を発揮する一方で、微妙な差異を多角的に評価する「採点」には不向きであるという洞察は、今後のコンパクトな自動運転モデル設計において極めて実用的な原則となります。\n\n提案手法のLoopDriveは、性能を犠牲にすることなくモデルサイズをほぼ半減させ、推論時の計算量と精度の動的なトレードオフも可能にしました。今後の展望としては、カメラ以外のLiDAR等のセンサ統合、時系列フレームを扱うモデルへの拡張、さらにはシーンの難易度に応じて反復回数を自動的に調整する「ファスト＆スロー思考」のような動的推論メカニズムの実現が挙げられています。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：なぜ採点器はループ化できないのか？LoRAが必要な理由は？",
+   "summary_ja": "付録では、スコアラーをループ化した際に性能が低下する詳細なメカニズム（安全性チェックの汎化性低下）や、蒸留後にLoRAを使うことで物体検出と運転特有表現の両立ができる理由、そしてループ回数を変えた際の挙動が深く分析されています。",
+   "details_ja": "### なぜスコアラーのループ化は失敗するのか？（Appendix F）\n同じ候補軌道プールを使い、独立ブロック版とループ版のスコアラーで比較を行いました。その結果、直進進捗（EP）の予測精度は同等だったものの、衝突（NC）や走行可能領域逸脱（DAC）といった「安全性チェック」の精度がループ版で軒並み低下していました。自動運転の採点式では安全指標が掛け算されるため、1つでも見誤ると総合スコアがゼロ点になってしまいます。訓練データ上ではループ版も学習できていたことから、独立した層を持つことで獲得できていた「未知のシーンに対する安全性判定の汎化能力」が、単一ブロックの共有によって損なわれてしまったことが判明しました。\n\n### なぜ蒸留後にLoRAが必要なのか？（Appendix E）\n線形プローブ分析を行ったところ、エンコーダを完全凍結した場合はDINOv2由来の車両検出能力（AP 0.79）を維持できるものの運転予測誤差が大きく（ADE 2.50m）、逆にフルファインチューニングすると軌道予測は改善する（ADE 2.14m）代わりに車両検出APが0.67まで激落してしまいました。LoRAを採用することで、視覚特徴（AP 0.79）を保ちつつ運転タスクへの適応（ADE 2.12m）を両立できることが可視化によって証明されました。\n\n### 軌道デコーダのループが効く理由（Appendix I）\nループ型デコーダは、最良の候補軌道のスコアを引き上げるのではなく、「道路外に出てしまうような粗悪な軌道を候補プールから綺麗に排除する」効果があることが分かりました。特に急カーブや狭い道路などの難所において、独立ブロック版は全滅（すべてスコア0）してしまうケースがあるのに対し、ループ版は反復的な修正によって道路内に留まる軌道を生き残らせることができています。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "運転データ学習後のエンコーダ特徴量の比較。上段のPCAマップおよび下段のプローブ結果から、フルファインチューニングでは車両検出能力が失われているのに対し、LoRA（中央）はDINOv2本来の豊かな物体認識特徴をしっかり保持していることが分かります。",
+     "caption": "Figure 5 : Patch features after driving training. Top: PCA of the final front-camera patch tokens, with patch $R^{2}$ to the DINOv2 teacher. Middle and bottom: vehicle and drivable-area probe maps (ground truth on the left, AUC below).",
+     "image": "details/2612.06316/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "難関シーンにおける候補軌道の比較。独立パラメータのデコーダ（Untied）はカーブなどで全候補が道路を外れてスコア0になってしまうのに対し、ループ型デコーダ（LoopDrive）は反復洗練によって車道内に収まる軌道をしっかり生成できています。",
+     "caption": "Figure 6 : Hard navval scenes. Candidates are colored by PDMS; the bold line is the scorer’s selection. Every candidate of the untied decoder scores 0, while LoopDrive keeps a few candidates that stay on the road.",
+     "image": "details/2612.06316/F6.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "自動運転モデルをループ化する場合、特徴量を反復的に洗練する「認識」や「軌道生成」には極めて有効だが、多角的な判断が求められる「採点」は独立パラメータを残すべきである。",
+  "事前学習済みViTをループ型モデルへ落とし込む際は、直接の適応ではなく「汎用データセットでの蒸留」→「凍結＋LoRAによる運転適応」の2段階アプローチが性能維持の鍵となる。",
+  "時間間隔条件付け（Interval Conditioning）を導入してステップ数をランダム化して学習させることで、モデルを再学習することなく推論時の計算量と精度のバランスを後から調整できる。",
+  "反復的な軌道生成デコーダは、最高性能の軌道を伸ばすというよりも「致命的な失敗軌道を候補から取り除く」効果が高い。"
+ ],
+ "limitations_ja": [
+  "静的な4カメラ画像入力のみを対象としており、動画や時系列フレーム、LiDARなど他のセンサモダリティへの適用性はまだ検証されていない。",
+  "推論時にシーンの難易度に応じてループ回数を動的に切り替える（適応的計算）仕組みが検討されているものの、シーン難易度の推定が難しく、現状は固定ステップ数での運用にとどまっている。",
+  "学習時にステップ数をランダムに変化させるため、固定ステップのモデルと比べて収束に必要なエポック数が増加してしまう。"
+ ],
+ "keywords": [
+  "Autonomous Driving",
+  "Looped Transformers",
+  "Knowledge Distillation",
+  "LoRA",
+  "Motion Planning",
+  "Model Compression"
+ ],
+ "id": "2612.06316",
+ "title": "LoopDrive: Compact End-to-End Autonomous Driving with Selectively Looped Transformers",
+ "authors": [
+  "Haodi Weng",
+  "Bohan Li",
+  "Tong Zhao",
+  "Dongcheng Luo",
+  "Zhenxin Diao",
+  "Xiwu Chen",
+  "Feiyang Tan",
+  "Hangning Zhou",
+  "Hao Zhao"
+ ],
+ "date": "2026-12-06",
+ "group": "general",
+ "tags": [
+  "autonomous-driving",
+  "perception",
+  "planning"
+ ],
+ "categories": [
+  "cs.CV",
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.06316",
+ "pdf_url": "https://arxiv.org/pdf/2612.06316",
+ "summary_ja": "Transformerブロックを再利用するループ構造を認識・軌道生成・軌道評価モジュールに導入し、モデルサイズと推論コストを大幅に削減したエンドツーエンド自動運転手法LoopDriveを提案。認識と軌道生成にループを適用することで、高い走行性能を維持したままリアルタイム配備を可能にした。",
+ "generated": "2026-12-06",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.06316"
+}
