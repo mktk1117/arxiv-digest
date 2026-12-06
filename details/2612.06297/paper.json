@@ -1,0 +1,152 @@
+{
+ "title_ja": "RoboLINE: 主観視点人間動画から学ぶインタラクション考慮型ナビゲーション",
+ "tldr_ja": "目的地へ移動しながら話しかけてきた人へ自然に視線を向ける「対話配慮型ナビゲーション」を、一人称視点の人狂行動ビデオから模倣学習と強化学習で実現したフレームワークです。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "RoboLINEのシステム全体像です。3D実体知覚と音響定位から発話者を捉えて「注視制御」を予測し、目的地への移動と振り向き動作をフロー照合で両立させ、ロボットの安全な離散動作へ変換します。",
+  "caption": "Figure 2 : Framework overview. RoboLINE consists of (a) spatially grounded entity-aware perception encoding egocentric video and spatial audio into 3D visual and audio entity tokens; (b) an interaction module identifying active speakers and forecasting target gaze as timed Look controls; (c) a conditional action module generating future root–head trajectories via human-video imitation and real-to-sim post-training (Sec. 3.6 ); and (d) retargeting and robot control mapping predicted motions and Look controls to robot actions.",
+  "image": "details/2612.06297/F2.jpg"
+ },
+ "overview_ja": "人と共存する環境で働くヒューマノイドロボットには、周囲の人を単なる障害物として避けるだけでなく、話しかけられたら移動を続けつつ自然に相手へ向き直るような振る舞いが求められます。しかし、移動と会話相手への注視を両立させることは簡単ではありません。人が集まる日常空間のマルチモーダルな相互作用をシミュレータ上で精緻に再現するのは難しく、人間の行動ログをそのまま真似しようとすると、「歩行のための首振り」と「人に向けた首振り」が混ざり合って学習が難しくなるためです。\n\nそこで著者らは、一人称視点の人間の行動映像と空間音響から対話配慮型ナビゲーションを学ぶ枠組み「RoboLINE」を提案しました。発話者を特定して「いつ・どこを向くか」という期限付きの注視制御信号を切り出して動作生成モデルに与えることで、移動と対話の関心をうまく分離しています。さらに、人間とロボットの身体構造や安全マージンの違いを埋めるため、実環境を再現したシミュレータ上で実対シミュレーション強化学習を行い、安全な衝突回避行動を後学習させました。\n\n未知の環境やゼロショットの評価実験において、RoboLINEは話しかけられて一時停止や旋回を行っても周囲の歩行者と衝突せず、高い到着率と効率的な経路移動を達成しました。単一GPU上で知覚から動作生成までを低遅延でストリーミング動作させられることも実証されています。",
+ "contributions_ja": [
+  "ナビゲーションの目的地に向かいながら、発話者へ自然な反応時間内に向き直る「対話配慮型ナビゲーション」を初めて定式化しました。",
+  "人間の視線移動を「期限付き注視制御」として移動から分離し、一人称視点動画から模倣学習するマルチモーダル基盤RoboLINEを構築しました。",
+  "人間とロボットの身体差を埋めるため、実環境映像から再構成したシミュレーション上で強化学習を行う後学習パイプラインを提案しました。",
+  "未知シーンやゼロショット環境において、衝突回避・経路効率・発話者への向き直りのすべてで既存手法を上回る最高性能を達成しました。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "移動しながら人と向き合う：対話配慮型ナビゲーションへの挑戦",
+   "summary_ja": "日常生活空間で動くロボットには、安全な目的地移動と、話しかけてきた相手に遅れず向き直る対話能力の両立が求められます。本章ではこの課題を「対話配慮型ナビゲーション」として定式化し、直面する3つの壁とそれを解決するRoboLINEの概要を提示します。",
+   "details_ja": "ロボットが家庭やオフィスで活躍するには、指示通りの移動や操作だけでなく、動的な対人インタラクションが欠かせません。しかし従来のナビゲーション研究は人を単なる動的障害物として避けるものが多く、逆にロボットの注視や会話を扱う研究は台座が静止している設定が中心でした。ロボットが自律移動しながら生身の人とやり取りするには、「目的地へ向かう移動」と「会話相手へ身体や視線を向ける動作」を同時に制御する必要があります。\n\nここには3つの大きな壁があります。第1に、人間同士の日常的な視覚・音響ダイナミクスをシミュレーション環境でリアルに再現することは極めて難しいため、実世界の人間の一人称視点ログから学ぶ必要があります。第2に、人間の行動ログには「歩行方向を確認するための首振り」と「人を見るための首振り」が混ざり合っており、単純な模倣では区別がつきません。第3に、人間とロボットでは足回りの機構や安全マージンが異なるため、人間の動作をそのままロボットに適用すると衝突のリスクが生じます。\n\nRoboLINEはこれらを解決するため、3D空間に根ざした実体知覚と空間音響から発話者を特定し、反応期限を伴う「注視制御」を生成して動作生成モデルに条件付けします。さらに人間動作からの模倣学習、難所データでの微調整、シミュレータでの強化学習という多段階の学習を通じて、ロボット実機で安全に実行できる制御を実現しています。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "人混み回避と会話注視をつなぐ、新しいロボット制御の系譜",
+   "summary_ja": "ソーシャルナビゲーション、人間の動画からの模倣学習、音響視覚対話モデリングという先行研究の動向を整理します。本研究は、移動計画と時間制約のある発話者への向き直りを統合して学習する点で従来手法と明確に一線を画しています。",
+   "details_ja": "関連する研究領域は大きく3つに分かれます。\n\n### ソーシャルナビゲーション\n従来の社会的人間回避ナビゲーションでは、幾何的な通行可能領域や人間の占有予測マップをもとに経路を計画してきました。近年はフローマッチングや強化学習を用いて人間の歩行マナーに合わせた軌道を生成する手法も登場しています。しかしこれらは周囲の人々を「避けるべき対象」とみなしており、移動中に相手へ関心を向ける対話的行動は考慮されていません。\n\n### 人間の動画からの行動学習\nウェアラブルカメラで撮影された人間の一人称視点データから、注視や手先の軌跡をロボットへ模倣させる研究が盛んに行われています。ヒューマノイドへのリターゲティング技術も進歩していますが、多くは障害物の走査や物体操作時の注視を対象としており、会話への配慮と全身移動を同時に扱ったものはありませんでした。\n\n### 音響視覚知覚と対話的視線制御\nマイクアレイやバイノーラル音声を用いて音源や発話者を定位し、ロボットの首を向ける研究は以前から存在します。しかしそれらの多くはロボットがその場に静止している前提か、ルールベースで首と足回りのプランナを別個に動かす構成でした。RoboLINEのように、3D物体追跡と空間音響を結びつけ、反応期限付きの注視制御をエンドツーエンドに近い形で移動生成に組み込んだ手法はこれまで存在しませんでした。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "RoboLINEの仕組み：知覚・対話予測・動作生成の多段階パイプライン",
+   "summary_ja": "3D実体知覚、空間音響からの注視予測、フローマッチングによる軌道生成、そしてシミュレーション上での強化学習という4つの要素でシステムを構築しています。これにより、人間の動作ログから安全で対話的なロボット動作を獲得します。",
+   "details_ja": "RoboLINEは、一人称カメラ映像、空間音響、過去の動作履歴、そして目的地を受け取り、将来2秒間のルート（腰）と頭部の動作軌道を予測します。\n\n### 3.1〜3.2 空間接地された実体知覚（図F4）\n安全な移動には、障害物や人間がどこにいてどう動いているかを把握し続ける必要があります。視覚トークナイザは過去20フレーム（10Hzで2秒分）のRGB画像から、DirectSAMとByteTrackを用いて最大50個の物体追跡トラックを抽出します。UniDepthによる深度情報とDINO特徴量を組み合わせ、各実体の3D位置と外観を表現するトークンを作ります。静止した背景や家具は静的クラスタとしてまとめ、人間などの動的物体は時間トランスフォーマで追跡します。音響側ではSceneBindの音響ブランチを用い、バイノーラル音声から音源の方向と距離を推定し、装着者自身の声か外部の発話者かを分類します。\n\n### 3.3 対話モジュール（図F5）\n話しかけられた際、ロボットは自然な反応時間（0.5秒以内）で相手を向く必要があります。音声認識テキストと空間音響特徴をゲート機構で統合し、過去の頭部回転履歴と合わせてトランスフォーマに入力することで、0.25秒後および0.5秒後の目標視線方向（ヨー・ピッチ角）を予測します。この連続的な視線予測を人物追跡トラックに照合（Person grounding）させ、向き直るべき目標方向と反応期限からなる「注視制御信号」を発行します。\n\n### 3.4 条件付き動作生成モジュール（図F6）\n将来2秒間の動作軌道は、条件付きフローマッチングモデルによって生成されます。ナビゲーションの目的地、視覚・音響コンテキスト、そして先ほどの注視制御信号を条件として与えます。注視制御を「全軌道の追従」ではなく「期限付きの重要イベント」として与えることで、移動方向と首振りの分離が可能になります。学習時は直進すると衝突するような「難所ケース」を重点的にファインチューニングし、回避能力を高めています。\n\n### 3.5〜3.6 リターゲティングと安全のためのシミュレーション後学習\n首の自由度を持たないヒューマノイドロボット（Unitree G1など）への適用を考慮し、生成された軌道を並進と旋回の離散アクションへ変換します。注視制御が要求された際は、反応期限に間に合うよう一時的に並進を止めてその場で旋回するスケジュールを組みます。しかし人間の動作をそのまま真似るとロボット特有の旋回制限や安全マージンが不足するため、Habitatシミュレータ上で実環境を再構成し、Flow-GRPOを用いた強化学習で後学習を行います。衝突ペナルティと目的地到達報酬を与えることで、ロボットの制約下でも安全に移動を完遂できるように仕上げています。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "視覚トークナイザの詳細構造です。2D領域分割と物体検出を統合して3D空間へ逆投影し、時間・実体間トランスフォーマを経て動的・静的トークンを生成します。",
+     "caption": "Figure S1 : Visual tokenizer for spatially grounded entity-aware perception (Sec. 3.2 ). (a1–a2) Region tracks and per-frame feature fusion in $\\mathcal{F}_{t}$ . (a3–a4) Temporal and Cross-track encoders. (a5) Scene (blue), Dynamic (gold), and Static (green) tokens before and after PCA on DINO appearance (purple). (a6) Training-only reconstruction heads.",
+     "image": "details/2612.06297/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "対話モジュールの流れです。空間音響とテキストを融合して将来の視線を予測し、人物トラックへ接地させて期限付き注視制御を発行します。",
+     "caption": "Figure S2 : Spatial audio, gaze forecast, and timed Look control (Secs. 3.2 , 3.3 , 3.5 ). (b1) Given frozen M2D-CLAP [ 59 ] features, SceneBind selects an external speech slot by role and confidence. (b2) A gated residual fuses spatial audio with causal Parakeet–T5 features on steps with transcribed words ( $4$ Hz). (b3) Audio–text tokens and past head rotations condition two gaze queries at $+0.25$ and $+0.5$ s. (d) Person grounding uses observed human tracks to form $\\mathbf{c}_{t}=(\\mathbf{d}_{t},\\delta_{t})$ for the action module and robot controller. The controller acquires the heading, holds through the deadline, then resumes navigation.",
+     "image": "details/2612.06297/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "条件付き動作モジュールの詳細です。知覚情報や注視制御をクロスアテンションで取り込み、フローマッチングによって将来の動作チャンクをデノイズ生成します。",
+     "caption": "Figure S3 : Conditional action module (Sec. 3.4 ). (c1) Context self-attention encodes visual and audio–text–pose tokens as keys and values. (c2) Five past poses and $20$ noisy future poses form the motion queries, conditioned on $\\mathbf{g}_{t}$ , up to two Look controls $\\mathbf{c}_{t}$ , and flow step $u$ . (c3) After pose self-attention, the future queries cross-attend to the encoded context. (c4) The velocity head predicts the flow field $v_{\\theta}$ over $20$ future $12$ -D root–head states. Reverse Euler integration from noise yields the motion chunk $\\hat{\\mathbf{A}}_{t+1:t+H}$ .",
+     "image": "details/2612.06297/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実験結果：向き直りながらの衝突回避で最高性能を達成",
+   "summary_ja": "未知の環境やゼロショット設定において、注視制御を伴うナビゲーション性能を検証しました。RoboLINEは旋回停止による他者との衝突を回避し、高い到達率を維持するとともに、リアルタイムで動作可能な推論速度を実証しています。",
+   "details_ja": "評価は、未知の室内シーンを含むNymeria Unseen、多人数会話のRL-R CHAT、そしてMatterport3Dを用いたSocial-MP3D Zero-shotの3つのベンチマークで行われました。\n\n### 注視制御下でのナビゲーション性能（4.3節、図F3・図F7）\nすべての手法に共通の注視旋回スケジュールを与えて比較しました。注視制御のない従来モデル（FalconやSocialNav-Mapなど）は、歩行中に突然立ち止まって首を振ると、近づいてくる歩行者と衝突してしまい、到達成功率（SR）が大きく低下しました（Social-MP3DでSocialNav-Mapが-6.66ポイント、Falconが-16.96ポイントの低下）。これに対しRoboLINEは、注視旋回が起きることを織り込んだ軌道を計画するため、旋回後もスムーズに歩行者を回避し、Nymeria Unseenで+0.06ポイント、Social-MP3Dで-1.39ポイントの低下にとどまる極めて頑健な結果を示しました。全ベースラインを上回るSRと経路長考慮の成功率（SPL）を達成しています。\n\n### 対話とナビゲーションの統合評価（4.4節、図F8）\nRL-R CHATでの発話者同定において、空間音響を除くと発話者検出のF1スコアが67.04%から10.35%へと崩壊し、音響情報の重要性が確認されました。また、音響定位のみを行う既存手法（SELDnet）では会話の交代を先読みできず、将来の視線予測精度が大きく劣ります。Nymeria Unseenでのエンドツーエンド評価では、予測された注視制御を組み込むことで、発話者への向き直り率（Human@15°）が+26.14ポイント向上し、目的地到達率も向上しました。\n\n### アブレーションと推論効率（4.5節）\n画像全体から抽出したDINO特徴を用いる構成では実環境からシミュレーションへの転移でSRが2.77ポイント低下したのに対し、提案手法の実体トークナイザは3D空間で構造化されているため0.29ポイントの低下にとどまりました。また多段階学習の効果として、難所ファインチューニングで+4.31ポイント、シミュレーション強化学習で+8.28ポイントのSR向上が確認されています。単一のNVIDIA H100 GPUにおいて、知覚は10FPS以上、注視予測は約102ms、2秒分の動作生成は0.45秒で完了し、車載エッジコンピュータのメモリ枠にも収まる実用的な計算効率を達成しています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "Nymeria Unseenでの定性比較です。途中で注視旋回を挟んだ際、他手法が歩行者に衝突するのに対し、RoboLINEは人物を認識して安全に回り込んで目的地へ到着しています。",
+     "caption": "Figure 3 : Qualitative navigation on Nymeria Unseen. Top: static region tracks ( R ), dynamic tracks ( H ), and top-down map with Look control and rollout trajectories. Bottom: rendered egocentric views including frames at $+0.2$ s and $+0.5$ s ( $10$ Hz frames for $+0.25$ s/ $+0.5$ s Look deadlines). Falcon and SocialNav-Map collide with the left person, while Ours routes around them safely.",
+     "image": "details/2612.06297/F3.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "狭いキッチン環境での回避動作です。RoboLINEは静的・動的障害物のトラックを捉えて隙間をすり抜けますが、比較手法は家具への接触やスタックを起こしています。",
+     "caption": "Figure S5 : Additional qualitative navigation in clutter on Nymeria Unseen (complementing Sec. 4.3 of the main paper). Top: recorded ( Real ) and rendered ( Simulation ) views, forecasted Gaze control , and top-down navmesh showing static region tracks ( R ), dynamic tracks ( H ), trajectories ( Ours , Falcon , SocialNavMap ), and Falcon ’s collision ( Static contact ). Bottom: rollout views (including $+0.20$ s and $+0.50$ s frames), where RoboLINE (Ours) reaches the goal ( Arrived ), Falcon hits a nearby obstacle ( Collision ), and SocialNav-Map stalls until the step limit ( Timeout ).",
+     "image": "details/2612.06297/F7.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "RL-R CHATにおける会話交代時の視線予測です。発話者が切り替わる際、頭部の物理的な回転に先んじて音響と視覚から素早く視線方向を予測できていることが分かります。",
+     "caption": "Figure S6 : Qualitative active-speaker detection and gaze forecasting on RL-R CHAT (Sec. 4.4 ). Top: egocentric frames during a speaker transition from participant P1 to P3 , showing detected person boxes (solid: predicted active speaker), ground-truth gaze ( $+$ ), and predicted gaze ( $\\circ$ ). Bottom: $10$ s history and $+0.5$ s forecast of gaze yaw vs. observed head yaw ( upper ) and external sound-source azimuth ( lower ; reference speaker and azimuth tracks labeled GT in the plot).",
+     "image": "details/2612.06297/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "RoboLINEは、一人称視点の人狂動画を活用して対話配慮型ナビゲーションを実現する初の枠組みです。視覚・音響の融合と模倣・強化学習の組み合わせにより、安全な移動と自然な対話応答の両立を示しました。",
+   "details_ja": "本論文では、ロボットが目的地への移動を継続しながら発話者へ自然に向き直る「対話配慮型ナビゲーション」を提案し、そのためのマルチモーダルフレームワークRoboLINEを開発しました。空間接地された実体トークナイザ、期限付き注視制御による関心の分離、そしてシミュレーション環境を活用した実対シミュレーション強化学習により、人間動画からの模倣とロボット実機の安全性を両立させています。\n\n### 限界と今後の課題\n現状のデータセットは「着座での会話ログ」と「移動中の活動ログ」が分断されており、移動しながら会話する統一的なアノテーション付きデータが不足している点が課題です。また、シミュレータ内でのリアルな音響再現が難しいため、強化学習の期間が短いホライゾンに制限されています。今後は長時間のシミュレーション環境の構築や、首振り機構（パン・チルトヘッド）を持つロボットへの制御拡張が期待されます。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：実機適用への詳細と追加実験",
+   "summary_ja": "Unitree G1への適用に向けたProject Ariaデータの収集や、強化学習時の報酬設計、推論遅延の詳細をまとめています。難所データに特化したRL更新がアドバンテージの希釈を防ぐ重要な鍵であることが示されています。",
+   "details_ja": "付録では、モデルの再現性と実機応用に向けた詳細な情報が補足されています。\n\n### 実環境キャプチャとG1ヒューマノイドへの適用\nProject Ariaグラスを用いて実環境での多人数会話データを収集し、SLAMとメッシュ再構成を経てHabitat上にアバターとシーンを忠実に再現しました。首の関節を持たないヒューマノイドUnitree G1に対し、予測された頭部・ルートの動きを適切な腰の旋回・並進コマンドへとマッピングし、歩行動作を破綻させずに相手へ身体を向ける制御手順が確認されています。\n\n### 強化学習における報酬設計と難所抽出\nFlow-GRPOを用いた後学習では、平坦な障害物のないシーンを含めて学習させると平均報酬によって勾配が薄まってしまう（Advantage dilution）問題が生じます。そのため、直進すると接触するような衝突リスクの高い「難所ケース」に絞って学習させることが性能向上の決定打となりました。終端の衝突ペナルティとゴール到達報酬のみを与えるシンプルな設定が最も堅牢に機能しています。\n\n### 推論速度と実機リソース\nモデル全体のピークメモリ割り当ては約12.8GiBであり、Jetson Orin NX（16GB）やAGX Orin（32GB）といったエッジデバイスの搭載メモリ内で十分に動作可能な設計となっています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "ナビゲーション中に話しかけられた際、単にその場で立ち止まるのではなく「旋回による停止を前提に再計画する」動作生成が衝突防止に極めて有効です。",
+  "人間の首振りを「経路確認」と「人への注目」に分離するため、期限付きの注視制御信号を明示的に切り出す設計判断が模倣学習を成功させています。",
+  "人間動画からの模倣だけでは実機の足回り制約や安全マージンに対応できないため、難所ケースに特化した実対シミュレーション強化学習による後学習が不可欠です。"
+ ],
+ "limitations_ja": [
+  "学習データが着座会話と移動行動で分かれており、歩きながら活発に対話する統合的な実世界データセットでの検証が不足しています。",
+  "シミュレータ上での動的な空間音響の再現性が低いため、強化学習による後学習が短時間の動作チャンクに制限されています。",
+  "首の自由度（パン・チルト関節）を持たないロボットを想定して腰ごと旋回させているため、独立した頭部を持つロボットへの最適化は今後の課題です。"
+ ],
+ "keywords": [
+  "Interaction-Aware Navigation",
+  "Social Navigation",
+  "Egocentric Vision",
+  "Spatial Audio",
+  "Flow Matching",
+  "Humanoid Robots"
+ ],
+ "id": "2612.06297",
+ "title": "RoboLINE: Learning Interaction-Aware Navigation from Egocentric Human Videos",
+ "authors": [
+  "Mingfei Chen",
+  "Amrita Mazumdar",
+  "Elie Aljalbout",
+  "Alperen Degirmenci",
+  "Shengze Wang",
+  "Claudia D'Arpino",
+  "Christian Jacobsen",
+  "Yashraj Narang",
+  "Eli Shlizerman",
+  "Shalini De Mello",
+  "Koki Nagano"
+ ],
+ "date": "2026-12-06",
+ "group": "general",
+ "tags": [
+  "navigation",
+  "perception",
+  "humanoid"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI",
+  "cs.CV",
+  "cs.HC"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.06297",
+ "pdf_url": "https://arxiv.org/pdf/2612.06297",
+ "summary_ja": "人間共存環境での自律移動に向け、目的地へ向かいながら周囲の会話者に適切に向きを変える「インタラクション考慮型ナビゲーション」を定式化。主観視点の人動画からマルチモーダルに学習する初フレームワークRoboLINEを開発し、動的で人が多い環境下での社会的ナビゲーション能力を実現した。",
+ "generated": "2026-12-06",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.06297"
+}
