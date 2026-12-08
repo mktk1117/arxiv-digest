@@ -1,0 +1,137 @@
+{
+ "title_ja": "接触拘束下の自己整合性を用いたロボットハンドのためのベイズ式インサイチュ関節トルクセンサ校正",
+ "tldr_ja": "ロボットハンドを分解することなく、指先同士を数分間押し合わせるだけで関節トルクセンサを高精度に較正できる自動手法を提案。未知の外力でもトルクが満たすべき幾何学的拘束（自己無矛盾性）をベイズ推定に組み込み、たった1回の外力基準測定を加えるだけで手動の分解較正と同等の精度（指先力誤差0.39 N）を達成しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "DLR Hand II の2本の指が接触している様子とトルク拘束の概念図です。2指合計で6自由度の関節トルクを計測できますが、指先接触点で伝達できるレンチ（力とトルク）は軟接触モデルにより最大4次元に制限されます。この次元のギャップが自己無矛盾性拘束を生み出します。",
+  "caption": "Fig. 2: The structure as explained in Fig. 4 is highlighted at the DLR Hand II . Two fingers attached to the same base are in contact. While the joint torque is measurable in all six joints, the wrench exerted at the contact point can only be four-dimensional, since the soft-finger contact between the fingertips transmits only three forces and a torque around the contact normal. Therefore, the resulting joint torques are confined to a four-dimensional subspace, directly defined by $\\tau=J^{T}\\mathcal{F}$ and the contact model.",
+  "image": "details/2612.06487/F2.jpg"
+ },
+ "overview_ja": "多指ロボットハンドで壊れやすい物体を器用に操るには、繊細な接触力の制御が欠かせません。しかし、関節トルクセンサは経年変化や温度ドリフトが避けられず、頻繁な再較正が必要です。従来の手法では、ハンドをロボットから取り外して分解し、治具や基準分銅を取り付けて関節ごとに手動で計測するという、気の遠くなるような作業が必要でした。\n\nそこで著者らは、「ロボット自身の指先同士を接触させれば、外部センサなしで現場（in-situ）較正ができるのではないか」というアイデアを思いつきました。2本の指が接触しているとき、接触点で発生するレンチ（力とモーメント）の次元は接触の物理的性質によって低次元に制限されます。その結果、各関節に現れるトルクはヤコビアンの転置によって特定の線形部分空間に縛られることになります。つまり、外力の大きさが完全に未知であっても、「正しいセンサゲインとオフセットを持っていれば、この部分空間の外側にトルク残差が生じるはずがない」という強力な自己無矛盾性拘束（Self-Consistency Constraint）が成り立つのです。\n\n著者らはこの拘束をベイズ推定の枠組みに定式化し、外力未知の接触データからオフセットとゲインの相対比を推定できるようにしました。そして全体のスケーリング係数を決めるために、たった1回だけ外力センサに指を押し当てる測定を加えることで、系全体の完全な可観測性を確立しました。DLR Hand II を用いた実機検証では、自動で50回の接触を約6分間行うだけで較正が完了し、分解を伴う高精度な手動較正と同等となる指先力誤差0.39 Nを達成できることを実証しました。",
+ "contributions_ja": [
+  "接触レンチが張る空間が関節トルク空間より低次元であることを利用し、外力の事前知識なしに関節トルクセンサのパラメータを推定する自己無矛盾ベイズ較正法を定式化した点",
+  "ハンドの分解や大がかりな外部計測機器を一切必要とせず、指同士を接触させる自動動作のみで完結する現場（in-situ）較正を実現した点（絶対値のスケーリングに要する外力測定はわずか1回）",
+  "フィッシャー情報行列を用いた可観測性解析により、外力未知の自己接触だけでオフセットと相対ゲインが求まり、1回の外力測定で完全同定可能となることを理論的に証明した点",
+  "実機 DLR Hand II において約6分の自動収集プロセスにより、手動の分解較正ベンチマークと同等（指先等価力誤差0.39 N）の精度を達成した点"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "なぜ指先を押し合わせるだけでセンサが直るのか？",
+   "summary_ja": "多指ハンドによる繊細なマニピュレーションには関節トルクセンサの正確な較正が不可欠ですが、従来は分解作業や高価な外部測定器が必要でした。本研究では、指同士の接触拘束から生じるトルクの自己無矛盾性を利用し、分解不要かつ全自動で完結する現場較正アプローチを提案します。",
+   "details_ja": "マシュマロのような柔らかく崩れやすい物体を扱う際、接触力の制御誤差がわずか0.5 Nあるだけで物体を潰してしまったり、逆に落としてしまったりします。高精度な力制御を維持するには関節トルクセンサの較正が必須ですが、センサのドリフトや機械的摩耗があるため、ロボットを運用する現場で頻繁に再較正できる仕組みが求められていました。\n\n一般的なロボットアームであれば外部ロードセルを取り付けた較正治具が普及していますが、指が何本もあるロボットハンドでは、指単体をハンドから分解して個別に関節を測定するような、極めて煩雑な手順を踏むのが通例でした。これに対し本研究は、接触拘束による自己無矛盾性を利用することで、ハンドを組み上げたまま自動で較正できる新しい道を開きました。\n\n### I-A 先行研究との違い\nロボットの力・トルクセンサ較正には様々なアプローチが存在します。例えば外部ロードセルや分銅を指先に取り付ける手法（Kimら、Leeら、Traversaroら）は、分解作業や専用の冶具を要します。またアームのように軌道追従運動から逆動力学モデルを同定する手法（Briotら）は、指先のようにモータ能力に対してリンクの慣性が極めて小さい低慣性・高駆動力系では運動方程式が実質的に1次遅れ系となり、悪条件（ill-conditioned）に陥って適用できません。閉ループ運動学や接触を利用して指の位置・幾何パラメータを較正する研究（BennettとHollerbach、Tenhumbergら）はありましたが、トルクセンサの較正に自己接触拘束を応用した研究は存在しませんでした。\n\n### I-B 本論文のコアな貢献\n本研究のアプローチは、未知の接触レンチが関節トルク空間よりも低い次元しか張らないという幾何学的・力学的構造に着目しています。外部分銅の重量限界に縛られることなく、ハンドが実運用で使う力レンジ全域で直接データを取得できます。これにより、分解不要・高価な外部測定器不要で、わずか6分の自動シーケンスによって手動分解較正に匹敵する精度を叩き出すことに成功しました。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "力制御の精度が成否を分ける好例です。左側では適切な力でチョコレートマシュマロを保持できていますが、接触力がわずか0.5 N増えるだけで右側のようにマシュマロを押し潰してしまいます。",
+     "caption": "Fig. 1: Example of the importance of precise control of contact forces in handling delicate objects. The DLR Hand II is holding a chocolate marshmallow between its fingers. Left: With the correct grasp force, the marshmallow is held securely. Right: Increasing the force by only $0.5\\text{\\,}\\mathrm{N}$ crushes it, while reducing it by only $0.5\\text{\\,}\\mathrm{N}$ already causes the marshmallow to drop (see also the accompanying video).",
+     "image": "details/2612.06487/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Torque Calibration via Self-Consistency",
+   "heading_ja": "自己無矛盾性を活かしたベイズ推定の数理",
+   "summary_ja": "指先接触によるレンチはヤコビアンの転置を介して関節トルクに変換されます。接触モデルにより可能な外力次元が関節自由度より小さくなるため、真のトルクは部分空間に制限されます。この性質をベイズ確率モデルに組み込み、外力が完全に未知でもセンサ誤差をあぶり出すアルゴリズムを導出しました。",
+   "details_ja": "### II-A 接触レンチがトルク多様体を拘束する仕組み\n2本の指が接触している状況を考えます。全関節角度を $q \\in \\mathbb{R}^n$ とし、接触点に生じるレンチ（力とトルク）を $\\mathcal{F}$ と置くと、関節トルク $\\tau$ との関係はヤコビアンの転置 $J_{\\text{c}}^T(q)$ を用いて $\\tau = J_{\\text{c}}^T(q) \\mathcal{F}$ と表されます。\n\nここで重要なのが接触選択行列 $B_{\\text{c}}$ です。例えば摩擦のない点接触なら力は法線方向の1次元（ランク1）ですし、ゴムのような指先同士の接触（軟接触モデル）であれば3方向の並進力と法線回りのモーメントが伝達できるため4次元（ランク4）となります。2本の指を合わせた関節数が例えば $n = 6$ であれば、レンチの有効次元 $\\operatorname{rank}(J_{\\text{c}}^T) = 4$ よりも大きくなります。つまり、真のトルク $\\tau$ は6次元空間全体を動けるわけではなく、高々4次元の線形部分空間 $\\mathcal{E} = \\operatorname{Col}(J_{\\text{c}}^T)$ の中に厳密に閉じ込められることになります。\n\n### II-B ベイズ確率モデルの定式化\nセンサの計測値 $s$ は、真のトルク $\\tau$ に対するアフィン変換（ゲイン $g$ とオフセット $o$、パラメータ $\\Theta = [g^T, o^T]^T$）にガウスノイズが加わったものとしてモデル化します：\n$s \\sim \\mathcal{N}(h_s(\\tau, \\Theta), \\Sigma_s)$\nここで $h_s(\\tau, \\Theta) = \\operatorname{Diag}(g)\\tau + o$ です。接触レンチ $\\mathcal{F}$ に対する不確実性や運動学の誤差もガウス分布として統合し、グラフィカルモデルに基づいて尤度関数を導出します。\n\n### II-C 外力が未知でも情報が得られる理由\n「外力 $\\mathcal{F}$ の値が全く分からないのに、なぜ較正できるのか？」という疑問が生じます。数理的には、外力測定の不確実性の分散を無限大（$\\sigma_{\\mathcal{F}_\\text{m}}^2 \\to \\infty$）に飛ばす極限を考えることで明快に説明できます。ウッドベリーの行列恒等式を適用して精度行列（共分散の逆行列）の極限を求めると、実行列は部分空間 $J_{h_s}\\mathcal{E}$ の直交補空間への射影行列 $I - P$ を含む形に収束します。\n\nこれは直感的には次のことを意味します。測定残差のうち「何らかの外力によって説明できる成分」は射影によって綺麗に相殺されて消えます。しかし、「いかなる外力をもってしても発生し得ない成分（直交補空間の成分）」は残差としてそのまま残り、これがセンサパラメータ $\\Theta$ の誤差を直接あぶり出します。したがって、接触レンチの真値が一切分からなくても、オフセットと各関節の相対的なゲイン比率は完全に最適化できるのです。唯一残る不定性は全体の共通スケーリング係数（倍率）だけです。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "3自由度の指に1次元の外力が加わった場合のトルク空間の模式図です。外力が1次元であれば、3次元のトルク空間内において真のトルクは1本の直線（赤線）上に拘束されます。この直線から外れた測定成分はすべてセンサの較正誤差であることが分かります。",
+     "caption": "Fig. 3: A robotic finger with three DOF and an applied wrench $\\mathcal{F}$ (e.g., by pressing against a surface). The three serial links possess lengths $l_{1}$ through $l_{3}$ . The unknown external wrench $\\mathcal{F}$ is assumed to be one-dimensional and applied to the fingertip. Consequently, the resulting three-dimensional joint torques, $\\tau_{1}$ through $\\tau_{3}$ , are constrained to a one-dimensional linear manifold. The singular configuration is chosen solely for clarity of illustration and implies no loss of generality. The statement holds equally for arbitrarily complex kinematics and joint configurations, as shown in Fig. 4 .",
+     "image": "details/2612.06487/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "ロボットハンドの運動学モデル（左）と、2本の指先が接触して形成される閉リンク機構（右）の比較です。接触点を仮想的に切り離すことで、合計6自由度の閉ループ運動連鎖として幾何学的に記述できます。",
+     "caption": "Fig. 4: Left : The kinematics of a robotic hand (black/grey). A wrench $\\mathcal{F}$ acts on the last link of finger $1$ inducing torques $\\tau^{1}_{k}$ at the joints. Right : Both fingers, each with three joints $q_{1}$ , $q_{2}$ , and $q_{3}$ , touch each other’s last link, resulting in a closed kinematic chain. The chain can be opened virtually between the last links of the two fingers, resulting in a kinematic structure with seven links including the hand base and six DOF (red).",
+     "image": "details/2612.06487/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "提案する較正フレームワークの確率グラフィカルモデルです。未知の外力 $\\mathcal{F}$ と関節角度 $q$ から真のトルク $\\tau$ が決まり、パラメータ $\\Theta$ を経てセンサ計測値 $s$ が得られます。外力計測 $\\mathcal{F}_\\text{m}$ は任意（オプショナル）として扱われます。",
+     "caption": "Fig. 5: Probabilistic graphical model of the torque calibration framework. Any wrench $\\mathcal{F}$ can act on a point in the kinematic chain, inducing the actual torque $\\tau$ . Due to systematic sensor errors, modeled by parameters $\\Theta$ , and noise, the measured torque $s$ deviates. The final calibration parameters $\\Theta$ are optimized using the posterior distribution 7 . In case a wrench is also measured externally, the measurement $\\mathcal{F}_{\\text{m}}$ becomes available. The joint angles $q$ in the graph are precisely known, so no uncertainty is propagated.",
+     "image": "details/2612.06487/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "III Observability Analysis",
+   "heading_ja": "パラメータは本当に解けるのか？可観測性の解析",
+   "summary_ja": "外力値が未知の状態で何個のパラメータが同定可能かをフィッシャー情報行列の特異値解析によって明らかにしました。自己接触のみでは全体の共通倍率を除くすべてのパラメータが決定可能であり、たった1回の外部力測定を追加するだけで全自由度の完全な可観測性が得られることを示しました。",
+   "details_ja": "### III フィッシャー情報行列による可観測性の検証\n提案手法で本当にセンサパラメータを決定できるのか、DLR Hand II のシミュレーション環境を用いて可観測性解析を実施しました。DLR Hand II は各指に3つの能動関節があり、第3関節と第4関節の間には等価な拘束があります。指2本を接触させると全体で6自由度の関節系を形成します。指先のゴム接触面は軟接触モデル（ランク4）として扱えるため、常に $\\operatorname{rank}(J_\\text{c}^T) < n$ が成り立ち、情報利得が得られます。\n\nハンド全体の12自由度に対して、線形ゲイン12個とオフセット12個の合計24個のパラメータについてフィッシャー情報行列 $\\mathcal{I}$ の固有値を計算しました。\n\n外部測定が全くない場合（図F6の丸印）、固有値の最小値はほぼゼロ（数値的特異点）となり、その固有ベクトルは $\\frac{1}{\\sqrt{12}}[\\mathbf{1}_{12}^T, \\mathbf{0}_{12}^T]^T$ を向いていました。これは、オフセットは完全に決定可能であるものの、12個のゲイン全体にかかる一様なスケーリング係数（全体倍率）だけが未決定であることを明確に示しています。\n\n一方、外力計に対して指を1回だけ押し当てた測定サンプル（$\\times$ 印）をたった1つ追加するだけで、最小固有値が跳ね上がり、全24個のパラメータの自由度が完全に解消されることが確認されました。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "DLR Hand II のフィッシャー情報行列の固有値プロットです。外部測定なし（丸印）では最後の1つの固有値がゼロに落ち、共通スケーリングのみが未同定となりますが、1回だけ外部測定を加える（バツ印）と全固有値が立ち上がり、完全な可観測性が達成されます。",
+     "caption": "Fig. 6: The eigenvalues of the DLR Hand II Fisher information matrix for a setting with a linear gain and an offset for each of the twelve DOF without any external measurement ( $\\circ$ ) and with a single external measurement ( $\\times$ ).",
+     "image": "details/2612.06487/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experimental Validation",
+   "heading_ja": "実機 DLR Hand II による検証：6分で手動較正と同等の精度へ",
+   "summary_ja": "実機の DLR Hand II を用い、50回の自動接触シーケンス（所要時間約6分）と1回の外力基準測定を行いました。独立した17個の実測テストセットで評価した結果、未較正時の誤差0.87 Nを0.39 Nへと大幅に低減し、指を分解して測定した高精度な手動ベンチマークと同等の精度を達成しました。",
+   "details_ja": "### IV-A データ収集の手順\n実機実験では、指同士が自動で接触する軌道をオフラインで生成し、指先を接触させてデータを集めます。接触を検知した後は、関節トルク制御ではなく接触法線方向へのデカルトインピーダンス制御を用いて安定して力を印加します。センサが未較正の状態では直接の力制御よりもインピーダンス制御の方が格段に堅牢に動作するためです。50回の接触シーケンスを実行するのに要した時間はわずか約6分でした。その後、力ゲージに指先を1度だけ押し当ててスケーリング基準を取得しました。\n\n### IV-B 較正精度の評価結果\n較正に使用していない独立した17パターンの外部力測定データ（通常のマニピュレーションに相当する3〜6 N程度の力）を用いて検証しました。なお、オフセットについては起動時の非接触姿勢でゼロリセット（既知のゼロ外力サンプルとして扱う）するのが実運用上効率的であるため、接触データからは主にゲインパラメータを同定しています。\n\n結果は図F7の通りです：\n- 未較正状態（設計基準値）：平均等価力誤差 $0.87\\text{ N}$\n- 提案手法（約6分の自動自己接触＋1回の力基準測定）：平均等価力誤差 $0.39\\text{ N}$\n- 手動ベンチマーク（指を分解し治具と分銅で個別に較正）：平均等価力誤差 $0.39\\text{ N}$\n\n提案手法は、未較正時と比較して誤差を2.2分の1以下に削減し、時間と労力がかかる手動分解較正と完全に同等の精度をロボットに組み込んだまま叩き出しました。\n\n### IV-C・IV-D 堅牢性と接触モデルの考察\n関節角度のエンコーダに意図的なオフセット誤差を注入するストレステストを実施したところ（表I）、$\\pm 10.0^\\circ$ という極端な角度誤差を与えても誤差は $0.58\\text{ N}$ に留まり、未較正状態よりも優れた精度を維持しました。また、接触選択行列 $B_\\text{c}$ の設計については、実際の物理接触よりも「制限を緩め（許容次元を大きめ）」に設定する分には1サンプルあたりの情報量が減るだけで推定バイアスは生じないのに対し、逆に厳しく絞りすぎると真の接触力が直交補空間に漏れ出して推定にバイアスが生じるという重要な設計指針が示されています。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "17個の外部テスト測定における指先力誤差（$L_2$ ノルム）の箱ひげ図とバイオリンプロットです。提案する自動較正（右の緑）は、未較正（左の赤）の0.87 Nから0.39 Nへと誤差を半減させ、分解を要する手動較正（中央の黄）の0.39 Nと全く同じ精度を達成しています。",
+     "caption": "Fig. 7: The results of the calibration procedure on a test set of 17 real external measurements. The automatic calibration (ours) uses the self-generated contact samples and only a single external measurement for metric scaling. The manual calibration denotes a set of parameters determined during and after the assembly of a single finger of the DLR Hand II using a mount and weights before it is installed in the hand. The numerical value of the mean is displayed alongside its marker. Note how the manual calibration still results in a test measurement ending up as an outlier. The box plot whiskers extend to the furthest data point within 1.5 times the interquartile range (IQR).",
+     "image": "details/2612.06487/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusions",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "接触拘束による自己無矛盾性を利用し、ロボットハンドを組み上げたままわずか6分・外部測定ほぼ不要で関節トルクセンサを較正できる手法を確立しました。今後は関節角度エンコーダの幾何学的較正とトルク較正を完全に統合した同時同定フレームワークへと発展させる予定です。",
+   "details_ja": "本研究は、低次元の接触レンチが多関節トルク空間に誘導する幾何学的拘束（自己無矛盾性）に着目し、ハードウェアの分解作業や大がかりな外部計測器を完全に排除した現場トルク較正手法を実現しました。\n\nベイジアンの枠組みでセンサノイズや接触モデルの不確実性を統合的に扱い、理論的な可観測性解析から実機 DLR Hand II による検証まで一貫した成果を示しました。特に、指同士を押し合わせるだけの自動シーケンス（約6分）と1回だけのスケーリング測定により、熟練者が指をバラして行う手動較正と同等（指先力誤差0.39 N）の精度に到達した点は、実運用におけるメンテナンス性を劇的に向上させるものです。\n\n著者らは今後の展望として、本フレームワークの確率モデルが位置センサ（エンコーダ）の較正も自然に内包できる構造を持っていることから、接触動作を通じて関節位置と関節トルクを同時に同定・自動較正する統合システムへの拡張を挙げています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「外力の値が分からなくても、外力が存在し得ない直交部分空間の残差を見ればセンサ誤差が分かる」という自己無矛盾性の着想が極めて強力",
+  "完全な力同定に必要な外部測定は「全体倍率（スケール）を決めるための1回」だけで十分であり、大がかりな力計測器が不要になる",
+  "接触モデルの選定では、次元を過小評価するとバイアスになるが、過大評価（安全側に倒す）する分には情報取得効率が落ちるだけで推定が破綻しないという実践的知見が得られる",
+  "低慣性・高出力で逆動力学同定が難しいロボット指先において、静的な接触幾何拘束を活用するアプローチは非常に合理的で現場適用性が高い"
+ ],
+ "limitations_ja": [
+  "完全な物理単位（N・Nm）へのスケーリングには、依然として最低1回の外部基準力測定（フォースゲージへの接触等）が必要である点",
+  "指先の摩擦・接触状態が接触選択行列（$B_\\text{c}$）の仮定から外れ、想定以上の自由度で力を伝達してしまうと推定結果にバイアスが生じるリスクがある点",
+  "データ収集時の姿勢生成において、指同士を衝突させずに接触点へ導くための正確な逆運動学モデルと事前の幾何学パラメータが前提となっている点"
+ ],
+ "keywords": [
+  "In-Situ Calibration",
+  "Joint-Torque Sensors",
+  "Robotic Hands",
+  "Contact Constraints",
+  "Bayesian Estimation",
+  "Self-Consistency"
+ ],
+ "id": "2612.06487",
+ "title": "Bayesian In-Situ Joint-Torque Sensor Calibration for Robotic Hands via Self-Consistency under Contact Constraints",
+ "authors": [
+  "Leon Sievers",
+  "Berthold B\\\"auml"
+ ],
+ "date": "2026-12-07",
+ "group": "general",
+ "tags": [
+  "hardware",
+  "sim-to-real",
+  "control",
+  "grasping"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.06487",
+ "pdf_url": "https://arxiv.org/pdf/2612.06487",
+ "summary_ja": "多指ハンドのSim-to-Real転送に不可欠な関節トルクセンサの校正を、分解や専用計測器なしで行う自律手法。指先同士の接触拘束を利用した自己整合性最適化により、数分間のインサイチュ動作で全指のセンサを校正する。ベイズ推定を用いることで不確実性も定量化し、実機での正確な力制御を実現する基盤技術である。",
+ "generated": "2026-12-08",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.06487"
+}
