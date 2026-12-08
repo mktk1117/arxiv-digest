@@ -1,0 +1,121 @@
+{
+ "title_ja": "AgentHOI：頑健なヒューマノイド・物体相互作用のためのプロンプト可能なエージェント基盤",
+ "tldr_ja": "全身コントローラを一切再学習することなく、身体と物体の状態を共通の潜在空間に埋め込んだ基盤モデルとLLMエージェントを組み合わせることで、未知の作業スキルを自律的に合成・登録・再利用できるヒューマノイド制御手法を提案しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "AgentHOIの全体アーキテクチャです。(a) 身体運動とインタラクションデータから身体・物体の統合潜在空間を持つInteraction BFMを事前学習し、(b) LLMエージェントが潜在コンポーネントの組み合わせや新規報酬設計によって状態フィードバックプログラムを構成・検証し、(c) 凍結された単一のアクターが多様なインタラクションを実行します。",
+  "caption": "Fig. 2: AgentHOI overview. (a) The interaction BFM is pretrained on action-free body-motion and interaction references together with online physics transitions. The backward map $B$ embeds the interaction state $s$ on the latent sphere $\\mathbb{S}^{d-1}$ , where every prompt is a weighted embedding $z$ . The FB value, a joint body-object prior, and physical regularization train the actor, which is then frozen. (b) The agent calls skills from the library $\\mathcal{L}$ . …",
+  "image": "details/2612.07435/F2.jpg"
+ },
+ "overview_ja": "ヒューマノイドロボットが家庭や倉庫などの実環境で汎用的に働くためには、箱を運ぶだけでなく棚に収めるといった多様な物体操作が欠かせません。しかし、事前にあらゆる作業を想定して制御器を学習させておくことは不可能です。新しい作業に直面するたびに強化学習でコントローラを再学習していては、時間も計算コストもかかりすぎてしまいます。\n\nそこで著者らは、一度事前学習したコントローラを完全に固定（フリーズ）したまま、新しいスキルをその場で獲得・拡張できる仕組み「AgentHOI」を考案しました。コアとなるのは、身体と物体の幾何状態を共通の潜在空間に埋め込む「Interaction BFM（行動基盤モデル）」と、その潜在指示値を組み合わせて状態遷移プログラムを組み立てる「LLMエージェント」の連携です。\n\nシミュレーション評価では、箱の持ち上げ、運搬、押し、キックという基本4タスクにおいて既存手法を上回る性能を示し、事前定義スキルのない4つの新規タスクでも79.0%の未知環境成功率を達成しました。さらに実機のヒューマノイドを用いて、エージェントが自律獲得したスキルによる棚入れ作業や、人間からの干渉・把持失敗からの即座のリカバリ動作ができることを実証しました。",
+ "contributions_ja": [
+  "身体と物体の状態を同一の潜在空間に埋め込み、明示的な物体速度入力なしで目標・報酬・動作プロンプトに追従するInteraction BFMを構築しました。",
+  "低層コントローラを再学習することなく、潜在行動コンポーネントの合成と新規報酬探索によって未学習スキルを獲得・登録するエージェントフレームワークを提案しました。",
+  "物理的な完了条件に基づく厳格な検証機構と試行錯誤フィードバックを導入し、不完全な潜在動作からでも確実にタスクを完遂する状態フィードバックプログラムの生成を実現しました。",
+  "獲得した潜在表現の再利用による長期タスクの効率化と、実機ヒューマノイドにおける外乱耐性・リカバリ能力を実験で実証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "II Related Work",
+   "heading_ja": "先行研究の限界とAgentHOIのアプローチ",
+   "summary_ja": "ヒューマノイドの物体操作制御、行動基盤モデル（BFM）、言語モデルによるスキル獲得の3つの観点から関連研究を整理しています。従来のBFMは身体運動に特化していたり明示的な物体速度を必要としていましたが、本手法は身体と物体を統合した潜在空間を構築し、プログラム合成によるスキルの拡張性を実現しています。",
+   "details_ja": "本章では、関連する3つの研究領域と本手法の差分を明確にしています。\n\n### ヒューマノイド・物体インタラクション制御\n人間のモーションキャプチャデータから物理シミュレーションを介して全身動作を模倣する手法や、接触フローを計画する研究が盛んです。しかしこれらは、あらかじめ決められた制御インターフェース（目標関節角やエンドエフェクタ位置など）に縛られており、表現できない動作を行うには追加のデータ収集やモデルの再学習が必要でした。AgentHOIでは、単一の凍結コントローラに対する「潜在プロンプト」だけで多様な動作を要求します。\n\n### 行動基盤モデル（BFM）\n将来の状態占有を報酬から切り離して表現するForward-Backward（FB）表現を用いることで、様々な報酬や目標に即座に適応できるBFM（FB-CPRやBFM-Zeroなど）が登場しています。しかし、これらは「ロボット自身の身体状態」しか潜在空間に持たないため、「物体がどうなったか」を指定できませんでした。同時期研究のI-BFMは物体状態を導入していますが、アクターの入力に物体の明示的な速度や接触ラベルを必要とします。AgentHOIでは、観測履歴から物体運動を暗黙的に推論させることで、実機適用しやすい入力形式を実現しました。\n\n### 言語モデルによる計画とスキル獲得\nLLMコード生成を用いて制御プログラムを書かせる手法（METATRONやInterEvolveなど）が存在します。InterEvolveは報酬プログラムを段階的に進化させますが、AgentHOIは「すでに効果が測定された潜在コンポーネント」を物理状態ガード付きで組み合わせ、不足している部分にだけ報酬を書かせる点が異なります。また、生成前に固定された物理検証器を通過したものだけを永続スキルとして登録する点も大きな違いです。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "Interaction BFMとエージェントによるスキル獲得の仕組み",
+   "summary_ja": "身体と物体を同一潜在空間に埋め込むInteraction BFMの事前学習手法と、その潜在空間上で動作するLLMエージェントによるプログラム合成・検証プロセスを提案しています。コントローラを一切更新せずに、部分的な潜在動作の合成と不足フェーズの報酬探索によって、新しいスキルを確実に獲得します。",
+   "details_ja": "AgentHOIの中核となるアルゴリズムは、低層の「Interaction BFM」と高層の「スキル獲得エージェント」の2層で構成されています。\n\n### III-A 問題設定\nロボットと物体の状態を $s_t = (s^h_t, \\mu_t s^o_t, \\mu_t s^{ho}_t, \\mu_t)$ と定義します。ここで $s^h_t$ は身体状態、$s^o_t$ は物体姿勢と速度、$s^{ho}_t$ は手先と物体の幾何関係、$\\mu_t \\in \\{0, 1\\}$ は物体操作中かどうかのマスクです。方策（アクター）$\\pi_\\theta$ は過去 $H$ フレームの観測履歴 $o_t$ と潜在プロンプト $z_t$ を受け取り、PD制御器の目標関節角を出力します。エージェントは完成したスキルライブラリ $\\mathcal{L}$ と、部分的な効果が測定された潜在変数カタログ $\\mathcal{C}$ を保持します。\n\n### III-B Interaction BFMの構築\n- **Forward-Backward（FB）プロンプト**: 将来状態の遷移確率を前方写像 $F(s, a, z)$ と後方写像 $B(s)$ の内積で表現します。任意の報酬関数 $r$ に対する最適行動は、リプレイバッファの状態を重み付け埋め込みした潜在ベクトル $z = \\operatorname{proj}(\\sum_i w_i B(s_i))$ を与えるだけで引き出せます。\n- **身体・物体の統合表現**: $B(s)$ に身体だけでなく物体状態も含めることで、「物体が特定の高さにある」といった結果を潜在空間上で区別可能にしました。一方でアクターへの入力は、実機展開を考慮して物体速度を省き、関節角度や手足の位置、物体姿勢の履歴のみを与えて暗黙的に速度や接触を推定させます。\n- **事前学習**: 身体単体の運動データ（LAFAN1）と物体操作データ（OmniRetarget）を用い、物理シミュレーション内でタスク報酬なしの強化学習を行います。 discriminator が人間らしい動作スタイルを正則化し、補助損失で過剰トルクやスリップを抑制します。学習後、アクターと後方写像は完全に固定（フリーズ）されます。\n\n### III-C スキルの自律獲得と再利用\nライブラリにない未知のタスク要求が来ると、エージェントがシミュレータの複製環境でスキル合成を開始します。\n- **状態フィードバックプログラムの合成**: カタログ内の潜在コンポーネント（例: 箱を下げる、手を引く）をノードとし、接触やクリアランス、姿勢の測定値に基づくガード条件（エッジ）で繋いだ有向グラフ $P$ を作成します。ノード切り替え時は急激な姿勢崩れを防ぐため、球面線形補間（Slerp）でプロンプトを滑らかに遷移させます。\n- **報酬による潜在変数の新規発見**: 既存コンポーネントでは足りないフェーズがある場合、LLMがその部分だけ局所的な報酬関数 $r(\\chi)$ を記述します。これがバッファ上で潜在ベクトル $z$ に変換され、効果測定を経てカタログ $\\mathcal{C}$ に追加されます。\n- **物理検証と登録**: 生成前に設定された検証器 $V_\\delta$（例: 手を離した状態で箱が目標位置20cm以内に静止しているか）をすべての開発初期状態でパスした場合にのみ、永続スキルとして $\\mathcal{L}$ に登録されます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "AgentHOIのシステム構成図です。(a) 身体・物体を含む状態から後方写像 $B$ で球面上に潜在埋め込みを形成し、FB値と物理正則化でアクターを事前学習します。(b) エージェントはタスクに応じてコンポーネントの合成や新規報酬の発見を行い、物理検証を通過したプログラムをスキルとして登録します。(c) 登録されたプログラムに従って潜在指示 $z_t$ を順次切り替え、一連のインタラクションを達成します。",
+     "caption": "Fig. 2: AgentHOI overview. (a) The interaction BFM is pretrained on action-free body-motion and interaction references together with online physics transitions. The backward map $B$ embeds the interaction state $s$ on the latent sphere $\\mathbb{S}^{d-1}$ , where every prompt is a weighted embedding $z$ . The FB value, a joint body-object prior, and physical regularization train the actor, which is then frozen. (b) The agent calls skills from the library $\\mathcal{L}$ . …",
+     "image": "details/2612.07435/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "シミュレーションと実機実験による検証",
+   "summary_ja": "シミュレーションにおいて既存コントローラとの比較および未学習スキルの獲得能力を評価し、AgentHOIが大幅に高い成功率を達成することを確認しました。アブレーションにより統合表現や検証器の重要性を明らかにし、実機ヒューマノイドでも棚入れや外乱からのリカバリ動作を実証しました。",
+   "details_ja": "4つの主要な問いに答える実験を行いました。\n\n### コントローラ性能の比較（既存手法との対決）\n箱の持ち上げ（Pickup）、運搬（Carry Box）、押し（Push）、キック（Kick）の4タスクで評価しました。AgentHOIはPickupで100%、Pushで98.3%、Carry Boxで90.7%の成功率を記録し、最終誤差も12.0cmと最も高精度でした。特に差がついたのはKickで、追従型ベースライン（HDMIやULTRA）が11.0%以下、I-BFMが71.7%に留まる中、AgentHOIは90.7%を達成しました。\n\n### スキル獲得能力と再利用性の評価\n初期ライブラリに「接近」「持ち上げ」「運搬」のみを与え、4つの未知タスク（床置き Floor、30cm棚入れ Shelf-30、50cm棚入れ Shelf-50、未知形状の机持ち上げ Lift-table）を獲得させました。AgentHOIは未知評価環境（Held-out）で平均79.0%の成功率を達成し、段階的報酬プログラム（69.9%）や単一報酬（65.9%）を大きく引き離しました。特に多段階の制御が必須なShelf-50では、単一報酬が63.9%のところ90.7%に達しました。試行フィードバックを見ることで、第2ラウンドで成功率が18.6ポイント跳ね上がることも確認されています。\nさらに長期タスク「Rack-4」（2段ラックに4個の箱を連続で収める課題）では、過去の探索でカタログに蓄積された潜在変数を再利用することで、エピソード完了率が10%から50%へと大幅に向上しました。\n\n### アブレーション研究\n- **エージェント側の構成要素**: 新規報酬の発見機能を省くとShelf-50の成功率は90.7%から71.0%に低下しました。状態ガードを時間ベースにすると13.3%まで崩壊し、固定検証器をなくしてLLM自身に合否判定させると全体で5〜13ポイント低下しました。\n- **基盤モデルの構成要素**: 後方写像 $B$ から物体状態を抜くとCarryが61.3%、Kickが0.3%に激減しました。またアクターへの観測履歴（4フレーム）を省いて現在フレームのみにすると、Kickの成功率は90.7%から16.7%へと急落し、履歴からの物体運動推論が不可欠であることが裏付けられました。\n\n### 実機ヒューマノイドでの実証\n29自由度の実機ロボットを用いて実験を行いました。エージェントが自律獲得したプログラムにより、下段および上段の棚への正確な箱入れに成功しました。さらに、持ち上げ動作に失敗した際の再把持、人間が箱を持ち去った際の再接近、手から箱を叩き落とされた際の拾い直しといった、予測できない外乱に対する頑健なリカバリ動作を単一のコントローラで実現しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "スキル獲得プロセスと長期タスクでの再利用結果です。(a) Shelf-30における獲得の流れ。第1ラウンドで生成された2つの報酬がカタログに入り、第2ラウンドでそれらを再利用したプログラムが検証を通過して登録されます。(b) 4個の箱を2段ラックに連続配置するRack-4タスクの実行風景です。",
+     "caption": "Fig. 3: Skill acquisition and long-horizon placement. (a) One Shelf-30 run: the two rewards written in round 1 are measured in its trials and enter the catalog, and the round-2 program that reuses one of them is registered. Round percentages are development success; 81% is held-out success. (b) Four boxes onto a two-level rack in one continuous episode: two on the lower board (top row), then two on the upper board (bottom row). Approach, pickup, and carry are supplied skills; placement and release are chosen by a rolling latent search.",
+     "image": "details/2612.07435/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "Interaction BFMの潜在空間のt-SNE可視化です。身体のみの運動（グレー）と物体操作（箱の高さに応じた色分け）が綺麗に分離・整列しており、カタログ内のコンポーネント（丸）やエージェントが発見した新規潜在変数（星）が適切に配置されていることが分かります。",
+     "caption": "Fig. 4: Latent space of the interaction BFM. t-SNE of the backward embeddings $B(s)$ of interaction states, coloured by box height, and of body motions (grey). Circles mark catalog components and stars latents discovered by AgentHOI; real-robot frames show the behaviors at marked latents.",
+     "image": "details/2612.07435/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "実機ヒューマノイドによる閉ループ動作の様子です。(a) 人間が運ぶ箱の位置に合わせてリアルタイムに移動目標を更新しています。(b) 把持失敗、人間による箱の移動、手元からの箱の叩き落としという3つの外乱に対して、自律的に拾い直して目標位置へ配置する一連のリカバリ動作を示しています。",
+     "caption": "Fig. 5: Closed-loop behavior on real humanoid robots. (a) Navigation with online goal updates: the goal is the position of a hand-carried box, and the robot redirects toward each new goal as soon as it is updated. (b) One continuous run. The robot fails its first grasp, grasps again, and places the box at the goal. A person moves the box away, and the robot picks it up and returns it. A person then knocks the box out of its hands, and the robot picks it up and places it. Red frames mark the failed grasp and the two interventions.",
+     "image": "details/2612.07435/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "Interaction BFMとLLMエージェントを組み合わせることで、低層ポリシーを一切更新せずに未知のインタラクションスキルを継続的に獲得・再利用できるフレームワーク「AgentHOI」を確立しました。シミュレーションおよび実機実験によりその実用性と頑健性が示され、汎用ヒューマノイドの実現に向けた有力な一歩となりました。",
+   "details_ja": "本論文では、凍結されたインタラクション行動基盤モデル（Interaction BFM）を、拡張可能なスキルライブラリへと昇華させるエージェントフレームワーク「AgentHOI」を提案しました。\n\n身体と物体の状態を統合した潜在空間を事前学習しておくことで、単一の全身アクターが報酬・目標・動作プロンプトに応じて自在に振る舞うことができます。その上で、上位のLLMエージェントが既存の潜在コンポーネントと新規報酬探索を組み合わせ、厳格な物理検証器のもとで状態フィードバックプログラムとして組み立てることで、コントローラの再学習なしに新しいスキルを獲得できることを示しました。\n\n獲得した潜在表現は長期タスクで再利用可能であり、シミュレーションでの高いタスク達成率に加え、実機環境でも棚入れや外乱からのリカバリなど優れた適応能力を発揮しました。本研究は、未知の環境や作業に対してその場で適応し、経験を蓄積していく汎用ヒューマノイドロボットの実現に向けた重要なマイルストーンとなります。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "低層コントローラを凍結したままでも、身体と物体の統合潜在空間があればプロンプトの切り替えだけで高度な物体操作タスクを獲得できる。",
+  "LLMによるプログラム生成において、「実測値に基づく状態遷移ガード」と「生成者から独立した厳格な物理検証器」を設けることが成功率を大幅に引き上げる鍵になる。",
+  "観測履歴（本研究では4フレーム）をアクターに入力することで、明示的な物体速度や接触センサ情報がなくても物体運動を推論して安定した制御が可能になる。"
+ ],
+ "limitations_ja": [
+  "実機実験ではモーションキャプチャシステム（200Hz）による高精度な骨盤および物体姿勢の計測に依存しており、完全なオンボード視覚環境での検証は今後の課題です。",
+  "未知スキルの獲得にあたり、シミュレータの複製環境でのロールアウト試行（平均約74回）が必要であり、完全な実機上でのゼロからのスキル獲得には対応していません。",
+  "検証器（Verifier）がタスクごとに人手で事前定義されているため、タスクの成功条件そのものをエージェントが自律決定する枠組みには至っていません。"
+ ],
+ "keywords": [
+  "Humanoid-Object Interaction",
+  "Behavior Foundation Model",
+  "Forward-Backward Representations",
+  "Agentic Skill Acquisition",
+  "Whole-Body Control"
+ ],
+ "id": "2612.07435",
+ "title": "AgentHOI: A Promptable Agentic Framework for Robust Humanoid-Object Interaction",
+ "authors": [
+  "Yufei Liu",
+  "Xieyuanli Chen",
+  "Zilong Zhang",
+  "Ang Li",
+  "Hainan Pan",
+  "Kaihong Huang",
+  "Zhiwen Zeng",
+  "Yan Xie",
+  "Huimin Lu"
+ ],
+ "date": "2026-12-07",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "manipulation",
+  "locomotion",
+  "reinforcement-learning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.07435",
+ "pdf_url": "https://arxiv.org/pdf/2612.07435",
+ "summary_ja": "事前定義スキルを超えた物体相互作用を再学習なしで実現するヒューマノイド向けフレームワーク。順逆表現と教師なし強化学習により身体と物体の状態を共通潜在空間に埋め込む行動基盤モデル（BFM）を構築し、固有受容感覚と物体姿勢から目標や運動プロンプトに従う方策を学習。上位エージェントが新たな報酬プロンプトを生成し、マルチステージな相互作用を頑健に実行する。",
+ "generated": "2026-12-08",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.07435"
+}
