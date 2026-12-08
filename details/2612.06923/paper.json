@@ -1,0 +1,115 @@
+{
+ "title_ja": "CURRY：俊敏な全身ロコ・マニピュレーションのための視覚条件付き残差学習フレームワーク",
+ "tldr_ja": "安定した固有受容ベース方策をそのまま保持し、視覚に基づく行動の「差分（残差）」だけを模倣学習することで、計算コストを抑えつつ50 Hzで動的に物体を操作できるヒューマノイド制御手法を提案しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "CURRYの全体アーキテクチャ。第1段階で物体なしのベース方策、第2段階で特権情報を使った教師方策を学習し、第3段階でその出力差分を深度画像から予測する残差方策を行動クローニング（BC）で訓練します。実機ではベース出力に残差を足し合わせるだけで高速に推論できます。",
+  "caption": "Fig. 2: Overview of our framework. (1) an object-free motion tracking base policy $\\pi_{B}$ is trained on the humanoid reference motions in Stage I. (2) an object-aware interaction expert teacher policy $\\pi_{T}$ is trained on the humanoid reference motions and object reference motions in Stage II. (3) Dataset that captures the discrepancy between the base policy $\\pi_{B}$ and the teacher policy $\\pi_{T}$ is first collected in simulation in Stage III. Then the residual policy is trained on the dataset through behavior-cloning. (4) The trained policy is deployed in the real-world directly without further adaptation.",
+  "image": "details/2612.06923/F2.jpg"
+ },
+ "overview_ja": "ヒューマノイドロボットによる全身ロコ・マニピュレーション（移動と操作の統合）は、激しい接触を伴う運動の中でバランスを保ちつつ、一人称視覚で環境の変化に適応しなければならない難問です。既存手法には、画素から全身関節指令までを一気通貫で強化学習（RL）する重いアプローチや、高レベル計画と低レベル追従に分ける階層型、上半身と下半身を分離する構造などがありました。しかし、これらは計算コストが膨大になったり、低周波な中間指令によって動的なインタラクションでの機敏な修正が失われたり、全身協調が損なわれるという弱点がありました。\n\nそこで著者らは、「バランスを保つ全身の基本動作は固有受容感覚（プロプリオセプション）ベースのポリシーに任せ、視覚は物体の幾何形状に合わせるための補正値（残差）だけを予測すればよいのではないか」と考えました。これを実現するのがフレームワーク「CURRY」です。まず基準動作を追従する物体非依存のベース方策を学習し、次にシミュレータ内の特権的な物体状態を用いた教師方策を作ります。そして、教師方策の軌道上で両方策を照会し、その「行動の差分」を一人称深度画像から予測するように残差ポリシーを行動クローニング（BC）で訓練します。\n\nUnitree G1ヒューマノイドを用いた実験では、シミュレーション内で箱のピック＆プレイス、ボールのキャッチ＆スロー、片手ドリブルの3つのタスクを検証し、前二者については実機展開にも成功しました。224×224の深度画像を使いながら50 Hzという高周波制御をオンボードPCで達成し、直接方策全体を模倣する手法やオンライン視覚RLと比べて、優れた学習効率とシミュレータ間（Isaac GymからMuJoCo）のロバスト性を示しています。",
+ "contributions_ja": [
+  "視覚ヒューマノイドロコ・マニピュレーションを、安定した固有受容ベース方策に対する「残差アクション学習」として定式化したこと。",
+  "シミュレーション内の教師ロールアウトから得られる状態・行動の差分を教師信号とし、高解像度の一人称深度画像から直接模倣学習（BC）を行う効率的な3段階学習パイプラインを構築したこと。",
+  "Unitree G1を用い、箱のピック＆プレイスやボールのキャッチ＆スロー、片手ドリブルという多様で動的な全身操作タスクにおいて、50 Hzの高速制御と実機展開の実効性を実証したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "II Related Work",
+   "heading_ja": "既存の視覚全身制御が抱えていた3つの壁",
+   "summary_ja": "視覚を用いたヒューマノイド全身制御の先行研究を3つの系統に分類し、それぞれの利点と課題を整理しています。本手法はこれらと異なり、既存の全身コントローラを解体・再学習することなく視覚補正を注入します。",
+   "details_ja": "視覚を用いたヒューマノイド全身ロコ・マニピュレーションは、これまで主に3つのアプローチで取り組まれてきました。\n\n### II-A 直接的な視覚全身ポリシー（Direct Perceptive Whole-Body Policies）\nVIRALやDoorMan、VAICのように、画像や深度と固有受容感覚を入力とし、関節レベルの全身行動を直接出力するend-to-end型の手法です。環境変化にリアクティブに応答できる利点がある一方、タスクごとに報酬設計を行ったり、高次元な視覚入力に対する大規模なRLや蒸留（Distillation）が必要で、学習の計算コストが非常に高いという欠点があります。\n\n### II-B 階層的な視覚計画と運動追従（Hierarchical Visual Planning and Motion Tracking）\nVisualMimicやDemoHLM、OASIS、MotionWAMなどのように、高位の視覚プランナーが低周波（数Hz〜十数Hz程度）で動作チャンクや身体キーポイントを生成し、低位の高周波コントローラがそれを追従する設計です。モジュール性と意味的推論に優れますが、接触を伴うダイナミックなインタラクションに必要なミリ秒単位の素早い視覚フィードバックが失われがちになります。\n\n### II-C 身体部位を分離した制御（Body-Decomposed Loco-Manipulation Control）\nStageACTやEgoHumanoidのように、上半身の操作（手先ポーズなど）と下半身の移動（離散的な歩行コマンドなど）を異なるアクション空間に分離する方式です。学習は単純化されますが、重い物体を持ち上げる際など、足・体幹・腕が一体となって接触力学に適応しなければならない場面で、全身協調が制限されてしまいます。\n\nCURRYはこれらと直交し、ベースの全身運動能力を維持したまま、制御レベル（50 Hz）で直接視覚補正（残差）を付加するため、全身協調と高周波応答を両立できます。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "CURRYの手法設計：3段階で学ぶ視覚残差フレームワーク",
+   "summary_ja": "ベース方策、特権教師方策、視覚残差方策の3段階で構成される学習パイプラインを説明しています。教師とベースの出力差分をターゲットとし、凍結された深度エンコーダを用いてオフラインの行動クローニングで残差を学習します。",
+   "details_ja": "CURRYは、全身ロコ・マニピュレーションをマルコフ決定過程（MDP）としてモデル化し、29自由度（DoF）の関節位置オフセット $a_t \\in \\mathbb{R}^{29}$ を50 Hzで出力します。本手法の肝は、以下の3段階の学習プロセスにあります。\n\n### III-B 第1段階：物体非依存の運動追従（Stage I: Object-Free Motion Tracking）\nまずは物体を一切使わず、人間モデリングデータ（XGen）から生成された全身の基準動作を追従するベース方策 $\\pi_B$ を学習します。観測量 $o_t^{\\mathrm{prop}}$ は関節角度・速度、角速度、投影重力、PD誤差、過去4ステップの履歴などで構成されます。PPOアルゴリズムを用い、運動追従報酬と正則化報酬を最大化することで、倒れずに動作パターンを再現する安定した足腰・体幹のバランス能力をここで獲得します。\n\n### III-C 第2段階：物体認識インタラクションの専門家（Stage II: Object-Aware Interaction Expert）\n次に、シミュレータ内の特権的な物体位置 $x_t^o$（および参照接触グラフ）を与えた教師方策 $\\pi_T$ を学習します。ベース方策と同じ運動追従や正則化の報酬設計をベースにしつつ、物体操作に関する報酬項を追加するだけで学習可能です。これにより、物体を正確に扱うための理想的な全身動作 $a_t^T \\sim \\pi_T(\\cdot \\mid o_t^{\\mathrm{prop}}, x_t^o)$ が得られます。\n\n### III-D 第3段階：視覚条件付き残差行動クローニング（Stage III: Vision-Conditioned Residual Behavior-Cloning）\nベース方策 $\\pi_B$ と教師方策 $\\pi_T$ を凍結し、残差方策 $\\pi_R$ を訓練します。\n- **データ収集**: シミュレーション内で教師方策 $\\pi_T$ をロールアウトし、訪れた状態において教師の行動 $a_t^T$ とベース方策の行動 $a_t^B = \\pi_B(o_t^{\\mathrm{prop}})$ の両方を問い合わせます。その差分 $a_t^R = a_t^T - a_t^B$ を「視覚補正の正解ラベル」とします。\n- **残差ネットワークと学習**: 4フレームの連続深度画像（224×224）を、事前学習済みの凍結された DeFM-ResNet18 エンコーダに入力して特徴量を抽出し、線形射影層を経て視覚特徴 $v_t$ を得ます。これに固有受容感覚 $o_t^{\\mathrm{prop}}$ と現在のベース行動 $a_t^B$ を結合し、MLPで残差 $\\hat{a}_t^R$ を回帰します。学習は単純な平均二乗誤差（MSE）による教師あり学習（行動クローニング）のみで行われ、重いオンライン視覚RLは不要です。\n- **視覚ドメインランダム化**: 現実のステレオ深度カメラ特有の欠損やノイズを再現するため、シミュレーション深度に対して左右整合性フィルタリングによる無効領域の付加や、距離依存のガウスノイズ、ピクセル脱落を適用してシミュレーションと実機のギャップを埋めています。\n\n推論時は、ベース方策の出力に残差を足し合わせる $a_t = a_t^B + \\hat{a}_t^R$ だけで、特権情報なしに50 Hzで動作します。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "3段階フレームワークの詳細フロー。Stage Iでベース方策、Stage IIで物体特権教師方策を学習し、Stage III(a)で同一状態における両者の行動差分 $a_t^R$ を収集、Stage III(b)で深度画像を入力とする残差方策 $\\pi_R$ をBCで訓練します。",
+     "caption": "Fig. 2: Overview of our framework. (1) an object-free motion tracking base policy $\\pi_{B}$ is trained on the humanoid reference motions in Stage I. (2) an object-aware interaction expert teacher policy $\\pi_{T}$ is trained on the humanoid reference motions and object reference motions in Stage II. (3) Dataset that captures the discrepancy between the base policy $\\pi_{B}$ and the teacher policy $\\pi_{T}$ is first collected in simulation in Stage III. Then the residual policy is trained on the dataset through behavior-cloning. (4) The trained policy is deployed in the real-world directly without further adaptation.",
+     "image": "details/2612.06923/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "実験結果：接触リッチから超動的タスクまで、50 Hzで動く頑健性",
+   "summary_ja": "Unitree G1を用い、3つの操作タスクで評価を実施しました。ベース方策単体や直接BC、視覚RL・DAggerなどの強豪ベースラインと比較して高精度と高効率を実証し、シミュレータ間転送および実機での有効性も確認しています。",
+   "details_ja": "29-DoFの等身大ヒューマノイドロボット「Unitree G1」を対象に、Isaac Gym上で評価を行いました。設定したタスクは、静的かつ把持を要する「箱のピック＆プレイス」、投球を素早く捉える「ボールのキャッチ＆スロー」、連続バウンドを制御する「片手ドリブル」の3種類です。\n\n### IV-A & IV-B シミュレーション評価と疑問への回答\n- **Q1: 汎用的に適用できるか？**: 単一のフレームワークで、箱のピック＆プレイスで86.0%、キャッチ＆スローで95.5%、ドリブルで50.5%の成功率を達成しました。ドリブルの成功率が控えめな理由は、ボールがカメラの視野角（FOV）外に出てしまう瞬間があるというセンサ物理の制約によるものです。\n- **Q2: 残差方策は本当に効いているか？**: 視覚のないBase方策単体では、物体位置のランダム性に対応できず全タスクで成功率0.0%でした。残差を加えることで初めて物体に合わせた手先位置や接触タイミングの補正が可能になります（図F3でベース行動に残差が加わって適切に変調されている様子が確認できます）。\n- **Q3: なぜ直接模倣や視覚RLではなく残差BCなのか？**: 行動全体を直接模倣するVisual BC（79.5%、94.0%、49.0%）やVisual DAgger（60.0%、93.0%、22.5%）、Visual RL（66.0%、92.0%、0.0%）を有意に上回りました。特にオンライン視覚RLやDAggerは、224×224の深度画像エンコーダをオンラインで何度も推論・更新するため極めて計算が重く、固定ステップ内での最適化が困難でした。\n- **Q4: 視覚バックボーンの影響は？**: 深度画像で事前学習されたDeFM-ResNet18が最も優れており、RGB事前学習の通常ResNet18（ドリブルで-17.5%）や軽量3層CNNよりも動的タスクで圧倒的な強さを示しました。\n\n### IV-C Sim-to-Sim転送と実機検証\n物理エンジンをIsaac GymからMuJoCoに変更したSim-to-Sim検証では、Visual BCがピック＆プレイスで22.5%、ドリブルで0.0%まで崩壊したのに対し、CURRY（Residual BC）はそれぞれ84.0%、44.0%と高い成功率を維持しました（図F4）。ベース方策が力学的に安定した全身運動を担保しているため、物理特性の変化に強いのです。\n\n実機Unitree G1への展開では、車載PC上で50 Hzの制御ループを安定稼働させ、20 cmの配置ズレがある箱のピック＆プレイス、および人間パートナーとのボールのキャッチ＆スローに成功しました。ただし片手ドリブルは実機ノイズと視野角制限により実機成功には至らず、今後の課題としています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "3つのタスクにおける主要キーフレーム、深度画像、および全29関節の平均行動値の推移。オレンジ色のBase Actionに対して、青色のBase + Residual Actionがインタラクションの瞬間に的確な修正（残差）を加えていることが分かります。",
+     "caption": "Fig. 3: The simulation results for each task. Four key frames from each task and their corresponding egocentric depth images are included. The mean absolute raw action averaged over all 29 joints for the Base policy (Base Action) and the Visual Residual BC Policy (Base Action $+$ Residual Action) are shown.",
+     "image": "details/2612.06923/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "MuJoCo環境を用いたSim-to-Sim評価のスナップショット。(a) 箱のピック＆プレイス、(b) ボールのキャッチ＆スロー、(c) 片手ドリブルのすべてにおいて、Isaac Gymで学習したポリシーが異なる物理エンジン上でも破綻なく動作しています。",
+     "caption": "Fig. 4: Simulation snapshots of three whole-body loco-manipulation tasks in MuJoCo: (a) box pick-and-place, (b) ball catch-and-throw, and (c) single-hand dribbling.",
+     "image": "details/2612.06923/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusions",
+   "heading_ja": "まとめ：残差学習が拓く、機敏で効率的なヒューマノイド視覚制御",
+   "summary_ja": "固有受容ベース方策と特覚教師方策の差分を深度画像から予測するCURRYの有効性を総括しています。高価なオンラインRLを排し、実機オンボードで50 Hz動作する全身制御の新たな設計指針を提示しました。",
+   "details_ja": "本論文では、ヒューマノイドの全身ロコ・マニピュレーションに向けた視覚条件付き残差学習フレームワーク「CURRY」を提案しました。\n\nロボットの基盤となる安定した運動能力を固有受容感覚ベース方策に任せ、物体との接触に必要な幾何的・動的な補正のみを教師方策との「行動差分」として切り出すことで、計算負荷の非常に大きいエンドツーエンドの視覚強化学習を完全に回避しました。オフラインの行動クローニングのみで訓練できるため、学習パイプラインが極めてシンプルかつ高効率です。\n\n多様な3つの操作タスクを通じ、直接模倣やオンラインRLに対する優位性、MuJoCoへの物理シミュレータ間転送における頑健性、そして実機Unitree G1上での50 Hzオンボードリアルタイム制御が証明されました。視覚を残差として注入するこのアプローチは、将来の大規模で汎用的なヒューマノイド全身制御に向けた実用的な道筋を示しています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「バランスと基準運動＝固有受容感覚ベース」「物体適応＝視覚残差」と役割分担することで、重いエンドツーエンド視覚RLを行わずに安定した全身操作が可能になる。",
+  "特権教師とベース方策を同一状態で叩いて差分を取るだけで、オフラインの行動クローニング（MSE損失）として視覚補正ポリシーを高速に学習できる。",
+  "直接全身行動を模倣するよりも残差を足し合わせる形式の方が、物理エンジンが変わった際（Sim-to-Sim）のロバスト性が格段に高くなる。",
+  "224×224の深度画像を用いても、凍結エンコーダと残差MLPの組み合わせによりヒューマノイドの車載PCで50 Hz制御が十分に成立する。"
+ ],
+ "limitations_ja": [
+  "片手ドリブルのように物体が激しく動き、頭部カメラの視野角（FOV）から外れてしまうタスクでは視覚フィードバックが途切れて失敗しやすい。",
+  "実環境におけるステレオカメラの深度ノイズや激しい動きに伴うブレの影響が大きく、ドリブルのような極めてミリ秒単位の精度が要求される動的タスクは実機展開できていない。",
+  "ベース方策が持つ基準動作のレパートリーから大きく外れるような、根本的に新しい動作軌道を視覚残差だけで生成することは原理的に難しい。"
+ ],
+ "keywords": [
+  "Humanoid Loco-Manipulation",
+  "Residual Learning",
+  "Vision-Conditioned Policy",
+  "Behavior Cloning",
+  "Sim-to-Real Transfer",
+  "Whole-Body Control"
+ ],
+ "id": "2612.06923",
+ "title": "CURRY: A Vision-Conditioned Residual Learning Framework for Agile Whole-Body Loco-Manipulation",
+ "authors": [
+  "Zhixing Zhang",
+  "Yinhuai Wang",
+  "Zixuan Zhuang",
+  "Yansong Zhang",
+  "Qihan Zhao",
+  "Jiayang He",
+  "Koukou Luo",
+  "Ping Tan"
+ ],
+ "date": "2026-12-07",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "locomotion",
+  "manipulation",
+  "reinforcement-learning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.06923",
+ "pdf_url": "https://arxiv.org/pdf/2612.06923",
+ "summary_ja": "ヒューマノイドによる俊敏な全身ロコ・マニピュレーションにおいて、視覚RL全体の学習は高負荷であり、低周波な動作指示では動的接触に対応しにくい。本作は安定した固有受容感覚ベース方策を固定し、相互作用に必要な視覚依存の動作補正のみを学習する残差学習法CURRYを提案。バランス制御と高応答な接触制御を両立し、動的な物体操作を効率的に学習可能にした。",
+ "generated": "2026-12-08",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.06923"
+}
