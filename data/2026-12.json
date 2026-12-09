@@ -1,6 +1,305 @@
 {
  "entries": [
   {
+   "date": "2026-12-08",
+   "rank": 0,
+   "id": "2612.09664",
+   "group": "focus",
+   "title": "SParseToBody: Automated Loco-Manipulation Generation via Agentic Sparse Whole-Body Control",
+   "title_ja": "SparseToBody: エージェント型疎全身制御によるヒューマノイドの移動マニピュレーション自動生成",
+   "summary_ja": "ヒューマノイドの移動マニピュレーションにおいて、腕や脚のIKを用いず6つの意味的キーポイント（両手・骨盤・体幹向き・両足）の軌道と5指接触だけで動作を生成するSparseToBodyを提案。二足歩行バランスを50Hzの疎な全身制御器に委ね、MuJoCo 4.0環境下で多様なタスクを効率的に解く。",
+   "summary_en": "SparseToBody is an agentic whole-body control harness in MuJoCo 4.0 for humanoid loco-manipulation without relying on arm/leg inverse kinematics. By delegating bipedal balance to a 50 Hz sparse whole-body controller, the system automates task execution by tracking only six semantic 3D keypoint trajectories alongside articulated five-finger contacts.",
+   "authors": [
+    "Chongyang Xu",
+    "Zipeng Ye",
+    "Yuchen Xie",
+    "Ziliang Feng"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "manipulation",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.09664",
+   "image": "figures/2026-12-08/2612.09664.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 1,
+   "id": "2612.09601",
+   "group": "focus",
+   "title": "Physics-Aware Retargeting and Minute-Scale Motion Tracking on a Real Robot",
+   "title_ja": "物理整合リターゲティングと分単位の方策学習によるヒューマノイド実機全身動作追従",
+   "summary_ja": "単一GPU上でわずか15分の学習により実機ヒューマノイドでの全身動作追従を実現する手法を提案。関節摩擦や自己衝突を考慮した物理整合リターゲティングにより干渉フレームを26.9%から0.5%へ低減。Unitree G1実機において失敗ゼロで高精度なトラッキングを達成した。",
+   "summary_en": "This work demonstrates that a whole-body tracking policy trained in 15 minutes on a single GPU can transfer to a physical humanoid. Physics-aware retargeting on the target robot model reduces self-colliding reference frames from 26.9% to 0.5%, enabling zero-failure dynamic motion tracking on a Unitree G1 robot.",
+   "authors": [
+    "Huy Quang Dao",
+    "Le Chuong Nguyen"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "sim-to-real",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.09601",
+   "image": "figures/2026-12-08/2612.09601.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 2,
+   "id": "2612.08572",
+   "group": "focus",
+   "title": "LuBan: Learned-Dynamics Unrolled Backpropagation with Adversarial Natural-Gait Priors for Quadruped Locomotion",
+   "title_ja": "LuBan: 敵対的自然歩容事前分布と学習ダイナミクス時間展開逆伝播による四脚歩行制御",
+   "summary_ja": "四脚ロボットの多様な歩容獲得に向け、PPOで初期化した方策を残差ワールドモデル上の短時間展開BPTTで洗練するフレームワークLuBanを提案。敵対的自然歩容事前分布を導入することで、接地衝撃や対称性、屈伸姿勢を自然に保ちつつ未知の速度や地形への適応を実現した。",
+   "summary_en": "LuBan is a world-model BPTT framework that refines a multi-gait policy initialized with PPO via short imagined rollouts. By integrating adversarial natural-gait priors, it resolves value variance and gradient explosion, achieving smooth transitions and natural postures across varying speeds, heights, and rough terrains.",
+   "authors": [
+    "Leihong Xu",
+    "Kun Zhang",
+    "Zhaoyang Cai",
+    "Lei Zhang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "reinforcement-learning",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.08572",
+   "image": "figures/2026-12-08/2612.08572.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 3,
+   "id": "2612.10181",
+   "group": "focus",
+   "title": "MuscleMan: Safe Humanoid Whole-Body Dexterous Loco-Manipulation of Heavy Objects",
+   "title_ja": "MuscleMan: トルクおよび熱限界を考慮したヒューマノイドの全身重量物移動操作",
+   "summary_ja": "重量物操作時に発生するモータのトルク超過や過熱シャットダウンを防ぐため、ハードウェア制約を明示的に考慮したヒューマノイド移動操作フレームワークMuscleManを提案。全身動作と多指ハンドの事前学習済み制御器を2系統で統合し、実機の物理限界内での安全な重量物ハンドリングを達成した。",
+   "summary_en": "MuscleMan is a constraint-aware framework enabling humanoid whole-body dexterous loco-manipulation of heavy objects under strict torque and motor thermal limits. By fusing separately pre-trained whole-body and dexterous-hand priors in a dual-stream policy, it safely manipulates heavy loads without motor overheating or torque saturation.",
+   "authors": [
+    "Haoyang He",
+    "Jay Karhade",
+    "Karan Khanna",
+    "Jinyao Zhou",
+    "Abhishek Iyer",
+    "Ali-akbar Agha-mohammadi",
+    "Sebastian Scherer",
+    "Xue Bin Peng",
+    "Jay Patrikar",
+    "Dong-Ki Kim",
+    "Shayegan Omidshafiei"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "manipulation",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.10181",
+   "image": "figures/2026-12-08/2612.10181.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 4,
+   "id": "2612.08058",
+   "group": "focus",
+   "title": "Ukemi-SafeFall: An Ukemi-inspired Injury-Aware Falling and Recovery",
+   "title_ja": "Ukemi-SafeFall: 柔道の受身に着想を得たヒューマノイドの損傷低減転倒制御と復帰",
+   "summary_ja": "ヒューマノイドの不可避な転倒時に機械的損傷を最小化し起き上がりを維持する、受身着想の制御フレームワークを提案。条件付きローリングと衝撃緩和報酬により、シミュレーション上で最大接触力を32%、累積衝撃力を78%低減し、実機でも安全な転倒と立ち上がり復帰を実証した。",
+   "summary_en": "Ukemi-SafeFall is an injury-aware falling and recovery framework for humanoid robots inspired by judo breakfalls (ukemi). Using condition-gated rolling and impact-mitigation rewards, it reduces normalized peak contact force by 32% and cumulative impact by 78% in simulation, significantly mitigating hardware damage while enabling successful stand-up recovery.",
+   "authors": [
+    "Tran Duc Anh",
+    "Quang-Anh Vu",
+    "Hieu T. Nguyen",
+    "Loc Pham",
+    "Le-Chuong Nguyen",
+    "Quang Huy Dao",
+    "Dao Hoang Vu",
+    "Truong Nguyen",
+    "Chuong Nguyen",
+    "Tuyen P. Le",
+    "Quan Nguyen"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.08058",
+   "image": "figures/2026-12-08/2612.08058.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 5,
+   "id": "2612.08583",
+   "group": "general",
+   "title": "Who Moved the Robot? Humanoid Datasets Remember Their Operators",
+   "title_ja": "ヒューマノイド遠隔操作データセットに残留する操縦者の個人情報特定",
+   "summary_ja": "遠隔操作データをロボット骨格へリターゲティングしても、操縦者の動的動作特徴がデータ内に残存することを発見。Unitree G1のデータセット上で性別分類96.0%、個人同定97.2%の精度を記録し、未学習操縦者でも年齢・身長・体重の回帰が可能であることを示してロボットデータのプライバシー課題を提起した。",
+   "summary_en": "This paper reveals that operator movement dynamics survive standard motion retargeting in teleoperation datasets. On retargeted trajectories from a Unitree G1, models achieved 96.0% gender classification and 97.2% operator re-identification, highlighting critical privacy and security implications for large-scale open humanoid datasets.",
+   "authors": [
+    "Sihat Afnan",
+    "Unnat Jain",
+    "Habiba Farrukh"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CR"
+   ],
+   "tags": [
+    "humanoid",
+    "dataset",
+    "teleoperation",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.08583",
+   "image": "figures/2026-12-08/2612.08583.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 6,
+   "id": "2612.10060",
+   "group": "general",
+   "title": "ActuatorTwin: Physics-Guided Actuator Modeling for Sim-to-Real Transfer and Diagnosis",
+   "title_ja": "ActuatorTwin: Sim-to-Real転移と診断のための物理誘導型アクチュエータモデリング",
+   "summary_ja": "外部センサを追加せず指令値とエンコーダのみから関節の非線形性や静止摩擦を同定する枠組みを提案。トルク領域への統一マッピングにより重力、ロータ慣量、静的・動的摩擦を高精度に分離同定し、ロボットアームのシミュレータ精度を大幅に引き上げてsim-to-realギャップを低減した。",
+   "summary_en": "ActuatorTwin is a physics-guided, task-agnostic framework that identifies joint dynamics including friction, stiction, and rotor inertia using only standard motor commands and encoders. By isolating coupled physical effects in a unified torque domain, it drastically improves simulation fidelity for reliable sim-to-real transfer.",
+   "authors": [
+    "Chun Yuan",
+    "Zhiyong He",
+    "Zixuan Lu",
+    "Yanjia Huang",
+    "Dewen Guo",
+    "Yumeng He",
+    "Fanlian Zeng",
+    "Chenfanfu Jiang",
+    "Yin Yang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "sim-to-real",
+    "simulation",
+    "hardware",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.10060",
+   "image": "figures/2026-12-08/2612.10060.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 7,
+   "id": "2612.09684",
+   "group": "general",
+   "title": "Fully autonomous long-horizon robotic in vivo surgery enabled by structural priors and embodied foundation model",
+   "title_ja": "構造的先験情報と具現化基盤モデルによる完全自律型生体内長時間外科手術",
+   "summary_ja": "商用手術ロボットを用いた完全自律型の生体内腹腔鏡手術システムSharpSurgを開発。手術の構造的先験知識に基づく高信頼タスクプランナと異常検知・回復機構、マルチモーダル基盤モデルを統合し、呼吸運動や組織変形などの不確実性下で複雑な長時間手術タスクを自律遂行することに成功した。",
+   "summary_en": "SharpSurg is an embodied foundation-model-based surgical system capable of executing fully autonomous, long-horizon in vivo laparoscopic procedures on a commercial multi-arm robot. It combines structural surgical priors, anomaly recovery, and vision-language guidance to handle physiological motion and anatomical uncertainty.",
+   "authors": [
+    "Yanran Wei",
+    "Fan Qiao",
+    "Shuo Zhang",
+    "Weiping Liu",
+    "Qi Yao",
+    "Xiaoliu Ding",
+    "Yongnan Ji",
+    "Meng Guo",
+    "Xiaoyu Guo",
+    "Jiayin Wang",
+    "Ren Zhao",
+    "Chao He",
+    "Zhongkui Li"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "medical",
+    "manipulation",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.09684",
+   "image": "figures/2026-12-08/2612.09684.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 8,
+   "id": "2612.08422",
+   "group": "general",
+   "title": "A Twin Knows What Pixels Don't: Video Generators as Physically Grounded Robot World Models",
+   "title_ja": "TwinWM: デジタルツインと動画生成モデルを融合した物理グラウンディング型ワールドモデル",
+   "summary_ja": "ピクセル再構成に基づく動画生成ワールドモデルに校正済みデジタルツインを訓練時に組み合わせたTwinWMを提案。接触判定が曖昧になりがちな微小な物理相互作用を物理シミュレータで補強し、推論時はカメラ画像と関節動作のみから高精度な物理整合ダイナミクス予測を実現した。",
+   "summary_en": "TwinWM integrates a pretrained video generator with a calibrated digital twin during training to inject physically grounded contact dynamics into visual world models. Operating purely on RGB inputs and joint actions at inference, it resolves subtle manipulation contacts that standard pixel-reconstruction models fail to capture.",
+   "authors": [
+    "Chen Chen",
+    "Chaonan Ji",
+    "Hanzhuo Huang",
+    "Xiaoqiang Liu",
+    "Guoxin Zhang",
+    "Pengfei Wan"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "simulation",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.08422",
+   "image": "figures/2026-12-08/2612.08422.jpg"
+  },
+  {
+   "date": "2026-12-08",
+   "rank": 9,
+   "id": "2612.09420",
+   "group": "general",
+   "title": "SpotOn: From Visual Perception to Precise Physical Contact with a Mobile Billiards Robot",
+   "title_ja": "SpotOn: 移動ビリヤードロボットにおける視覚認識から精密打撃までの統合制御",
+   "summary_ja": "頭部・手先カメラを備えた移動ロボットによるビリヤード打撃システムSpotOnを開発。深度推定の不確実性やアクチュエータ遅延を克服するため、粗探索から精密照準への多段階アライメントと物理打撃計画を統合し、実環境において高精度なキュー球コントロールとポケット成功率を実証した。",
+   "summary_en": "SpotOn is an autonomous mobile billiards robot integrating perception, navigation, aiming, and striking. To overcome depth uncertainty and actuator delays, it utilizes a coarse-to-fine visual alignment pipeline and dynamic execution correction to achieve millimeter-accurate cue ball striking.",
+   "authors": [
+    "Zi Wang",
+    "Bike Zhang",
+    "Haoru Xue",
+    "Wenli Xiao",
+    "Yen-Jen Wang",
+    "Shankar Sastry"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "perception",
+    "planning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.09420",
+   "image": "figures/2026-12-08/2612.09420.jpg"
+  },
+  {
    "date": "2026-12-07",
    "rank": 0,
    "id": "2612.07133",
