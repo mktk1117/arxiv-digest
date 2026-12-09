@@ -1,0 +1,125 @@
+{
+ "title_ja": "構造的先験情報と具現化基盤モデルによる完全自律型生体内長時間外科手術",
+ "tldr_ja": "呼吸で動く生きたブタの体内で、25ステップに及ぶ胆嚢摘出術ワークフローを自律遂行できる手術システム「SharpSurg」を開発しました。手術の階層的構造事前知識、呼吸位相に同期した行動生成、統計的に保証された異常診断・復帰機構を組み合わせることで、生体内データを訓練全体の2%未満に抑えながら全3頭で手術を完遂しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "SharpSurgの全体アーキテクチャと実機手術の概要です。市販のToumai内視鏡手術ロボットを用い、階層的な手続きの事前知識に基づくタスクプランナ、呼吸位相に条件づけられたVision-Language-Actionモデル、異常検知・復帰モジュールが有機的に連携して生体ブタでの長時間手術（全25サブタスク）を自律完遂します。",
+  "caption": "Figure 1: Overview of the SharpSurg autonomous surgical system. a , Experimental setup for autonomous surgery in live pigs using the Toumai robot. b , Instrument configuration for the cholecystectomy workflow. c , System architecture integrating hierarchical task planning, respiratory-phase-conditioned skill execution and anomaly management. d , SharpSurg demonstrating autonomous surgical capabilities in live pigs, with representative initial and final endoscopic views (Supplementary Video Supplementary information ). The system achieved a 100% success rate across three pigs (3/3). …",
+  "image": "details/2612.09684/F1.jpg"
+ },
+ "overview_ja": "ロボット支援手術の自律化は、医師の疲労軽減や手技の均質化に向けて長年研究されてきましたが、実際の生体内（in vivo）環境での長時間手術の自律化は極めて困難でした。生体内では呼吸によって臓器が絶えず大きく変形・移動するうえ、個体ごとの解剖学的バリエーションが大きく、器具のわずかな誤接触が致命的な出血や組織損傷につながるためです。さらに、生体実験のデータ収集には高い倫理的・コスト的制約があり、機械学習モデルの訓練データが極端に不足するという課題がありました。\n\n著者らはこの壁を破るため、手術の構造事前知識（手技ブロック・サブタスク・進捗）と身体性基盤モデル（embodied foundation model）を融合したシステム「SharpSurg」を提案しました。内視鏡映像のオプティカルフローから呼吸の位相をリアルタイムに抽出し、基盤モデル（GR00T N1.5ベースのP-VLA）に入力することで、呼吸に合わせた「待機と前進（hold-and-advance）」の手技を教示データから獲得させました。また、タスク遷移の決定には適合予測（conformal prediction）に基づく信頼度と進捗推定を課し、予期せぬ異常時には自己復帰または執刀医への引き継ぎを自律判断する閉ループ機構を構築しています。\n\n検証として、生きたブタ3頭を対象に胆嚢摘出術（胆嚢把持、胆嚢管・胆嚢動脈のクリッピングと切断からなる計25サブタスク）を実施しました。訓練データ中の生体内データが2%未満（わずか0.58時間）という過酷な条件下でも、3頭すべてで血管損傷や胆汁漏出を起こすことなく手術を100%完遂しました。また術中に発生した41件の異常事態をすべて検知し、軽微な異常には自己復帰、安全基準未達や未知イベントには医師へ交代を要請するなど、臨床展開に不可欠な高い信頼性を示しました。",
+ "contributions_ja": [
+  "呼吸による臓器の周期運動を内視鏡映像のみからリアルタイムに推定し、基盤モデルの行動生成に呼吸位相を条件づけることで、生体内での滑らかな呼吸同期動作を実現した点",
+  "手技ブロック・サブタスク・進捗の3層からなる構造事前知識と適合予測による信頼度判定を導入し、End-to-Endモデル特有の誤遷移や暴走を排除した高信頼タスクプランナを構築した点",
+  "実行異常に対する自律的リトライ・再把持と、安全基準未達や未知異常に対する執刀医への能動的テイクオーバー要請を分担する閉ループ異常管理機構を提案した点",
+  "訓練データ中の生体内データ比率が2%未満という高いデータ効率でありながら、未知の生体ブタ3頭で25サブタスクの胆嚢摘出術を完全自律完遂した点"
+ ],
+ "sections": [
+  {
+   "heading": "Introduction",
+   "heading_ja": "生体内手術の自律化を阻む「動く組織」と「データ不足」の壁",
+   "summary_ja": "臨床の手術ロボットは依然として執刀医の手動遠隔操作に依存しています。模倣学習や基盤モデルの発展により単一タスクや摘出臓器（ex vivo）での自律化は進んだものの、呼吸運動と個体差が激しい生体内での長時間手技の自律化は未解決の課題でした。",
+   "details_ja": "近年の手術支援ロボットは、執刀医がコンソールから完全に遠隔操作する形態が主流です。長時間に及ぶ定型的かつ反復的な手技をロボットへ任せることができれば、執刀医の認知的負荷や身体的疲労を劇的に減らし、手術手技の均質性を高められると期待されています。\n\nこれまでにも腸管吻合やカテーテル挿入などの特定手技を自動化する研究は存在しましたが、蛍光マーカーや専用の画像診断装置、厳密な幾何モデルに依存しており、他の術式への汎用性はありませんでした。一方で、模倣学習や身体性基盤モデル（embodied foundation model: 多様なタスクや環境のデータで事前学習され、視覚からロボットの行動を直接出力する大規模モデル）の登場により、内視鏡画像から直接汎用スキルを獲得するアプローチが急速に発展しています。\n\nしかし、先行研究（SRT-Hなど）が成功を収めたのは、動きのない摘出臓器（ex vivo）上の制御された環境に限られていました。実際の生体内（in vivo）では、呼吸によって組織が数秒周期で大きく変形し続け、解剖学的な個体差も極めて顕著です。わずかな位置ずれが致命的な組織損傷を招く環境下で、高価かつ倫理的制約の厳しい生体内データを大量に集めることは不可能です。訓練データの不足はプランニング時のモデルの不確実性を増大させ、誤った行動や時期尚早なステップ遷移を引き起こします。\n\nこの課題に対し、本論文は「SharpSurg」を提案します。SharpSurgは、手術の構造事前知識に基づく高信頼プランナ、呼吸位相に同期した行動生成ポリシー（P-VLA）、および適合予測による信頼度評価に基づく閉ループ異常管理機構を統合したシステムです。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "SharpSurgの全体構成と評価結果です。Toumaiロボット（a）と術具配置（b）のもと、階層構造事前知識と呼吸位相推定、基盤モデルP-VLA、異常時リカバリライブラリが連携します（c）。生体ブタ3頭での胆嚢摘出術を100%成功させ（d）、従来の摘出臓器実験を大きく上回る自律レベル（Level 4〜5の中間）を達成しました（f）。",
+     "caption": "Figure 1: Overview of the SharpSurg autonomous surgical system. a , Experimental setup for autonomous surgery in live pigs using the Toumai robot. b , Instrument configuration for the cholecystectomy workflow. c , System architecture integrating hierarchical task planning, respiratory-phase-conditioned skill execution and anomaly management. d , SharpSurg demonstrating autonomous surgical capabilities in live pigs, with representative initial and final endoscopic views (Supplementary Video Supplementary information ). The system achieved a 100% success rate across three pigs (3/3). …",
+     "image": "details/2612.09684/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Results",
+   "heading_ja": "呼吸に合わせる手技実行と、破綻を防ぐ階層的プランニングの力",
+   "summary_ja": "SharpSurgの基本設計、単一スキル実行の精度、長時間ワークフローの計画性能、そして生体ブタでの実機手術実験を詳細に評価しました。生体データ2%未満の訓練で、熟練医を上回る動作一貫性と呼吸同期動作を実現し、術中異常をすべて解決して3頭全例で手術を成功させました。",
+   "details_ja": "### System and study design（システム構成と研究デザイン）\n実験には市販のToumai内視鏡手術ロボットを使用し、胆嚢把持、胆嚢管および胆嚢動脈に対するクリッピング（各3回）と切断（各1回）からなる全9ブロック・25サブタスクの胆嚢摘出術を対象としました。データセットは、熟練医5名が19個の摘出臓器（水平配置Ex vivo-H、生体内配置を模した垂直配置Ex vivo-V）と生体ブタ3頭から収集した計34.9時間（20,541エピソード）の通常データと、5つの異常シナリオを含む2.91時間の異常データで構成されます。生体内データは通常データ全体のわずか1.7%（0.58時間）に過ぎません。\n\nシステムは、End-to-Endモデルに動作生成と遷移判断の両方を委ねるのではなく、構造事前知識（手技ブロック・サブタスク・進捗の3層）によって手技進行を明示的に分離しました。内視鏡画像から進捗度（0%, 33%, 66%, 100%）を予測し、適合予測（conformal prediction）による信頼度が閾値を満たし、かつ進捗が100%に達したときのみ次のサブタスクへの遷移を許可します。手技実行時には、内視鏡オプティカルフローから術具領域をマスクして軟部組織の変位を抽出し、呼吸位相変化$\\Delta \\varphi$を求めてGR00Tベースの基盤モデル（P-VLA）に入力します。\n\n### Execution of individual surgical skills（単一手術スキルの実行精度）\n未知の生体データを用いたオフライン評価において、P-VLAの動作予測誤差（MSE）はゼロショット基盤モデル（Zeroshot）に対して5.85%まで激減しました。水平・垂直の摘出臓器データのみ（ExVivo-HV）では12.27%でしたが、わずかな生体内データを加えることで8.42%へ、さらに呼吸位相を入力することで5.85%へと着実に向上しました。P-VLAは吸気時に速度を落とし、呼気時に素早く接近する「待機と前進（hold-and-advance）」動作を忠実に再現しており、速度相関は$r=0.925$に達しました（InVivoモデルは$r=0.454$）。\n\nさらに、同一のアプローチタスクを19回反復した際の手先終点位置のばらつき（RMS距離）を比較したところ、熟練医の1.79 mm（95% CI: 1.29–2.16 mm）に対し、P-VLAは0.79 mm（95% CI: 0.59–0.93 mm）と、ばらつきを56%低減（2.27倍の高精度化, $P=7.63\\times 10^{-6}$）させ、熟練医を上回る高い一貫性を実証しました。\n\n### Task planning in surgical workflows（手術ワークフローのタスク計画）\n未知の生体内映像を用いたサブタスク分類精度は、Ex vivo-Hのみの33%から、Ex vivo-V追加で51%、2%未満の生体内データ追加で69%、さらに生体模倣データ拡張（呼吸シミュレーションや色調変換）を加えることで77%まで向上しました。特徴空間の可視化（UMAP）でも、摘出臓器と生体内の軌跡が美しく整列し、ドメイン間の一貫性が保たれていることが確認されました。\n\n長時間の連続再生テストでは、進捗基準を課すことで時期尚早な誤遷移を劇的に防止できました。87個の未知サブタスク映像を用いたアブレーション実験では、進捗基準の導入により妥当な遷移率が65.5%から94.3%へと43.9%向上しました。また、適合予測信頼度基準（$\\alpha=0.10$）は、正常フレームを91.97%で通過させつつ、異常フレームを90.78%で正確に棄却しました。\n\n### Autonomous long-horizon surgery in vivo（生体ブタでの長時間完全自律手術）\n訓練や検証に一切関与していない生きたブタ3頭において、SharpSurgによる完全自律手術を実施しました。その結果、3頭すべてで全27手技ブロック・75サブタスクの遷移を完璧（75/75）に行い、100%の成功率を達成しました。動物1頭あたりの平均自律手術時間は514.5秒（約8.6分）でした。出血の制御や胆汁漏出の防止も完璧であり、術後の血管・管組織は完全に閉鎖・切断されていました。\n\n実機アプローチ動作の比較では、P-VLAはInVivoモデルに比べて加加速度（jerk: 動きの唐突さ・ギクシャク度）を3.3分の1（7.64対25.53 $\\mathrm{mm\\cdot s^{-3}}$）に抑え、組織の呼吸動変形に対しても極めて滑らかに追従しました。また、3頭の手術全体で発生した全41件の異常事態（進行停止32件、不測の組織接触2件、把持外れ2件、視野閉塞2件、安全基準未達3件）をすべて検知しました。進行停止や組織接触などの実行異常36件には自己復帰（中央値15.8秒）を行い、カメラ視野閉塞などの未知事象や安全基準未達の5件に対しては執刀医へ能動的にテイクオーバーを要請して適切に対処しました。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "SharpSurgの閉ループ制御フレームワークです。（a）適合予測信頼度と進捗度でゲート管理されたタスクプランナ、（b）オプティカルフローから呼吸位相をリアルタイム抽出する位相推定器、（c）GR00TベースのP-VLAポリシー、（d）異常の自己復帰と医師への交代を切り替える異常管理機構を示しています。",
+     "caption": "Figure 2: Closed-loop framework of SharpSurg. a , Task planning combines learning-based task recognition with prior-guided subtask planning, using progress and confidence criteria to determine whether to continue, advance or interrupt execution. b , Online respiratory phase estimation derives phase information from endoscopic observations of tissue motion to enhance surgical skill execution. c , The phase-conditioned vision–language–action policy (P-VLA) executes selected surgical skills while adapting to respiration-driven tissue deformation. …",
+     "image": "details/2612.09684/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "単一スキルのオフライン評価結果です。呼吸位相に同期して予測される16ステップの動作チャンク（a, b）、データ拡充と位相条件づけによる予測誤差MSEの削減効果（c, d）、熟練医との手先終点ばらつきの比較（e、P-VLAがばらつきを56%低減）、速度・加速度の surgeon との相関（f）が示されています。",
+     "caption": "Figure 3: Evaluation of individual surgical-skill execution. a , Representative endoscopic observations from a held-out surgeon demonstration during inspiration (I, III) and expiration (II, IV), overlaid with the 16-step action chunks predicted by P-VLA at those frames. b , Normalized tissue-motion trace and estimated respiratory intervals for the same demonstration; I–IV mark the time points shown in a . c , Mean squared error (MSE) between predicted and demonstrated actions for the five policies, expressed as a percentage of the Zeroshot error. Symbols, means; shading, 95% confidence intervals across $n=126$ held-out recordings. …",
+     "image": "details/2612.09684/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "長時間タスク計画の評価です。訓練データと拡張による分類精度の向上（a）、UMAPによる特徴空間の整列（b, c）、9ブロックを通じたアテンションと状態遷移の追従性（d–h）、適合予測による異常弁別（i）、進捗基準の導入による遷移成功率の大幅改善（j、43.9%向上）を示しています。",
+     "caption": "Figure 4: Evaluation of long-horizon planning by SharpSurg. a , Subtask-classification accuracy and median sigmoid output on held-out in vivo data across progressively expanded training datasets and in vivo-targeted augmentations, with accuracy reaching 77% (a 26-percentage-point gain over ex vivo training alone). b , Uniform manifold approximation and projection (UMAP) of learned in vivo task-recognition features, coloured by procedure block, with symbols indicating Grab, Approach and Retract subtasks, showing distinct clustering by procedure block and subtask. …",
+     "image": "details/2612.09684/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "生体ブタ3頭での実機手術結果です。ロボット配置と手術時間（a, b）、術前後の解剖学的変化（c）、InVivoモデルと比較して圧倒的に滑らかなP-VLAのアプローチ軌道（d）、安全基準未達時の医師交代や組織接触からの自律復帰を含む全41件の異常対応内訳（e–g）が確認できます。",
+     "caption": "Figure 5: System-level evaluation of autonomous long-horizon surgery in vivo. a , In vivo experimental setup showing the surgical robot, endoscope, endoscopic display and SharpSurg control workstation. b , Procedure-block durations for gallbladder grasping and successive clipping and cutting of the cystic duct and cystic artery. Bars show means, and symbols indicate individual trials ( $n=3$ , one per pig). c , Schematics illustrating the initial and final surgical states, with corresponding endoscopic views from each pig. …",
+     "image": "details/2612.09684/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Discussion",
+   "heading_ja": "高レベル手術自律化への道筋と臨床展開への展望",
+   "summary_ja": "SharpSurgは、身体性基盤モデルに構造的事前知識と閉ループ異常管理を組み合わせることで、生体内手術における自律レベル4と5の中間領域に到達しました。自己の確信度を把握し、限界時に人間へ安全に交代できる枠組みが高自律ロボットの鍵となります。",
+   "details_ja": "生体内での長時間手術の自律化は、静止した摘出臓器や単一スキルの自動化とは次元の異なる難しさを持っています。呼吸による大きな組織変形下で、解剖学的個体差に対応しつつ接触を伴う繊細な操作を継続する必要があるためです。SharpSurgは、身体性基盤モデルの高い汎化能力を活かしつつ、不確実性を統計的に厳密に評価する適合予測と呼吸位相推定を組み合わせることで、生体内データが2%未満という高いデータ効率でこの課題を克服しました。\n\n医療ロボットの自律性レベル（Level 0〜5）の分類において、SharpSurgは「Level 4（常時医師監視下の高度自律）」から「Level 5（人間不在の完全自律）」の中間に位置づけられます。従来のLevel 4システムが医師の常時監視と手動介入に頼っていたのに対し、SharpSurgは通常の実行異常（進行停止や軽微な接触）を自律的にリカバリし、自身の確信度が低い未知の事態や臨床的必須条件（安全基準）が未達の場合にのみ能動的に執刀医へ介入を求めます。この「自力で解決できる範囲と、人間に頼るべき境界を自覚して行動する」機構こそが、常時監視を外していく将来の手術自動化において最も重要なリスク管理となります。\n\nもちろん本研究にも限界はあります。評価がブタ3頭におけるクリッピング・切断フェーズに限定されている点や、依然として専門医の手術デモンストレーションに依存している点、術後の長期生存や組織治癒の評価までは行われていない点が挙げられます。今後は、手術ビデオから構造事前知識自体を自動学習する手法の導入や、生存期間を追跡する大規模な動物実験が期待されます。反復的な手技をロボットが安全に肩代わりし、医師が高度な臨床判断に集中できる未来に向けて、基盤モデルと高信頼な監視レイヤーの融合は極めて有望な道筋を示しています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "呼吸による組織変形に対しては、外付けセンサを使わず内視鏡オプティカルフローから呼吸位相を推定して基盤モデルに入力するだけで、人間のような「待機と前進」の同期動作を学習できる",
+  "End-to-Endモデル単体に遷移を任せず、手技ブロック・サブタスク・進捗の「構造事前知識」と「適合予測による信頼度判定」を組み合わせることで、データ不足環境でも安全な長手番プランニングが可能になる",
+  "生体内データが全体の2%未満であっても、摘出臓器データに対する適切なドメイン拡張（呼吸変形模擬や色調補正）と基盤モデルの組み合わせで実生体へ十分転移できる",
+  "高自律手術ロボットの鍵は、むやみに自律動作を押し通すのではなく、「自分の確信度を正しく定量化し、未知の事態で安全に医師へバトンタッチできる」閉ループ異常管理にある"
+ ],
+ "limitations_ja": [
+  "検証が3頭のブタにおける胆嚢摘出術の特定フェーズ（クリッピングと切断）に限定されており、術式全体の自律化や多様な解剖学的異常例への対応までは検証されていない",
+  "手技の構造事前知識（ブロックやサブタスクの定義）が手動で設計されており、未知の術式へスケールさせるには臨床ビデオからの自動構造抽出などの拡張が必要である",
+  "手術直後の開通・止血確認はなされているものの、術後数日から数週間にわたる長期生存や組織治癒、遅発性合併症の評価は行われていない"
+ ],
+ "keywords": [
+  "Autonomous Robotic Surgery",
+  "Embodied Foundation Models",
+  "Vision-Language-Action (VLA)",
+  "Respiratory Motion Adaptation",
+  "Conformal Prediction",
+  "In Vivo Cholecystectomy"
+ ],
+ "id": "2612.09684",
+ "title": "Fully autonomous long-horizon robotic in vivo surgery enabled by structural priors and embodied foundation model",
+ "authors": [
+  "Yanran Wei",
+  "Fan Qiao",
+  "Shuo Zhang",
+  "Weiping Liu",
+  "Qi Yao",
+  "Xiaoliu Ding",
+  "Yongnan Ji",
+  "Meng Guo",
+  "Xiaoyu Guo",
+  "Jiayin Wang",
+  "Ren Zhao",
+  "Chao He",
+  "Zhongkui Li"
+ ],
+ "date": "2026-12-08",
+ "group": "general",
+ "tags": [
+  "medical",
+  "manipulation",
+  "planning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.09684",
+ "pdf_url": "https://arxiv.org/pdf/2612.09684",
+ "summary_ja": "商用手術ロボットを用いた完全自律型の生体内腹腔鏡手術システムSharpSurgを開発。手術の構造的先験知識に基づく高信頼タスクプランナと異常検知・回復機構、マルチモーダル基盤モデルを統合し、呼吸運動や組織変形などの不確実性下で複雑な長時間手術タスクを自律遂行することに成功した。",
+ "generated": "2026-12-09",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.09684"
+}
