@@ -1,0 +1,148 @@
+{
+ "title_ja": "LoNG: 単一学習ステージによるヒューマノイドの歩行・ナビゲーション・視線の統合学習",
+ "tldr_ja": "ヒューマノイドのバランス制御、大域的な経路選択、そして首振りによる能動的視線制御を、階層構造や事前学習済みモジュールを一切使わず、単一の再帰型ニューラルネットワークと1ステージの強化学習だけでゼロから同時獲得させました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "LoNGの全体像です。シミュレーションと実機（Unitree G1）の両方で、全身制御・ナビゲーション・視線制御を単一のポリシーで実現しています。人間のような動作参照データや教示ポリシーを使わずにゼロから学習し、実機では階段昇降や障害物回避、20m以上の長距離移動を自律的にこなします。",
+  "caption": "Fig. 1: LoNG learns whole-body control, goal-directed navigation, and gaze in one recurrent policy, trained jointly from scratch. (a) In simulation, the robot crosses stepping stones, climbs stairs, and walks $9.4\\text{\\,}\\mathrm{m}$ around a wall and along the rim of a pit to a goal $4.0\\text{\\,}\\mathrm{m}$ away. (b) The real robot reaches two goals over two flights of stairs and around a low wall ( $22.0\\text{\\,}\\mathrm{m}$ walked, $2.9\\text{\\,}\\mathrm{m}$ climbed); between the goals, the operator guides it aside under the same policy to let people pass (dashed). …",
+  "image": "details/2612.15247/F1.jpg"
+ },
+ "overview_ja": "足場の悪い環境でヒューマノイドを自律移動させるのは、長年の難問でした。歩行ロボットの制御には、ミリ秒単位で姿勢を保つ「バランス制御」、1〜2歩先の着地点や見る方向を選ぶ「局所制御」、そして数秒から数十秒かけて目的地へ向かう「ナビゲーション」という、全く異なる3つの時間スケールが絡み合っているからです。\n\nこれまでの標準的なアプローチは、マッピング、大域プランナー、歩行コントローラを別々に作って固定インターフェースで繋ぐか、特権情報（環境の完全な幾何情報）を持つ教師ポリシーから視覚ベースの生徒ポリシーへ蒸留する多段階学習でした。しかし、これではモジュール間の連携がぎこちなくなります。例えば狭い通路を通る際、プランナーは腕の逃げ方を知らないため過剰に広い幅を要求してしまいます。また、全知全能の教師ロボットはそもそも「足元を見る」必要がないため、カメラをどこに向けるべきかを生徒に教えられません。\n\nそこで著者らは、制御階層や事前学習を一切排し、1つのポリシーで全身25関節（首2軸を含む）を直接駆動するエンドツーエンド学習「LoNG」を提案しました。核心となるアイデアは2つあります。1つ目は「目的関数における時間抽象化」です。反応がミリ秒単位で返る密な安定化報酬と、数秒後にしか得られない疎なゴール到達報酬を分離し、それぞれに専用の価値推定ネットワーク（Critic）と割引率（時間軸）を与えて単一のPPO更新で同時に最適化しました。2つ目は「事後視線プライアによる能動視覚」です。「これから自分が歩く場所を事前に見ておく」という人間の歩行特性に着目し、1.2秒後に自分が実際に通った方向を過去に遡って報酬化することで、教師なしで首を進行方向へ先行して向ける動作を獲得させました。\n\n実験の結果、シミュレーションの迷路や障害物環境において、共通の時間軸を用いた従来型の設計では最大20.2 %だった到達成功率が、提案手法では80.9 %へと跳ね上がりました。さらに実機のUnitree G1にそのまま適用し、追加学習なしで階段、飛び石、狭いオフィス空間などを軽快に踏破できることを実証しました。",
+ "contributions_ja": [
+  "歩行安定化（短時間軸・密報酬）とナビゲーション（長時間軸・疎報酬）でCriticと割引率を分離する「時間抽象化目的関数」を提案し、経路を固定しない疎なゴール報酬からの学習を可能にしました。",
+  "自分が実際に歩いた未来の経路から過去の視線方向を自己教師ありで評価する「事後視線プライア」を考案し、明示的な注視ラベルなしに人間のような先行的な首振り動作を獲得させました。",
+  "可動カメラの深度画像を胴体基準の局所ハイトマップへ幾何学的に明示再投影することで、首を動かしても空間座標がブレない表現を実現し、再帰型メモリ（SRU）による自然な時間統合を可能にしました。",
+  "人間のモーションデータ、教師ポリシー、事前学習済みスキルを一切使わない完全なスクラッチ学習でありながら、実機ヒューマノイドで階段昇降や飛び石渡り、腕をすぼめて狭所を通る動作のゼロショット実機転移（Sim-to-Real）を達成しました。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "なぜヒューマノイドの「歩行」「ナビ」「視線」を同時に学ぶべきなのか？",
+   "summary_ja": "ヒューマノイドの自律移動は、ミリ秒単位の姿勢回復から数十秒単位の経路選択までが複雑に結合した問題です。従来のようにモジュールを分けたり教師生徒学習に頼ったりせず、単一の再帰型ポリシーでゼロから同時学習させるための課題とLoNGの着眼点を説明します。",
+   "details_ja": "目的地を目指して歩くヒューマノイドは、常に3つの時間スケールで意思決定を行っています。1歩の中での微細なバランス修正、1〜2歩先の着地点と視線方向の決定、そして数秒から数十秒先に成否が判明する大域的な経路選択です。これらは互いに強く依存しています。どのルートが通れるかはロボットの歩行能力次第ですし、どこに足を置けるかはカメラが見た情報に依存し、カメラに何が映るかは頭部と胴体の動かし方で決まるからです。\n\nしかし既存の研究では、これらを別々のモジュールに切り離すか、環境の完全な地形を知っている「特権的な教師」を作って生徒に模倣させる手法が主流でした。これには大きな弱点があります。教師ロボットは足元を見なくても歩けてしまうため、生徒ロボットに対して「どこを見ればよいのか」という視線制御の手本を示せないのです。そこで本研究では、「全身制御、ゴール指向ナビゲーション、そして視線制御を、1つのネットワークかつ1段階の学習で同時に獲得できないか？」という問いに挑みました。\n\nこれを阻む壁は2つあります。\n- 目的関数の時間スケールの不一致：歩行安定化の報酬は0.1秒未満で反応しますが、ゴール到達の報酬は何秒も後にしか得られません。ゴールへの進行度を密な報酬（プログレス報酬）にすると、探索や障害物の迂回ができなくなってしまいます。一方、単一の割引率では、短い時間軸だとゴール報酬がほぼゼロに割り引かれて消え、長い時間軸だと密な安定化信号に大きな分散（ノイズ）が混ざって歩行そのものが崩壊してしまいます。\n- 視線方向の教師データの欠如：人間は曲がる前に頭を先行して曲がり角に向けますが、強化学習中のロボットには事前に決められた経路計画がないため、「どこを見るべきか」を事前に指定するラベルが存在しません。\n\nLoNG（Locomotion, Navigation, and Gaze）は、階層構造ではなく目的関数の中で時間スケールを分離し、さらにロボット自身の未来の歩行軌跡から視線を自己教師ありで評価することで、この2大難問を同時に解決しました。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "シミュレーション環境での飛び石渡りや迷路踏破から、実機（Unitree G1）による屋外階段の上り下り、障害物回避まで、全く同じ単一のポリシーが自律的に全関節を駆動して達成しています。",
+     "caption": "Fig. 1: LoNG learns whole-body control, goal-directed navigation, and gaze in one recurrent policy, trained jointly from scratch. (a) In simulation, the robot crosses stepping stones, climbs stairs, and walks $9.4\\text{\\,}\\mathrm{m}$ around a wall and along the rim of a pit to a goal $4.0\\text{\\,}\\mathrm{m}$ away. (b) The real robot reaches two goals over two flights of stairs and around a low wall ( $22.0\\text{\\,}\\mathrm{m}$ walked, $2.9\\text{\\,}\\mathrm{m}$ climbed); between the goals, the operator guides it aside under the same policy to let people pass (dashed). …",
+     "image": "details/2612.15247/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "関連研究とLoNGの立ち位置：エンドツーエンド統合の系譜",
+   "summary_ja": "強化学習による四足・二足歩行、ナビゲーションとの統合、マルチCritic強化学習、そして能動視覚の先行研究を整理します。LoNGは深度情報のみを入力とし、視線制御まで含めたヒューマノイドの全関節制御を単一ステージで実現した点で一線を画します。",
+   "details_ja": "### 脚式ロボットの歩行とナビゲーション\n大規模並列シミュレーションを用いた強化学習により、脚式ロボットの制御は飛躍的に進化しました。ブラインド歩行から始まり、標高マップや自己中心的な深度カメラ画像を用いた不整地・パルクール動作へと発展しています。しかし、その多くは外部から与えられる速度指令に追従するだけで、経路選択はプランナーや人間に委ねられていました。ナビゲーションを組み合わせる試みでも、事前学習した歩行スキルの上にナビゲーション層を重ねる階層型や、特権的な教師からの蒸留（GuideWalkなど）が主流です。LoNGは、足場の不連続な地形（飛び石など）を含め、足先プランナーなしで全身関節制御とナビゲーションを同時にゼロから学習させます。\n\n### 方策最適化における複数時間軸とマルチCritic\n時間抽象化を単一のエージェント内で扱うため、過去には複数の割引率を扱う手法や、報酬の種類ごとにCriticを用意するマルチCritic手法（Multi-Critic PPO）が提案されてきました。直近ではヒューマノイドサッカーやサッカーボール追従などで、スタイル報酬とタスク報酬に異なるCriticを割り当てる例があります。LoNGはこのアプローチを推し進め、安定化チャンネル（短時間軸）とナビゲーションチャンネル（長時間軸）に完全に分け、それぞれに異なる特権観測と割引率を割り当てました。\n\n### 能動的知覚と深度表現\nロボットが自らカメラを動かす能動的知覚において、視線の向けさせ方には「特定物体を追従する報酬」「人間のデモの模倣」「計画された参照パスを向く報酬」などがありました。しかし本研究のように、参照パスがない自由な探索において視線を誘導する手法はありませんでした。LoNGは「事後経験再生（Hindsight Experience Replay）」の着想を取り入れ、ロボットが実際に通った足跡を後から振り返って視線の正解とする自己教師あり手法を導入しました。",
+   "figures": []
+  },
+  {
+   "heading": "III Problem Statement",
+   "heading_ja": "問題設定：オンボードセンサのみで未知の不整地を突破する",
+   "summary_ja": "ロボットが解くべきタスクを数学的に定式化します。外部マップやウェイポイントは一切与えられず、胴体基準のゴール相対位置とオンボードの深度カメラ画像・固有受容感覚のみから、制限時間内にゴール姿勢を捕捉することを目指します。",
+   "details_ja": "ヒューマノイドロボットは、事前の地図や中間ウェイポイントを与えられない状態で、瓦礫、階段、溝、飛び石、障害物、迷路などで満たされた未知環境を走破し、指定されたゴール位置 $\\mathbf{p}_g$ かつ指定の向き $\\psi_g$ へ時間内に到達しなければなりません。\n\n### 成功条件\n胴体の平面位置 $\\mathbf{p}_t$ とヨー角 $\\psi_t$ について、位置誤差が $\\varepsilon_p = 0.5\\text{ m}$ 以内、かつ角度誤差が $\\varepsilon_\\psi = 0.1\\text{ rad}$ 以内を同時に満たした瞬間に「姿勢捕捉（Pose Capture）」と判定されます。制限時間 $T_g$ 内にこれが達成されればエピソード成功です。\n\n### ロボットの構成と観測・行動空間\n- プラットフォーム：23自由度の身体関節と、2自由度（ヨー・ピッチ）の可動ネックを持つヒューマノイド（Unitree G1）。首の先端にステレオ深度カメラを搭載しています。\n- 観測空間 $\\mathbf{o}_t$：深度画像 $\\mathbf{D}_t$、固有受容感覚 $\\mathbf{x}^{\\mathrm{prop}}_t \\in \\mathbb{R}^{84}$（胴体座標系の速度・重力ベクトル、全25関節の角度・角速度、前回の行動）、およびゴール情報 $\\mathbf{x}^{\\mathrm{goal}}_t \\in \\mathbb{R}^5$（胴体基準のゴール方向、対数圧縮された距離、角度誤差の三角関数値）。\n- 行動空間 $\\mathbf{a}_t \\in \\mathbb{R}^{25}$：全関節の目標関節角度。これを50 Hzのポリシーが出力し、下位のPDコントローラが200 Hzで追従します。\n\n環境の一部しか見えない部分観測マルコフ決定プロセス（POMDP）であるため、ポリシーには再帰型ネットワーク（RNN）が必須となります。",
+   "figures": []
+  },
+  {
+   "heading": "IV Method",
+   "heading_ja": "LoNGのアーキテクチャ：時間軸の分離と事後視線プライア",
+   "summary_ja": "LoNGを支える3本柱を詳解します。ミリ秒と秒の報酬を別々のCriticで評価する時間抽象化、自分が歩いた未来の軌跡から首振りを導く事後視線プライア、そして首が動いても座標系が崩れない局所ハイトマップ再投影です。",
+   "details_ja": "### 目的関数の時間抽象化（Temporal Abstraction in the Objective）\n報酬を「安定化チャンネル（$r^{\\mathrm{stab}}_t$）」と「ナビゲーションチャンネル（$r^{\\mathrm{nav}}_t$）」の2つに完全に二分します。\n\n- ナビゲーションチャンネル：ゴール姿勢に到達したときのみ与えられる疎なゴール報酬 $r^{\\mathrm{goal}}_t$、転倒や衝突に対するペナルティ、視線のヨー角プライア報酬、行動正則化から構成されます。「ゴールへ近づく速度」のようなプログレス報酬は一切入れません。これにより、袋小路からの後退や迂回ルートの探索が妨げられなくなります。\n- 安定化チャンネル：接地状態、関節制限、歩行のスムーズさなど、0.1秒未満で成否が現れる密な報酬項で構成されます。\n\n2つのチャンネルには別々のCritic $V^{\\mathrm{stab}}$ と $V^{\\mathrm{nav}}$ を用意し、それぞれ異なる割引率を設定します。安定化には $\\gamma_{\\mathrm{stab}} = 0.95$（制御周期20 msにおいて約0.4秒の時間窓）、ナビゲーションには $\\gamma_{\\mathrm{nav}} = 0.997$（約6.7秒の時間窓）を適用します。これにより、ゴール報酬が割引で消滅することなく、かつ長期リターンの大きな分散がバランス制御を破壊することも防げます。\n\n学習時の特権情報も各Criticの役割に合わせて分離しました。安定化Criticには足元の真の地形高さと足先接触力を渡し、ナビゲーションCriticには周囲 $\\pm 3.2\\text{ m}$ の広域地形マップや残り時間情報を与えます。PPO更新時には、それぞれのチャンネルのアドバンテージ（Advantage）を個別にバッチ内正規化してから足し合わせることで、大きさや頻度の異なる2つの勾配が自然に調和するように工夫しています。\n\n### 事後視線プライアによる能動的知覚（Active Perception with Hindsight Gaze Prior）\n首関節を全身の行動空間に含め、ポリシー自身に視線を選ばせます。しかし完全な自由行動にするとカメラが暴れて歩行学習が進まないため、以下の3項からなる柔らかいプライア（事前知識）報酬を与えます。\n- ピッチ制御：重力に対してカメラを常に下向き60度に保ち、胴体のピッチ揺れを首で吸収します。\n- スムーズさ：急激な首振りを抑制します。\n- 事後ヨー制御（Hindsight Yaw Prior）：これがLoNGの真骨頂です。事前に行き先を指示するのではなく、「ステップ $t$ において、$\\tau = 1.2\\text{ s}$ 前の自分がいた位置から見た現在の自分の方向」を計算します。そして、$1.2$ 秒前の首のヨー角がその方向を向いていたかどうかを過去に遡って評価・報酬付けします。人間が歩くとき、曲がり角に差し掛かると胴体よりも約1.5秒早く頭が旋回しますが、この人間の自然な特性を教師データなしに獲得できるのです。\n\n### 深度画像の幾何学的再投影（Depth Representation）\nカメラが首の動きで激しく回転すると、画像上のピクセル位置とロボットから見た実空間の位置関係が毎フレーム激変してしまい、ネットワークの学習が極めて難しくなります。そこでLoNGでは、深度画像の有効ピクセルをカメラのキネマティクスと推定姿勢を用いて、胴体中心・重力整列の局所ハイトマップ（$40 \\times 30$セル、分解能5 cm）へと明示的に逆投影（Reprojection）します。首をどちらに向けても「胴体から見て前方X m、左Y mの地面の高さ」という座標系が固定されるため、ネットワークは首の回転角による座標変換を学習する必要がなくなり、再帰型メモリ（SRU）による時間統合が極めて容易になります。",
+   "figures": []
+  },
+  {
+   "heading": "V Experiments",
+   "heading_ja": "実験結果：シミュレーションでの圧倒的な走破性と実機での創発的動作",
+   "summary_ja": "提案手法の時間分離目的関数と視線制御の有効性をシミュレーションの大規模ベンチマークで厳密に検証し、従来手法を圧倒する結果を得ました。さらに実機のUnitree G1にそのままデプロイし、階段、飛び石、狭い通路での腕引き込み動作などを確認しました。",
+   "details_ja": "### 目的関数のアブレーション（シミュレーション）\n障害物や迷路を含む総合テスト「Terrain Suite」および迷路に特化した「Maze Suite」で比較を行いました。\n- 単一Critic PPO（標準的な $\\gamma=0.99$）：到達成功率はTerrain Suiteでわずか 20.2 %にとどまり、6 mを超える遠方のゴールには1つも到達できませんでした。安定化報酬のノイズに埋もれ、すべて転倒などの物理的失敗で終わっています。\n- 密なナビゲーション報酬（先行研究のプログレス報酬）：直線的な環境では77.9 %とLoNGと同等でしたが、迂回が必要な迷路環境では 29.0 %（LoNGは 64.6 %）へと激減しました。ゴールに背を向ける初動にペナルティがかかるため、袋小路から抜け出せなくなるのが原因です。\n- LoNG（時間分離＋2 Critic）：Terrain Suiteで 80.9 %、Maze Suiteで 64.6 %の成功率を達成しました。6 m以遠のゴールに対しても77 %の成功率を維持しており、時間軸の分離が疎な報酬下でのナビゲーション獲得に決定的に重要であることが証明されました。\n\n### 視線制御と深度表現の検証\n事後視線プライアを入れたポリシーは、進路が30度以上曲がる場面において、実に 90 %の確率で曲がる方向へ先行して首を向けました（プライアなしでは 56 %）。また、全深度画像をそのままCNNに入力させる構成に比べ、局所ハイトマップへの再投影を行う構成は、学習に必要なGPUメモリを 33.8 GBから 23.4 GBへと大幅に節約しつつ、高い成功率を安定して達成しました。\n\n### 実機（Unitree G1）実験\n学習済みポリシーを追加調整なしで実機に書き込み、3つの現場（屋外階段エリア、特設障害物コース、家具が並ぶオフィス）で検証しました。\n- 長距離への汎化：訓練時の最大距離は10 mでしたが、実機では2倍以上の 23.7 m先にあるゴールへ、家具を迂回しながら 27.1 m歩行して自律到達しました。\n- 不連続な地形の踏破：特設コースでは、靴底と同じサイズ（20 cm角）の飛び石6個を、一歩ずつ正確に着地点を選びながら転落せずに渡り切りました。\n- 狭所での腕の引き込み動作（創発動作）：幅約0.8 mのイスと柱の間を通り抜ける際、障害物に近い左手を自ら身体の内側へとすぼめ、反対側の右手は通常通りスイングさせながら歩行しました。腕の動作に関する報酬は「衝突ペナルティ」しか与えていないにもかかわらず、単一ポリシーが全身を協調制御しているからこそ生まれた驚くべき創発動作です。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "屋外の階段環境における実機実験です。高低差2.9m、歩行距離22mに及ぶ連続したゴールを難なく走破しています。首のピッチ軸が胴体の揺れを能動的に吸収し、カメラの視線が安定して地面を捉え続けていることが分かります。",
+     "caption": "Fig. 6: Goal reaching over stairs on the robot: four consecutive goals in an offline visualization of the recorded run on a lidar map, with the onboard views at the six numbered instants. In (b), the depth image is the policy’s terrain input and the height grid below it, forward up, is the reprojection that the network receives; heights are relative to the plane $1\\text{\\,}\\mathrm{m}$ below the torso. In (c), the pitch swing is the standard deviation of the pitch in a window of $2\\text{\\,}\\mathrm{s}$ , and the time spent standing between goals is omitted.",
+     "image": "details/2612.15247/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "障害物コースでの実験です。足場のない隙間（約0.4m）を一歩でまたぎ越すダイナミックな歩行や、曲がる前に首を進行方向へ先行して向ける動作、障害物の直前で自律的に減速する様子が確認できます。",
+     "caption": "Fig. 7: Goal reaching on an obstacle course: five consecutive goals in an offline visualization of the recorded run, whose obstacles are modeled on the robot’s lidar returns and depth images, with views of the robot at the numbered places. In (c), the numbers mark when the robot passes these places, neck yaw and turn rate are positive to the left, the time spent standing between goals is omitted, and a ring, labeled with the obstacle next to it, marks the slowest point of each goal, its first and last $3\\text{\\,}\\mathrm{s}$ excluded. Panel (d) shows the soles of the feet in a step over the gap, drawn from the leg encoders.",
+     "image": "details/2612.15247/F7.jpg"
+    },
+    {
+     "key": "F9",
+     "caption_ja": "ロボットの足裏（長さ0.21m）とほぼ同じ大きさの木製ブロック（0.20m四方）で組まれた飛び石を渡る様子です。足元のハイトマップを頼りに、着地点を正確に選んで踏破しています。",
+     "caption": "Fig. 9: The robot crosses stepping stones between two platforms reached by stairs. Panel (b) shows its next four footholds, three on stones (2 and 3 marked in (a)), on the policy’s height grid from just before the first step, forward up (gray: level of the platforms and the stone tops; purple: lower; green: the robot’s own legs; white: not observed). The stones and platforms are outlined from the depth camera and lidar, and the feet are drawn from the leg encoders, the current stance in white. Panel (c) shows the speed of the torso.",
+     "image": "details/2612.15247/F9.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "椅子と柱の間の狭い通路を通過する瞬間です。胴体中心からわずか0.22mまで迫った椅子の背もたれに対し、左手を通常時の0.27mから0.19mまで引き込んで衝突を回避しています。右腕は通常通りスイングしており、左右非対称な全身協調が自然に創発しています。",
+     "caption": "Fig. 10: The arm gives way to an obstacle: between a chair and a post, the robot draws in its left hand. The ring marks this hand at the instant of (a). Panel (b) shows this instant from above, forward up: the robot with the paths of its torso (dashed) and hands, and the chair and the post as measured by the depth camera, on the policy’s height grid from $0.9\\text{\\,}\\mathrm{s}$ earlier (gray: floor; green: higher, at the bottom the robot’s own body; white: not observed). The bands in (b) and (c) show where each hand is carried in free walking.",
+     "image": "details/2612.15247/F10.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VI Conclusion and Future Work",
+   "heading_ja": "まとめと今後の展望：全身知能のさらなる高みへ",
+   "summary_ja": "LoNGは、ヒューマノイドの歩行・ナビ・視線制御を単一ポリシーで統合できることを示しました。今後の展望として、シーンの意味理解（セマンティクス）の追加、手腕を用いた環境との積極的な接触（支持やマニピュレーション）、パルクールのような俊敏な動作への拡張が挙げられています。",
+   "details_ja": "本論文では、ヒューマノイドの歩行制御、ゴール指向ナビゲーション、そして視線制御を、階層化することなく単一のポリシー・単一の学習ステージで統合するフレームワーク「LoNG」を提案しました。\n\nその核心は、制御構造ではなく「学習の目的関数」の中に時間スケールの分離を組み込んだ点にあります。歩行の安定化と大域的なナビゲーションを異なる時間窓（Criticと割引率）で評価することで、経路を固定しない疎なゴール報酬からでも長距離のルート選択を学習できるようになりました。また、ロボット自身の未来の軌跡から過去の視線を教師づける「事後視線プライア」と、首振りに影響されない「幾何学的ハイトマップ再投影」により、能動的な視線制御の自律獲得を可能にしました。\n\n現在のLoNGは環境の幾何構造（形状）のみを見ており、物体の意味（セマンティクス）は理解していません。また、手や腕の役割は障害物を避けることだけに留まっています。著者らは今後の展望として、家具や壁に手をついて身体を支えたり、ドアを開けながら進むような接触を伴う移動マニピュレーション（Loco-manipulation）への発展、そして能動的な視覚がさらに重要となる高速パルクール動作への展開を挙げています。",
+   "figures": []
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "実装の詳細：ネットワーク構造・センサノイズ・勾配制御の裏側",
+   "summary_ja": "論文付録（S1〜S10）に記載された、実機転移を成功させるための詳細な工夫をまとめます。空間拡張型LSTM（SRU）、リアルなステレオ視差ノイズモデル、そして設計代替案（2クロックメモリや優先度付き勾配射影）の検証結果を解説します。",
+   "details_ja": "### ネットワーク構造と空間拡張型再帰ユニット（SRU）\nポリシーのバックボーンには、標準的なLSTMではなく空間拡張型再帰ユニット（SRU）を採用しています。SRUは入力変換ゲートと改良型忘却ゲートを備え、視点が目まぐるしく変わるカメラ観測を効率的に単一の隠れ状態へ統合できます。アブレーション実験では、SRUを通常のLSTMに置き換えると成功率が2.2ポイント低下し、その優位性が確認されました。\n\n### 現実を模したステレオカメラのノイズモデル\nSim-to-Realの成否を分ける鍵として、極めて精巧なステレオノイズモデルをシミュレータに組み込んでいます。深度そのものではなく「視差（Disparity）」空間でノイズを付加することで、遠くになるほど誤差が二乗で増大する物理特性を再現しました。具体的には、エピソードごとの微小なキャリブレーションズレ、空間的に滑らかで時間相関のあるノイズ、パッチ状の欠損、エッジ周辺の前景膨張、量子化誤差などを重畳させています。\n\n### 時間構造をさらに推し進めた設計代替案の検証\n時間スケールの分離をさらに発展させる試みとして、2つの拡張案が実験されました。\n- 2クロックメモリ（Two-Clock Memory）：毎ステップ（50 Hz）更新される高速SRUと、10ステップに1回（5 Hz）だけ更新される低速SRUを組み合わせ、低速ユニットに長期の経路や地形を記憶させる構造。\n- 安定性優先勾配射影（Stability-Priority Gradient Projection）：安定化チャンネルの改善方向とナビゲーションチャンネルの勾配が衝突した際、安定性を最優先して対立成分を除去する最適化手法。\n\nこれらを導入すると成功率がわずかに向上（それぞれ+0.9ポイント、+0.2ポイント）したものの、アルゴリズムの複雑さが増す割に効果が限定的であったため、最終的なLoNGの標準構成からはあえて外され、シンプルな等荷重更新が採用されました。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「制御の階層化」ではなく「目的関数（Criticと割引率）の時間分離」を行うことで、エンドツーエンドの強化学習でもマルチタイムスケールな行動（ミリ秒の歩行と数十秒のナビ）を破綻なく統合できる。",
+  "「数秒後に自分が歩いた場所」を正解ラベルとする事後視線プライア（Hindsight Prior）は、教師データのない自律ロボットの能動視覚を獲得させる極めて強力なアプローチである。",
+  "首を動かすロボットの視覚入力は、生画像をそのままエンドツーエンドで解かせるよりも、胴体基準のローカルハイトマップへ幾何学的に明示再投影した方が、学習の安定性とメモリ効率が圧倒的に高くなる。"
+ ],
+ "limitations_ja": [
+  "知覚が形状（幾何情報）のみに限定されており、泥や草、ガラスなどの材質・セマンティクスを考慮した歩行判断はまだできない。",
+  "局所ハイトマップの作成において、正確な胴体姿勢推定や首関節のキャリブレーションに依存しており、激しいスリップ等でオドメトリが狂った際の影響に弱点がある。",
+  "腕の自由度は障害物を避けるためだけに使われており、手すりを掴んで登るような環境との積極的な接触（支持・把持）には対応していない。"
+ ],
+ "keywords": [
+  "Humanoid Locomotion",
+  "Active Perception",
+  "Goal-Directed Navigation",
+  "Reinforcement Learning",
+  "Temporal Abstraction",
+  "Sim-to-Real Transfer"
+ ],
+ "id": "2612.15247",
+ "title": "LoNG: Learning Unified Humanoid Locomotion, Navigation, and Gaze",
+ "authors": [
+  "Fan Yang",
+  "David Hoeller",
+  "Mitja Alge",
+  "Dylan Vogel",
+  "Julian Nubert",
+  "Nikita Rudin",
+  "Cesar Cadena",
+  "Marco Hutter"
+ ],
+ "date": "2026-12-09",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "locomotion",
+  "navigation",
+  "reinforcement-learning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.15247",
+ "pdf_url": "https://arxiv.org/pdf/2612.15247",
+ "summary_ja": "人間の動作参照や事前学習済みの教師方策を用いず、ヒューマノイドの歩行制御、ナビゲーション、視線制御を単一の方策と1段階の強化学習のみで獲得するLoNGを提案。秒未満のバランス維持と数秒スパンの経路決定という異なる時間スケールを、密な安定性報酬と疎なナビゲーション報酬に分離し、個別のCriticとホライズンを割り当てることで、荒地でのエンドツーエンドな自律移動を実現した。",
+ "generated": "2026-12-10",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.15247"
+}
