@@ -1,6 +1,295 @@
 {
  "entries": [
   {
+   "date": "2026-12-09",
+   "rank": 0,
+   "id": "2612.15247",
+   "group": "focus",
+   "title": "LoNG: Learning Unified Humanoid Locomotion, Navigation, and Gaze",
+   "title_ja": "LoNG: 単一学習ステージによるヒューマノイドの歩行・ナビゲーション・視線の統合学習",
+   "summary_ja": "人間の動作参照や事前学習済みの教師方策を用いず、ヒューマノイドの歩行制御、ナビゲーション、視線制御を単一の方策と1段階の強化学習のみで獲得するLoNGを提案。秒未満のバランス維持と数秒スパンの経路決定という異なる時間スケールを、密な安定性報酬と疎なナビゲーション報酬に分離し、個別のCriticとホライズンを割り当てることで、荒地でのエンドツーエンドな自律移動を実現した。",
+   "summary_en": "This paper presents LoNG, an end-to-end RL framework that learns humanoid locomotion, rough-terrain navigation, and gaze in a single policy and training stage without human motion references or teacher policies. By decoupling subsecond balance corrections from multi-second route choices via dual critics and time horizons for dense stability and sparse navigation channels, it enables fully autonomous rough-terrain traversal.",
+   "authors": [
+    "Fan Yang",
+    "David Hoeller",
+    "Mitja Alge",
+    "Dylan Vogel",
+    "Julian Nubert",
+    "Nikita Rudin",
+    "Cesar Cadena",
+    "Marco Hutter"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "navigation",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.15247",
+   "image": "figures/2026-12-09/2612.15247.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 1,
+   "id": "2612.14127",
+   "group": "focus",
+   "title": "SoLO: Single-lookahead Latent Humanoid cOntroller for Robust Trajectory Tracking",
+   "title_ja": "SoLO: 堅牢な軌道追従のための単一先読み潜在ヒューマノイドコントローラ",
+   "summary_ja": "事前学習された潜在スキル表現を持つヒューマノイド向けに、単一の局所的な先読み目標位置のみを指示する中間コントローラSoLOを提案。従来の明示的な速度指令による粗い動作や、密な通過点指定による急旋回時の破綻を解消する。ロボット自身に対する相対位置指令に基づき、凍結されたスキル事前分布を活用して加減速や旋回を低遅延かつ滑らかに実行し、高精度な軌道追従を達成した。",
+   "summary_en": "This paper proposes SoLO, a mid-level controller for humanoids with a frozen latent skill prior, driven entirely by a single lookahead relative position command. Unlike explicit speed commands that cause jerky motion or dense waypoint sequences that fail during sharp high-speed turns, SoLO enables smooth, low-latency acceleration and turning, achieving highly robust trajectory tracking across complex paths.",
+   "authors": [
+    "Yuhao Chen",
+    "Yifeng Xu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.GR"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "control",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.14127",
+   "image": "figures/2026-12-09/2612.14127.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 2,
+   "id": "2612.14899",
+   "group": "focus",
+   "title": "MT-RWM: A Multi-Terrain Robotic World Model for Sample-Efficient Training of Quadrupedal Locomotion Policies",
+   "title_ja": "MT-RWM: 四脚歩行方策のサンプル効率的学習に向けた複数地形ロボットワールドモデル",
+   "summary_ja": "多様な地形における物理シミュレータとの相互作用負荷を削減するため、複数地形に対応したロボットワールドモデルMT-RWMを提案。VAEによる地形幾何エンコーダ、行動クエリ型主モデル（AQPWM）、および接地時の急激な関節速度変化を補正する局所補正器（WMLC）で構成される。これにより接触ダイナミクスの予測精度を向上させ、実シミュレータ環境との接触回数を大幅に削減した方策学習を可能にした。",
+   "summary_en": "This paper presents MT-RWM, a multi-terrain robotic world model to reduce physical simulation interactions when training quadrupedal locomotion policies. It comprises a VAE-based terrain geometry encoder, an action-query-based primary world model, and a local corrector to capture abrupt joint velocity shifts at touchdown. It significantly improves contact dynamic prediction and achieves sample-efficient policy training.",
+   "authors": [
+    "Yifan Liu",
+    "Fangyi Dai",
+    "Shiyuan Wang",
+    "Jiacai Wang",
+    "Changxin Huang",
+    "Yang Cong"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "world-model",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.14899",
+   "image": "figures/2026-12-09/2612.14899.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 3,
+   "id": "2612.13867",
+   "group": "focus",
+   "title": "Proprioceptive Generalist Humanoid Skateboarding Trick Lines Distilled from Reference-Free Specialist RL Trick Policies",
+   "title_ja": "参照軌道不要な専門RL方策から蒸留した固有受容覚に基づくヒューマノイドスケートボード制御",
+   "summary_ja": "ヒューマノイドによる非駆動スケートボードの連続トリック実行パイプラインを提案。人間の参照動作データを用いずに、空中技や地上技を習得する専門家RL方策を個別に訓練し、それらを固有受容感覚のみを入力とする汎用スチューデント方策へ蒸留する。足裏の非線形・一方向接触ダイナミクスを克服し、バランスを崩さずに連続したトリックシーケンス（トリックライン）の安定した実機展開を可能にした。",
+   "summary_en": "This paper presents a framework for humanoids to perform continuous skateboard trick lines on an unactuated skateboard. It trains reference-free specialist RL policies for aerial and ground tricks and distills them into a generalist student policy driven solely by proprioception. The approach handles complex unilateral contact dynamics and balance, enabling stable execution of chained trick sequences.",
+   "authors": [
+    "William Thibault",
+    "William Melek",
+    "Katja Mombaur"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.13867",
+   "image": "figures/2026-12-09/2612.13867.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 4,
+   "id": "2612.14423",
+   "group": "focus",
+   "title": "NablaEngine: Efficient Differentiable Simulation with Exact Gradients of Convex Soft-Contact Dynamics for Robotics",
+   "title_ja": "NablaEngine: ロボティクスのための凸ソフト接触ダイナミクスの厳密な勾配を計算する高効率微分可能シミュレーション",
+   "summary_ja": "MuJoCoの凸ソフト接触モデルに対応したGPU物理エンジンNablaEngineを提案。収束した接触求解の陰関数微分と衝突幾何のスナップショットビット再生、ワープ単位の並列順伝播を統合した。接触の遷移や高剛性ダイナミクスにおいても正確な解析的勾配を低計算コストで導出でき、ロボットの運動最適化や強化学習、システム同定の効率を劇的に向上させる。",
+   "summary_en": "This paper introduces NablaEngine, a GPU-accelerated differentiable physics engine tailored for MuJoCo's convex soft-contact dynamics. By combining implicit differentiation of the converged contact solve with collision bitwise replay and warp-level forward execution, it delivers exact analytical contact gradients through stiff dynamics and contact transitions, accelerating robot learning and system identification.",
+   "authors": [
+    "Weyl Lu",
+    "Shaoxiong Yao",
+    "Gao Zhu",
+    "Weijie Lai",
+    "Yubei Chen"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "simulation",
+    "control",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.14423",
+   "image": "figures/2026-12-09/2612.14423.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 5,
+   "id": "2612.14607",
+   "group": "general",
+   "title": "SpatialRT: Over 200x Acceleration for Photorealistic Embodied Simulation",
+   "title_ja": "SpatialRT: 写実的身体化シミュレーションに向けた200倍以上の超高速化基盤",
+   "summary_ja": "物理計算とグラフィックス描画が密結合している既存シミュレータの並列性ボトルネックを解消する、完全CUDAベースの描画エンジンSpatialRTを提案。物理計算とレンダリングを完全分離し、都市規模の屋内・屋外統合環境SpatialWorldにおいて従来比200倍以上の高速化を達成。単一GPU上で大規模な並列閉ループ視覚学習を可能にし、ロボット学習基盤を大きく刷新する。",
+   "summary_en": "This paper presents SpatialRT, a pure-CUDA rendering engine that decouples physics simulation from visual rendering, paired with a city-scale interactive environment called SpatialWorld. Overcoming the visual concurrency wall that collapses multi-camera rendering in existing simulators, SpatialRT achieves over 200x acceleration, allowing massive parallel closed-loop sensorimotor learning on single-GPU setups.",
+   "authors": [
+    "Xukun Qin",
+    "Pingrui Zhang",
+    "Haotian Wang",
+    "Xianqiang Gao",
+    "Zhongrui You",
+    "Junli Liu",
+    "Delin Qu",
+    "Jiacheng Bao",
+    "Haoran Yang",
+    "Dong Wang",
+    "Zhigang Wang",
+    "Bin Zhao"
+   ],
+   "categories": [
+    "cs.LG",
+    "cs.AI"
+   ],
+   "tags": [
+    "simulation",
+    "reinforcement-learning",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.14607",
+   "image": "figures/2026-12-09/2612.14607.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 6,
+   "id": "2612.14021",
+   "group": "general",
+   "title": "RobotDLSS: Sim-to-Real Rendering from Reference Images",
+   "title_ja": "RobotDLSS: 参照画像に基づくSim-to-Realレンダリングフレームワーク",
+   "summary_ja": "シミュレーション画像のSim-to-Realギャップを埋めるため、ゲームの超解像技術に着想を得た1ステップ拡散レンダラRobotDLSSを提案。少数のターゲット実環境画像とシミュレーション描画画像を入力とし、画素レベルで幾何整合性を保ちながら写実的な画像を生成する。特定のシーンに過学習せず、ロボティクス向けの汎用的なビジュアルSim-to-Real変換を実現した。",
+   "summary_en": "Inspired by DLSS in video games, this paper presents RobotDLSS, a one-step diffusion renderer bridging the visual sim-to-real gap. Conditioned on simulated renders and a few reference real-world images, RobotDLSS synthesizes photorealistic, pixel-aligned frames while maintaining geometric consistency across various robotics setups without heavy retraining.",
+   "authors": [
+    "Xinyu Zhang",
+    "Tobias J\\\"ulg",
+    "Naman Shah",
+    "Max Argus",
+    "Jason Lee",
+    "Winson Han",
+    "Sumeet Batra",
+    "Rohun Tripathi",
+    "Jiafei Duan",
+    "Dieter Fox"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV"
+   ],
+   "tags": [
+    "sim-to-real",
+    "simulation",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.14021",
+   "image": "figures/2026-12-09/2612.14021.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 7,
+   "id": "2612.14417",
+   "group": "general",
+   "title": "Large Language Models Can Edit Robot Policies in Weight Space",
+   "title_ja": "EDIT: 大規模言語モデルによる重み空間の直接編集を通じたロボット方策の推論時適応",
+   "summary_ja": "バックプロパゲーションを用いず、LLMが展開中の方策ネットワークの重みを直接書き換えるフレームワークEDITを提案。上位推論（System 2）が下位制御（System 1）の重みを環境変化に応じて動的に直接編集することで、追加の学習ループなしにロボット歩行方策の挙動を実時間で修正・適応させることに成功した。",
+   "summary_en": "This paper introduces EDIT, a framework where a large language model acting as System 2 directly modifies the neural network weights of a deployed low-level System 1 locomotion policy without retraining or backpropagation. This enables zero-training inference-time policy adaptation for physical robot control under changing conditions.",
+   "authors": [
+    "Sungmin Cho",
+    "Jangwon Kim",
+    "Soohee Han"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "llm-agent",
+    "locomotion",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.14417",
+   "image": "figures/2026-12-09/2612.14417.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 8,
+   "id": "2612.14294",
+   "group": "general",
+   "title": "The Missing Data for Human-Interactive Physical Intelligence: Wearable-Free Human Real2Sim2Real",
+   "title_ja": "ウェアラブル不要な人間Real2Sim2Realによる物理インタラクションデータ収集",
+   "summary_ja": "人間とロボットの相互作用学習に向け、ウェアラブル機器なしで最大13.8時間の自然な人間インタラクションを計測・再現するReal2Sim2Realパイプラインを開発。据え置きカメラ映像から人間の3Dポーズと操作対象物体を推定して物理ツイン環境へ忠実に再構築し、拘束感のない自然な行動から高品質な学習データをスケーラブルに獲得できる。",
+   "summary_en": "This paper presents Wearable-Free Human Real2Sim2Real, capturing up to 13.8 hours of natural human interactions using only room cameras without intrusive wearable devices. It reconstructs multi-person 3D bodies and manipulated objects inside a physics twin, generating scalable, natural interaction datasets for learning physical intelligence.",
+   "authors": [
+    "Sookwan Han",
+    "Junsu Kim",
+    "Sihun Lim",
+    "Hoseung Choi",
+    "Haeun Ji"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "dataset",
+    "simulation",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.14294",
+   "image": "figures/2026-12-09/2612.14294.jpg"
+  },
+  {
+   "date": "2026-12-09",
+   "rank": 9,
+   "id": "2612.14156",
+   "group": "general",
+   "title": "geomech: Symbolic Dynamics and Control on Configuration Manifolds",
+   "title_ja": "geomech: 配位多様体上の記号的ダイナミクス導出と制御のためのPythonライブラリ",
+   "summary_ja": "2次元球面やSO(3)などの配位多様体上に存在する力学系に対し、ラグランジアンと仮想仕事から運動方程式、シミュレーションコード、線形化制御器を自動生成するオープンソースツールgeomechを提案。多様体上の変分原理を記号的に適用することで局所座標化に伴う特異点や手計算の誤りを排除し、幾何学的制御器の実装を効率化する。",
+   "summary_en": "This paper introduces geomech, an open-source Python library for symbolic dynamics and geometric control on manifolds such as S^2 and SO(3). By applying the Lagrange-d'Alembert principle symbolically with variations taken on manifolds, it automatically generates coordinate-free equations of motion, simulation code, and linear controllers without singularity issues.",
+   "authors": [
+    "Prasanth Kotaru",
+    "Avinash Siravuru",
+    "Ayush Agrawal",
+    "Koushil Sreenath"
+   ],
+   "categories": [
+    "cs.SC",
+    "cs.RO"
+   ],
+   "tags": [
+    "control",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.14156",
+   "image": "figures/2026-12-09/2612.14156.jpg"
+  },
+  {
    "date": "2026-12-08",
    "rank": 0,
    "id": "2612.09664",
