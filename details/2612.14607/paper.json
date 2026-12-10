@@ -1,0 +1,148 @@
+{
+ "title_ja": "SpatialRT: 写実的身体化シミュレーションに向けた200倍以上の超高速化基盤",
+ "tldr_ja": "物理演算と描画パイプラインを完全に分離し、静的シーンの大域照明キャッシュと動的オブジェクトをCUDAレジスタ上で深度合成することで、単一GPUで最大65,535並列・101万FPSの超高速フォトリアルシミュレーションを実現しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "SpatialRTの全体システム構成。事前にベイクした共有シーンキャッシュと各物理エンジンが計算する動的ロボットの姿勢テンソルを、純粋なCUDAカーネル内で深度合成し、並列強化学習や実Unreal Engine 5環境へのゼロショット展開を実現しています。",
+  "caption": "Figure 2: Overview of the physics-decoupled SpatialRT pure-CUDA architecture. Offline baking (left) compiles complex 3D environments into one shared, read-only $\\mathcal{O}(1)$ GPU scene cache of $360^{\\circ}$ RGB-D probes and signed distance fields. At runtime (center), any physics engine steps dynamics independently and passes compact pose tensors in GPU memory to our fused pure-CUDA operator, which composites static global illumination with dynamic robots, objects, and peer agents in registers to unlock $65{,}535$ -world concurrency and zero-shot live UE 5.8.2 transfer (right).",
+  "image": "details/2612.14607/F2.jpg"
+ },
+ "overview_ja": "大規模な身体性基底モデル（Embodied AI）を学習させるには、閉ループ環境での膨大な相互作用が欠かせません。しかし、従来のシミュレータは物理エンジンと重厚なグラフィックスパイプラインが密結合していたため、カメラ画像を有効にした途端に並列数が激減し、シミュレーションが学習の大きなボトルネックになっていました。また、GPUメモリの制約から、広大な都市屋外と進入可能な屋内をシームレスに繋ぐ大規模環境を同時に走らせることも困難でした。\n\nそこで著者らは、物理演算と画像生成を完全に切り離す純CUDAレンダリングエンジン「SpatialRT」と、都市と2階建て屋内施設を統合した都市スケール環境「SpatialWorld」を提案しました。静的な街並みや大域照明は事前に$360^\\circ$ RGB-DプローブとしてGPUメモリ上に1つだけ保持し（$\\mathcal{O}(1)$メモリ）、物理エンジンからはロボットや操作対象の姿勢テンソルだけを受け取ります。そして、CUDAレジスタ内で正確なメトリック深度を用いて動的オブジェクトと静的背景を合成します。これにより、OpenGLやVulkanなどの重い描画APIを一切介さず、Pythonからわずか2行で既存シミュレータに組み込める構成を実現しました。\n\n実験では、単一GPU（RTX 4090）で最大65,535並列・100万FPS超（従来比208〜2,466倍）を達成し、マルチGPUクラスタ上の強化学習や模倣学習を41〜140倍高速化しました。さらに、学習した方策は描画補正なしでUnreal Engine 5実機環境へそのままゼロショット展開できることを実証しています。",
+ "contributions_ja": [
+  "物理エンジンと描画パイプラインをGPUテンソル境界で完全分離し、重いグラフィックスAPIを排除した4カーネル構成の純CUDAレンダリングエンジンSpatialRTを開発した。",
+  "静的シーンを不変な$\\mathcal{O}(1)$共有キャッシュとし、動的物体とレジスタ上でメトリック深度合成することで、単一GPUで最大65,535並列・101万FPSの描画性能を達成した。",
+  "17,288の進入可能な2階建て屋内、50,202の自動ドア、207万個以上の把持可能物体を含む都市・屋内シームレス環境SpatialWorldを構築・公開した。",
+  "Pythonコード2行でIsaac LabやMuJoCo等へ導入でき、オンライン強化学習や6Bパラメータ世界行動モデルの学習を大幅に加速しつつ、Unreal Engine 5実環境へゼロショット展開できることを示した。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜフォトリアルなロボットシミュレーションは遅かったのか",
+   "summary_ja": "身体性知能の学習が閉ループオンライン学習へ移行するなか、画像生成パイプラインの重さが並列化を阻む深刻な壁となっていました。本章では、物理演算と描画の密結合、およびメモリ制約による環境の分断という2大障壁を指摘し、本研究が提案するSpatialRTとSpatialWorldの狙いを説明します。",
+   "details_ja": "言語や視覚の基底モデルは、GPU上でバッチテンソル演算として end-to-end で実行できるようになって初めて爆発的にスケールしました。いま、身体性知能（Embodied AI）も静的なオフラインデータセットの再生から、オンラインの閉ループ学習への転換期を迎えています。接触のスリップや動的障害物、突風などによるズレを克服するには、強化学習（PPOやFlow-GRPO）や対話的模倣学習（DAgger）を通して、方策の最新の行動に基づいたカメラ画像をリアルタイムに生成し続ける必要があります。そのため、画像生成の処理時間が学習全体の最大のボトルネックになっていました。\n\n従来のシミュレータでフォトリアルな並列シミュレーションが阻まれてきた背景には、大きく2つの構造的障壁があります。\n\n- 物理演算と描画パイプラインの密結合（並列性の崖）: GPU物理エンジン自体は単一カードで数万環境の物理ステップを処理できます。しかし、カメラを有効にするとOmniverse HydraやUE5 RHIなどの重厚なグラフィックススタックと結びつき、環境ごとにアクセラレーション構造や描画コンテキストを確保するため、単一ワークステーションGPUでも並行環境数は約1,024（約5万FPS）程度に頭打ちになります。ヘッドレスなデータセンター向けGPU（A100やH100など）では、仮想ディスプレイ設定が必要となり、さらに極端な速度低下やクラッシュに見舞われます。\n- メモリの壁による世界の分断: 並列ロールアウトごとに膨大なポリゴンを持つシーンを複製できないため、操作タスク用の環境は一部屋の壁で区切られ、都市スケールのナビゲーション環境は建物の外見だけで中に入れない書き割りの街になっていました。\n\n本研究は、この課題を打破するために「SpatialRT」と「SpatialWorld」を提案します。物理演算から姿勢テンソルだけを受け取り、純CUDAカーネル内のレジスタ上で静的シーンキャッシュと動的物体を深度合成することで、単一GPUで65,535並列・101万FPSという前代未聞のスケールを可能にしました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "既存のレンダラやシミュレータと何が違うのか",
+   "summary_ja": "ライトフィールドプローブや3D Gaussian Splatting（3DGS）、バッチレイトレーサなど先行アプローチを整理し、本手法がそれらの欠点をいかに克服しているかを整理します。大域照明の美しさとCUDA直結の超高速性を両立させた点が最大の違いです。",
+   "details_ja": "本章では、関連する3つの研究系統とSpatialRTの位置づけを整理しています。\n\n- ライトフィールドプローブ・パノラマ・3DGSシミュレータ: 古典的なゲームシェーディングで使われたRGB-Dプローブや、初期のVision-Language Navigation（VLN）で使われた固定視点パノラマは、自由な6自由度並進や動的オブジェクトとの遮蔽に対応していませんでした。近年登場した3DGSベースのシミュレータは実環境の再現性に優れますが、シーンごとの長時間の事前最適化が必要であり、フレームごとのソート負荷や、ガラス・空・壁際などに発生する「浮遊ゴミ（フローター）」が深度制御を狂わせる問題がありました。SpatialRTは、事前学習不要・フローターフリーなメトリック球面プローブを純CUDA演算子へと昇華させています。\n- GPUバッチシミュレータ・計算レイトレーサ・身体性環境: Isaac LabなどはGPU物理を高度にベクトル化しましたが、描画系（Omniverse Hydra）との結合によりスケーラビリティが制限されていました。MadronaやManiSkill3のような計算完結型ラスタライザやレイトレーサは重いGUIプロセスを排除したものの、大域照明を犠牲にした直接光シェーディングに留まり、毎フレーム三角形ポリゴン階層を走査するため数百万ポリゴンの都市を百万FPSで回すことは困難でした。SpatialRTは静的シーンメモリを$\\mathcal{O}(1)$（定数オーダー）に抑えることで、この制約を打ち破ります。\n- オンライン身体性学習と世界行動モデル（WAM）: 展開時のドリフトを克服するために数十億パラメータ規模の基底モデルとシミュレータを組み合わせる試みが進んでいますが、グラフィックスメモリが枯渇しがちでした。SpatialRTは1環境あたり1メガバイト未満のCUDA演算子として動作するため、80 GiBの単一GPU上で1B〜6Bの基底モデルとシミュレータを同一プロセス内で共存させることができます。",
+   "figures": []
+  },
+  {
+   "heading": "3 SpatialRT Method",
+   "heading_ja": "純CUDAレジスタ合成と2行で導入できる仕組み",
+   "summary_ja": "物理シミュレーションと描画をGPUメモリ上の姿勢テンソルのみで完全に分離する設計を解説します。静的シーンを数秒で$\\mathcal{O}(1)$キャッシュにコンパイルし、わずか4つの統合CUDAカーネル内で動的物体と深度合成する仕組みです。",
+   "details_ja": "### 3.1 物理シミュレーションと純CUDA描画の分離\nSpatialRTの中核となるアイデアは、並列環境間で「変化しない背景」と「変化するアクタ」を明確に分けることです。$N$個の並行環境、$B = N \\times K$台のカメラが存在するとき、静的な建物や大域照明（$10^5\\sim 10^8$ポリゴン）は全環境で共通です。一方、動いているのはロボットの関節リンクや把持対象、自動ドアなど（各環境あたり$10^2\\sim 10^4$ポリゴン）に過ぎません。\n\nそこで、ホスト側の物理エンジン（GPU-PhysX 5、MuJoCo、UE5 Chaos、AirSimなど）には物理計算だけを担当させ、GPUメモリ上に姿勢テンソル $\\mathbf{T} \\in \\mathbb{R}^{N \\times L \\times 7}$ だけを出力させます。静的背景は共有GPUメモリ上にたった1つだけ保持し（$\\mathcal{O}(1)$シーンVRAM）、CUDAレジスタ内で静的シーンビュー $(\\mathbf{I}_s, Z_s)$ と動的アクタビュー $(\\mathbf{I}_d, Z_d)$ を正確なメトリック深度比較によって合成します。これにより、壁の裏にいるロボットの隠蔽（$Z_d > Z_s$）や、ロボットの手先カメラでの手元描画が正確に行われ、環境ごとの静的メモリ消費は実質ゼロになります。\n\n### 3.2 オフラインベイクとスタンドアロン4カーネル実行\n学習前に、UE5マップやUSDステージ、CADアセットなどをわずか2〜6秒で事前コンパイルし、静的シーンキャッシュを作成します。このキャッシュには、大域照明と幾何形状を記録した$360^\\circ$ sRGB-Dプローブの3Dグリッドと、高速な接触・障害物判定を行うための符号付き距離場（ESDF）が格納されます。\n\n実行時は、PyTorchのCUDAストリーム上で4つの融合CUDAカーネル（sm_80/sm_89向けバイナリでわずか405 KiB）として完結します。VulkanやOpenGL等のリンクは一切ありません。\n- 動的頂点の変換とPBRシェーディング\n- $16\\times 16$スクリーンスクリーンスクリーンタイルへの動的三角形のビニング\n- タイル内のThread 0が遮蔽の少ない最近傍プローブTop-3を評価し共有メモリへブロードキャスト\n- 各画素スレッドが5ステップの固定小数点球面深度交差判定を解いて視差補正深度 $Z_s$ を求め、色をブレンド\n\nブレンドされた背景とレジスタ上の動的三角形を深度比較し、接触面のソフトシャドウ $\\sigma$ を反映してFP16 RGB-Dテンソルに直接書き込みます。中間フレームバッファやCPUとの往復は一切発生しません。\n\n### 3.3 わずか2行のSDK導入とUE 5.8.2へのゼロショット展開\n既存コードへの導入は極めて簡単です。Python側で環境設定から重いグラフィックスセンサの割り当てを除去し、SpatialRTを接続する2行のコードを追加するだけで動作します。テスト時にはSpatialRTを完全にオフにし、ネイティブなUnreal Engine 5.8.2（Vulkan描画＋Chaos物理）環境へそのままゼロショットで方策を展開できます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "SpatialRTの処理パイプライン。左で静的シーンをプローブとESDFに事前ベイクし、中央で物理エンジンからの姿勢テンソルを受け取って純CUDA内で深度合成します。右に示すように、学習済み方策はネイティブUE5へ直接デプロイ可能です。",
+     "caption": "Figure 2: Overview of the physics-decoupled SpatialRT pure-CUDA architecture. Offline baking (left) compiles complex 3D environments into one shared, read-only $\\mathcal{O}(1)$ GPU scene cache of $360^{\\circ}$ RGB-D probes and signed distance fields. At runtime (center), any physics engine steps dynamics independently and passes compact pose tensors in GPU memory to our fused pure-CUDA operator, which composites static global illumination with dynamic robots, objects, and peer agents in registers to unlock $65{,}535$ -world concurrency and zero-shot live UE 5.8.2 transfer (right).",
+     "image": "details/2612.14607/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 SpatialWorld: Unified City-to-Interior Interactive Environment",
+   "heading_ja": "屋外の街並みから建物の2階まで繋がる連続都市環境",
+   "summary_ja": "描画メモリの壁を打破したことで実現した、都市スケールと詳細な屋内空間がシームレスに結合した新環境SpatialWorldを解説します。人間による物理検証を挟んだ生成パイプラインと、厳密なデータリーク防止ベンチマーク設計が特徴です。",
+   "details_ja": "### 4.1 人間参加型（Human-in-the-Loop）の都市・屋内構築\n従来のシミュレータではメモリ不足により屋外と屋内が切り離されていましたが、SpatialRTの$\\mathcal{O}(1)$キャッシュ構造により、同じ座標系の中で街を歩き、ドアを抜けて室内の机の上にある物を把持することが可能になりました。SpatialWorldでは都市スケールでの接触・移動の破綻を防ぐため、以下の4段階パイプラインを採用しています。\n\n1. デザイナー製ルームテンプレート: 銀行、カフェ、ホテルなど15種類の商業施設向けに、人間・4脚・車輪型ロボットが通れる0.44 cm以上のクリアランスを確認した661個の2階建てテンプレートを作成。\n2. パラメトリックな多様化: レイアウト、素材、照明を変化させた15,408のバリエーションへ拡張し、28カテゴリ446種の凸包把持可能オブジェクトを配置。\n3. セマンティック店舗配置: 6,991棟の都市ビルに対して自動コードエージェントが看板や建物の輪郭を整え、17,288の屋内施設と50,202の進入可能ポータル（自動ドア）、および200万個以上のインタラクティブな剛体を配置。\n4. 動的編集と公開データセット: 実行時に道路封鎖やドアの施錠などの環境変化を57〜84.5 msで挿入できる機構を備えています。さらにMatterport3Dの72棟やInternScenes、OpenFlyV2の全7地区のキャッシュも同梱されています。\n\n### 4.2 多様なロボットフリートと評価ベンチマーク\n車輪型（TurtleBot3）、階段を登れる4脚（Unitree Go2）、29自由度ヒューマノイド（Unitree G1）、マニピュレータ（Pandaおよび移動型TidyBot+Panda）、6自由度ドローン（AirSim）という5種類の形態に対応しています。評価用には厳密な空間バッファ（$\\ge 121.4$ m）を設けて訓練・検証・未知地区を分けた、3,600エピソードからなる「SpatialWorld-Bench」を整備しています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "SpatialWorldの構築パイプラインと厳密なデータ分割。(a) テンプレート作成から人間の物理検証を経て都市全体へ拡張される4段階の流れ。(b) 訓練と評価で建物やプロンプトの重複を完全に排除したゼロリーク都市パーティションを示しています。",
+     "caption": "Figure 3: SpatialWorld construction pipeline and zero-leakage benchmark partition. (a) A four-stage human-in-the-loop generation pipeline scales designer-authored two-story room templates across an entire city while guaranteeing multi-robot doorway clearance, physically settled graspable objects, and sub- $100$ ms runtime scene editing. (b) A spatially buffered four-way city partition enforces strict zero overlap in buildings, room templates, and instruction prompts between training and evaluation splits.",
+     "image": "details/2612.14607/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Experiments",
+   "heading_ja": "100万FPSの実力検証と実UE5へのゼロショット適応",
+   "summary_ja": "単一GPUおよびマルチGPUクラスタでの圧倒的なスループット向上、オンライン強化学習の劇的な時間短縮、そして実Unreal Engine 5環境への高精度なゼロショット展開結果を豊富な数値とともに示します。",
+   "details_ja": "実験では、レンダリング精度、スループットと並列数、地上タスク、飛行タスクの4つの観点から検証を行いました。\n\n### 5.1 描画・幾何・物理の等価性検証\n実ネイティブUE 5.8.2（Vulkan描画＋Chaos物理）と同一の6自由度カメラ姿勢で比較しました。プローブ交差判定により、未知の出入口でもPSNR 38.23 dB、SSIM 0.9682を達成し、キロメートル級の空中シーンでも深度MAEは0.357 mに抑えられ、フローターは発生しませんでした。ESDFによる衝突判定の一致率は屋内で99.69%、空中で99.77%に達し、MuJoCoとGPU-PhysX間の把持軌道ズレはわずか2.90 mmでした。\n\n### 5.2 単一GPU並列性とクラスタでのオンライン学習加速\nRTX 4090単体での検証において、複雑なMatterport3D屋内シーンでネイティブIsaac Sim（Hydra RTX）が4,847 FPS、ネイティブUE5が408 FPSで頭打ちになったのに対し、SpatialRTは8,192並列の11リンク関節ロボット環境で405,913 FPS（1環境あたり0.48 MiB、Isaac Sim比83.7倍、UE5比995倍）を叩き出しました。静的環境では65,535並列で1,007,072 FPS（208〜2,466倍）を達成しています。\n\nさらに8×A800ノード×6台（計48 GPU）のクラスタでは、弱スケーリング効率97.4%で892.7K FPS（ネイティブUE5比378倍）に達しました。これにより、1.1BパラメータのOpenFlyV2 AeroBrain-1Bの環境シミュレーション時間は1,709.9秒から4.3秒へ短縮（397.7倍高速化）され、全訓練時間は46.4分から14.4分へ削減されました。また、80 GiB GPU上で6B規模の世界行動モデル（Fast-WAM等）と256環境のフォトリアルUE5シーンを同一プロセス内に同居させ、結合勾配更新スループットを3.29倍に引き上げることにも成功しています。\n\n### 5.3 地上ロボットの統合マニピュレーション・移動・ナビゲーション\n仮想的な吸着グリッパーを使わず、17凸包からなるマグカップの摩擦把持学習を6.4分で完了し、実UE5環境で75.0%のゼロショット成功率を記録しました。またUnitree Go2による屋外から店舗への自動ドア通過歩行は2.8分で学習され、75.0%の成功率を示しました。全72棟のMatterport3D R2R-CE（対話的DAgger）では、Habitat-Simで48.0時間かかっていた学習を69.7分（41.3倍高速化）へ短縮し、未知の全11棟の実UE5テストにおいて28.4%の成功率で走破しました。\n\n### 5.4 3D摩天楼キャニオンと1.1Bパラメータ飛行モデルの後続学習\n風速5.5 m/sの突風と侵入ドローンが飛び交う4 km超の高層ビル群において、オフライン模倣学習ではビル壁面への衝突率が100%に達していた過酷な設定でも、SpatialRT上のオンライン強化学習を経ることで衝突率を大幅に低減しました。公式OpenFlyV2（100タスク）では、わずか10.8分のFlow-GRPO学習により、未知の東地区での成功率が68.0%から80.0%へ向上し、衝突率は0.0%を達成しました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "実ネイティブUnreal Engine 5.8.2環境でのゼロショット閉ループ展開結果。(a) 未知の屋内外空間における移動マニピュレーション。(b) 突風下の3D高層ビル街での飛行軌跡。オフライン模倣のドリフト（赤）に対し、オンライン強化学習（青）が見事にゴールへ到達している様子が分かります。",
+     "caption": "Figure 5: Zero-shot closed-loop deployment in live native Unreal Engine 5.8.2 (SpatialRT disabled at test time). (a) Live UE 5.8.2 Vulkan rollouts across unseen Matterport3D houses and mobile manipulation. (b) Unseen 3D skyscraper canyon trajectories under turbulent gusts and dynamic intruder UAVs, contrasting offline imitation drift against online RL goal arrival. (c–d) Summary of zero-shot live UE 5.8.2 transfer across manipulation, doorway locomotion, 72-building R2R-CE, 3D canyons, and urban Aerial-VLN.",
+     "image": "details/2612.14607/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Discussion and Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "本研究の総括と、純CUDAアプローチが身体性知能基底モデルの学習に与える影響、そして背景を静的とみなす設計上のトレードオフについて議論します。",
+   "details_ja": "SpatialRTは、物理エンジンと描画パイプラインの結合を解き、観測画像生成を純粋なインプレースCUDAテンソル演算子へと再構築しました。これにより、PPO、GRPO、DAgger、学生蒸留、世界行動モデルの後続学習など、あらゆる閉ループ強化学習パラダイムに劇的な時間短縮をもたらします。\n\n一方で、トレードオフと設計上の制限も存在します。1環境あたりサブメガバイトという$\\mathcal{O}(1)$のスケーリングは、「静的な背景幾何と大域照明を事前に一度だけベイクし、並列環境間で共有する」という特化によって成立しています。そのため、毎ステップ背景全体の照明条件を動的に変化させるようなタスクや、流体・布地のような連続体の自由変形、数ミリ単位のガラス集光模様（コースティクス）が支配的なタスクには、従来の1光線ごとのパストレーサや局所的な個別シミュレーションの方が適しています。\n\n結論として、SpatialRTとSpatialWorldは視覚的並列性の壁を完全に打ち破り、単一GPUで65,535並列・100万FPS、クラスタで数百倍の学習加速を実現しました。そして何より、高速化のために簡略化された空間ではなく、フォトリアルかつ物理的に正確な実UE5環境へそのまま転移できることを証明した点に大きな価値があります。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "【付録】4つのCUDAカーネルと2行のアダプタの詳細",
+   "summary_ja": "スタンドアロン純CUDA演算子の内部実装アルゴリズム、遮蔽に強いプローブ探索の工夫、および既存シミュレータの重い描画スタックをバイパスする接続コードの詳細を解説します。",
+   "details_ja": "### 純CUDA演算子の4カーネル構成\nSpatialRTは、sm_80およびsm_89アーキテクチャ向けにコンパイルされた、わずか405 KiBの共有ライブラリとして動作します。\n- `k_build_cameras`: ハードウェア組み込み関数 `sincosf` を用い、UE5準拠のカメラ基底を高速構築。\n- `k_project_and_shade_verts`: アクタの各リンクや把持物体をPBRシェーディングとACESトーンマッピングで変換。\n- `k_bin_triangles`: 視錐台カリングを行い、$16\\times 16$ の画面タイルへ動的三角形をアトミックに振り分け。\n- `k_raster_lightfield_tiles`: 各タイル内でThread 0がプローブの半径方向深度を評価し、カメラからの距離が遮蔽境界（プローブ深度 $+12$ cm）を超えていない上位3つのプローブを選定して共有メモリでブロードキャスト。各ピクセルスレッドは5ステップ展開の固定小数点球面交差判定を解き、エッジ保存重みを用いて背景色を合成。最後にレジスタ上の動的三角形と深度比較し、PyTorchテンソルのポインタへ直接FP16書き込みを行います。\n\n### 2行のPython導入とヘッドレスGPUクラスタ対策\nRoboLab（Isaac Lab）環境への接続は、環境生成前に設定からOmniverse Hydraカメラ割り当てを除去する関数と、SpatialRTをフックする関数の呼び出しだけで完了します。これにより、環境起動時に6〜10 GiBものグラフィックスVRAMが節約されるだけでなく、GUIディスプレイを持たないデータセンター環境（A100/H100等）で頻発するVulkanディスプレイドライバの互換性エラー（`VK_ERROR_INCOMPATIBLE_DRIVER`）やプラグインのSIGSEGVクラッシュを完全に回避できます。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "SpatialWorldの多様なロボット形態と、実UE5との等価性検証。(a) 多様な環境と5つのロボット。(b) 未知の出入口や卓上操作、摩天楼キャニオンにおいて、実UE5 Vulkan描画（左）とSpatialRT純CUDA描画（右）がほぼ完全に見分けがつかない精度で一致していることを示しています。",
+     "caption": "Figure 4: SpatialWorld multi-embodiment scenes and visual–physical equivalence against live native UE 5.8.2. (a) Representative indoor–outdoor workspaces, multi-robot embodiments, and interactive object categories in SpatialWorld. (b) Side-by-side comparisons at identical 6-DoF poses verify that SpatialRT closely matches native UE 5.8.2 Vulkan appearance, signed-distance geometry, and frictional grasp dynamics across unseen doorways, tabletop manipulation, and 3D urban canyons.",
+     "image": "details/2612.14607/F4.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「動かない背景」と「動くアクタ」を明確に分け、背景を$\\mathcal{O}(1)$の静的プローブキャッシュとしてGPU共有メモリに持たせる設計が、画像生成の並列性を飛躍的に高める鍵となる。",
+  "重厚なグラフィックスAPI（Vulkan/Hydra等）をバイパスして純CUDAカーネル内のレジスタ上で深度合成を完結させることで、単一GPUで100万FPS・65,000並列という状態物理並みの速度が手に入る。",
+  "超高速シミュレーション環境で学習した方策であっても、メトリック深度と接触力学の等価性を担保していれば、描画補正なしで実Unreal Engine 5環境にゼロショット転移できる。"
+ ],
+ "limitations_ja": [
+  "静的背景キャッシュを前提としているため、部屋全体の照明がリアルタイムに変化したり、壁や床などの背景構造物自体が破壊・大変形するタスクには直接対応できない。",
+  "布や流体のような連続体の変形や、ミリ単位の複雑な集光模様（コースティクス）を正確に追跡する必要があるタスクは対象外としている。",
+  "事前ベイク処理（2〜6秒程度）が必要なため、完全にランダムなプロシージャル幾何が毎ステップ生成されるような環境構成には向かない。"
+ ],
+ "keywords": [
+  "SpatialRT",
+  "Embodied AI",
+  "GPU Simulation",
+  "CUDA Rendering",
+  "Reinforcement Learning",
+  "Sim-to-Real"
+ ],
+ "id": "2612.14607",
+ "title": "SpatialRT: Over 200x Acceleration for Photorealistic Embodied Simulation",
+ "authors": [
+  "Xukun Qin",
+  "Pingrui Zhang",
+  "Haotian Wang",
+  "Xianqiang Gao",
+  "Zhongrui You",
+  "Junli Liu",
+  "Delin Qu",
+  "Jiacheng Bao",
+  "Haoran Yang",
+  "Dong Wang",
+  "Zhigang Wang",
+  "Bin Zhao"
+ ],
+ "date": "2026-12-09",
+ "group": "general",
+ "tags": [
+  "simulation",
+  "reinforcement-learning",
+  "perception"
+ ],
+ "categories": [
+  "cs.LG",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.14607",
+ "pdf_url": "https://arxiv.org/pdf/2612.14607",
+ "summary_ja": "物理計算とグラフィックス描画が密結合している既存シミュレータの並列性ボトルネックを解消する、完全CUDAベースの描画エンジンSpatialRTを提案。物理計算とレンダリングを完全分離し、都市規模の屋内・屋外統合環境SpatialWorldにおいて従来比200倍以上の高速化を達成。単一GPU上で大規模な並列閉ループ視覚学習を可能にし、ロボット学習基盤を大きく刷新する。",
+ "generated": "2026-12-10",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.14607"
+}
