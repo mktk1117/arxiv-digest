@@ -1,0 +1,143 @@
+{
+ "title_ja": "RobotDLSS: 参照画像に基づくSim-to-Realレンダリングフレームワーク",
+ "tldr_ja": "数枚の実環境の参照写真を与えるだけで、シミュレータの低品質な映像を実写そっくりのピクセル整合映像へ1ステップ拡散モデルにより高速変換（14.5 FPS）するレンダラー「RobotDLSS」を提案。実機とシミュレーションの画像ペアなしで学習でき、シミュレーション単体学習による実ロボット操作タスクの大幅な成功率向上や高精度なシミュレーション評価を達成しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "RobotDLSSの全体フレームワーク。任意のカメラ台数のシミュレーション入力と複数枚の参照画像をトークン化し、視線レイやインスタンス情報で変調されたアテンションを持つバックボーンで特徴量を抽出します。この特徴量を用いてFLUX.2拡散ヘッドを1ステップで駆動し、過去フレームのアンカートークンを参照することで時間的整合性を保ちながら高品質な実写化映像をリアルタイムに生成します。",
+  "caption": "Figure 2 : RobotDLSS framework. Input frames from any number of cameras and reference images are encoded into tokens; G-buffers, instance masks and camera parameters are optional inputs (dotted boxes). Each of the $N$ backbone blocks attends within each view, across views, and to the references, with the attention scores modulated by camera rays and instances. The output features condition FLUX.2 through token-wise AdaLN to render each view in one step, and earlier outputs are read back as anchor tokens for temporal stability.",
+  "image": "details/2612.14021/F2.jpg"
+ },
+ "overview_ja": "ロボット学習をスケールさせるにはシミュレータの活用が不可欠ですが、シミュレータ画像と実写画像の間には大きな見た目のギャップ（Visual Sim-to-Real Gap）が存在します。従来の画像編集や動画生成モデルは幾何形状の一貫性が崩れやすく、ニューラルレンダリングは実環境の参照写真を取り込めない上に、実写とシミュレータでピクセルが完全に一致した動画ペアを集めるのが極めて難しいという根本課題がありました。\n\nそこで著者らは、Sim-to-Realレンダリングを「参照画像に基づく条件付きレンダリング」として再定式化しました。特定の環境の見た目をモデルの重みに暗記させるのではなく、与えられた参照画像から外観情報を引き出してシミュレーションの幾何情報に合成する汎用能力を学習させるアプローチです。ネットワークは、幾何情報を厳密に保持して参照画像と照合するトランスフォーマーバックボーンと、強力な写実性プライアを持つ1ステップ拡散生成ヘッド（FLUX.2ベース）に明確に役割分担されています。さらに、合成データ同士のペアと実画像からの疑似シミュレーション生成を組み合わせた学習パイプラインを構築し、ピクセル整合した実写動画ペアを一切使わずにモデルを学習可能にしました。\n\n検証の結果、RobotDLSSは静止・移動カメラの多様なシーンで既存の画像編集・動画生成・ニューラルレンダリング手法を画質・幾何整合性の指標で上回り、H100 GPU上で14.5 FPSの推論速度を達成しました。さらに、RobotDLSSでレンダリングしたシミュレーションデータのみを用いて学習したロボットポリシー（Diffusion Policy、π0.5、MolmoBot）は、従来のスキャンやテクスチャ差し替えを大幅に超える実機成功率（π0.5の平均成功率が65%から80%へ向上）を記録しました。加えて、実機ポリシーをシミュレータ上で評価する際のバイアスも劇的に低減できることを実証しています。",
+ "contributions_ja": [
+  "Sim-to-Realレンダリングを「参照画像に基づく条件付きレンダリング」として定式化し、トランスフォーマーバックボーンと1ステップ拡散ヘッドを組み合わせたリアルタイムレンダラー「RobotDLSS」を提案したこと",
+  "シミュレータ間の多重レンダリングと実画像からの疑似シミュレーション生成により、ピクセル整合した実動画ペアなしでモデルを学習できるデータ生成パイプラインを構築したこと",
+  "ロボット操作タスクにおいて、RobotDLSSによるシミュレーション生成データのみで学習したポリシーが実機で大幅に高い成功率を達成することを実証したこと",
+  "実機ポリシーのシミュレーション評価（SIMPLERベンチマーク）において、手動テクスチャ調整を超える高精度な性能予測を達成したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "シミュレータの見た目を実機環境へ「DLSS」のように近づける",
+   "summary_ja": "ロボット学習におけるSim-to-Realの最大の壁の一つは見た目の乖離ですが、ピクセル単位で一致する実写とシミュレーションのペア動画は収集不可能です。RobotDLSSは、数枚の実写写真を参照しながらシミュレーション映像をリアルタイムに実写化し、実機学習と評価の双方を劇的に改善します。",
+   "details_ja": "物理ロボットのデータ収集コストを克服するため、シミュレーションの活用が進んでいますが、シミュレータの画像は実環境と大きく異なり、学習したモデルを実世界に移す際の大きな障壁となっています。このギャップを埋める理想的な解決策は、シミュレータの各フレームを実写のように再レンダリングすることです。\n\nしかし、既存手法には大きな弱点がありました。ニューラルレンダリングはシミュレーションのペアから学習するため幾何形状は正確ですがCGっぽさが残り、逆に実データから学習した拡散モデルなどの生成手法はリアルなものの幾何形状が崩れたり推論が非常に遅かったりします。最大の問題は、ピクセル単位で一致した「シミュレーションと実写のペア動画」が存在しないことにあります。\n\nこの課題を打破するために提案されたのが「RobotDLSS」です。ゲームのDLSS（超解像・高品質化技術）に着想を得て、シミュレーション画像とターゲット環境の数枚の写真（参照画像）を入力として、幾何形状がピクセル単位で一致した実写風映像を1ステップの拡散モデルで生成します。ポイントは次の2点です。\n\n- 見た目を重みに記憶させるのではなく「参照画像からレンダリングする能力」を学習させるため、学習自体は合成データで行い、推論時に実写写真を与えることができる\n- 幾何整合性を保つトランスフォーマーバックボーンと、強力なリアルさを持つ事前学習済み拡散ヘッドに役割を分担させ、1ステップ推論で14.5 FPS（H100時、448×256解像度）の高速動作を実現する\n\nこれにより、シミュレーションデータのみで学習したポリシーの実機展開や、シミュレータ内での実機ポリシー高精度評価が可能になります。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "画像編集・動画生成・ニューラルレンダリングの限界と本手法の立ち位置",
+   "summary_ja": "既存の画像編集や動画生成、ニューラルレンダリングは、幾何形状の保持、時間的一貫性、複数参照画像による柔軟な外観制御のいずれかにトレードオフを抱えていました。RobotDLSSはこれらを統合し、事前学習と合成データパイプラインによって幾何と見た目を両立させます。",
+   "details_ja": "Sim-to-Realレンダリングに関連する技術は、主に3つの系統に分かれます。\n\n- 画像編集手法（Qwen-Image-Editなど）: 参照画像に従った編集は可能ですが、幾何形状の保持が粗く、動画にした際にフレーム間のちらつきや一貫性の崩れが発生します。\n- 動画生成手法（Cosmosなど）: テキストや1枚の参照画像から動画クリップ全体を生成しますが、シミュレータの正確な幾何形状を拘束することが難しく、推論も重小です。\n- ニューラルレンダリング手法: シミュレータのデプスや法線（G-buffer）に忠実に追従できるものの、目的とする実環境の写真を直接参照して適応させることが困難でした。\n\nまた、視覚ポリシー学習の分野では、ドメインランダム化（テクスチャや照明のランダム変更）やピクセル変換モデル（CycleGAN系）、Gaussian Splattingによるデジタルツイン作成などが試みられてきましたが、シーンごとに再学習や徹底的な3Dスキャンが必要という運用上の負担がありました。\n\nRobotDLSSは、これまでのコンピュータビジョン分野（オプティカルフローや深度推定など）で成功してきた「合成ペアデータで普遍的な対応付けを学習する」アプローチを踏襲し、実世界の複数枚の写真を柔軟に取り込みながら、シミュレータの幾何形状を崩さず時間的整合性を保った映像を生成します。",
+   "figures": []
+  },
+  {
+   "heading": "3 RobotDLSS Framework",
+   "heading_ja": "幾何を守るバックボーンと、リアルを描く1ステップ拡散ヘッドの協調",
+   "summary_ja": "RobotDLSSは、参照画像から外観特徴を幾何学的に抽出するバックボーンと、それを条件として受け取り1ステップで画像を生成するFLUX.2拡散ヘッドから構成されます。実写とシミュレーションの整合ペア動画を必要としない独自のデータ合成パイプラインにより学習されます。",
+   "details_ja": "### 3.1 問題設定\nシミュレータからの $V$ 台のカメラ画像 $\\mathbf{S}^{v}_{t}$（オプションでデプス・法線・インスタンスマスク等のG-buffer $\\mathbf{G}^{v}_{t}$ やカメラパラメータ）と、ターゲット環境の複数枚の参照画像 $\\mathcal{R}=\\{\\mathbf{R}_k\\}_{k=1}^K$ を入力とします。目的は、幾何配置が $\\mathbf{S}^{v}_{t}$ と完全にピクセル一致し、見た目が $\\mathcal{R}$ に準拠した実写フレーム $\\hat{\\mathbf{Y}}^{v}_{t}$ を生成することです。\n\n### 3.2 参照に基づくバックボーン構造\nバックボーンにはDINOv3-Lで初期化したトランスフォーマーを採用し、パッチごとに参照画像から外観情報を取得します。通常の自己注意機構に加え、視点内、視点間、そして参照画像へのクロスアテンションを交互に実行します。さらに、アテンションスコアをカメラの視線レイ（Ray score $b^{\\mathrm{ray}}$）やインスタンス埋め込み（$\\phi_u, \\phi_k$）で変調する仕組みを導入しました。これにより、参照画像中のどの部分がシミュレーションのどの物体に対応するかが幾何学的・物体単位で正確に誘導されます。\n\n### 3.3 1ステップ拡散レンダリングヘッド\nバックボーンが出力したリッチな特徴量は、FLUX.2（拡散モデル）ヘッドに入力されます。通常のテキスト生成と異なり、構図やレイアウトはシミュレーション入力によって既に確定しているため、反復的なデノイジングは不要です。そこでFLUX.2をLoRAでファインチューニングし、完全なノイズからわずか「1ステップ」で画像を予測させます。特徴量はトークン単位のAdaLN（Adaptive Layer Normalization）を通じて注入されます。さらに、時間的一貫性を保つため、最初のフレームと直前フレームの出力を「アンカートークン」としてクロスアテンションで読み込む仕組みを導入し、自己回帰的な展開でストリーミング生成を行います。\n\n### 3.4 学習データ合成パイプライン\nピクセル整合した実動画ペアがない問題を解決するため、3つの工夫を導入しました。\n- シミュレーション内ペア合成: 同一の幾何シーンを高速なラスタライザ（入力用）と高品質なBlender Cycles（ターゲット用）の両方でレンダリングし、別アングルの画像をリファレンスとします。\n- 疑似シミュレーション拡張（Sim-like Augmentation）: 実ロボット画像のインスタンスをSAM 2で切り出して平均色で塗りつぶし、推定法線を用いて単純な陰影を付けることで、実画像を「ラスタライザ風画像」に逆変換して入力に用います。\n- 結合色変更拡張（Joint Recolor）: ターゲット画像と参照画像の色を同時にランダム変更し、モデルがシーンのテクスチャを暗記せず、必ず参照画像から色を読み取るように強制します。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "1ステップレンダリングヘッドの構造。ノイズとシミュレーション画像のVAE潜在変数を結合して入力します。バックボーン特徴量 $f$ はMLPを通じてトークン単位のAdaLN変調パラメータとして注入され、過去のアンカートークン $h_i^a$ をクロスアテンションで参照することで時間的ちらつきを抑えています。",
+     "caption": "Figure 3 : One-step rendering head. Noise $\\epsilon$ and the VAE latent of $\\mathbf{S}^{v}_{t}$ are concatenated into FLUX tokens. In each block, we project the backbone feature $f$ into token-wise AdaLN parameters, and add a cross-attention that reads the anchor tokens $h_{i}^{a}$ . We mark extended modules in yellow and new modules in red .",
+     "image": "details/2612.14021/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "シミュレーション内での学習ペア合成。同一の3Dアセット配置から、ラスタライザ出力（ソース入力）と高品質Blender出力（ターゲット正解）を生成し、別カメラからのレンダリングを参照画像として学習ペアを自動生成します。",
+     "caption": "Figure 4 : Training-pair synthesis in simulation. Each scene is rendered with identical geometry by different engines: a fast rasterized render serves as the source and a Blender render as the target. Blender renders from additional cameras serve as references.",
+     "image": "details/2612.14021/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "学習用データ拡張。(a) 実画像をSAM 2と法線推定によりベタ塗り＋単純陰影化してシミュレーション風にする手法。(b) ターゲットと参照画像の色を連動して変更し、参照画像を必ず見てレンダリングさせるための拡張手法。",
+     "caption": "Figure 5 : Augmentation visualization. Sim-like augmentation paints each instance with its mean color and shades it with random lights. Joint recolor augmentation recolors the target and all references while keeping the source unchanged.",
+     "image": "details/2612.14021/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "圧巻のレンダリング品質と、シミュレーション単体学習による実機成功率80%",
+   "summary_ja": "静止・移動カメラの多様なベンチマークにおいてRobotDLSSは既存手法を凌駕するPSNR・LPIPSを記録しました。さらに実ロボットアームの操作タスクで、本手法でレンダリングしたシミュレーションデータのみで学習したポリシーが実機で大幅に高い成功率を達成し、評価ベンチマークでも実機性能を高精度に予測しました。",
+   "details_ja": "### 4.1 レンダリング品質の比較\nFranka実機データ、移動カメラを含む公開データセット、未知のシミュレーションシーンからなるベンチマークで評価しました。RobotDLSSは、静止カメラで22.03 dB、未知シミュレーション環境で28.25 dBのPSNRを達成し、Qwen-Image-EditやCosmosなどの強力なベースラインを大きく引き離しました。画像編集ベースラインは物体の形状が崩れやすく、動画モデルは画質（LPIPS）が犠牲になるのに対し、RobotDLSSは実写動画に近いワーピング誤差（$R_{\\mathrm{warp}}$が0.86〜0.97）を保ちつつ、14.5 FPSという実用的な速度を達成しています。\n\n### 4.2 ロボット実機タスクへの応用（Sim-to-Real）\nFranka FR3アームを用い、ブロックの積み上げ（stack）、反転（flip）、回転（rotate）の3タスクで検証しました。Isaac Sim上で収集した各タスク1,000エピソードの同一軌道データを、(1) レイトレーシング（RT）、(2) テクスチャ差し替え拡張、(3) RobotDLSS（実環境写真を数枚参照）の3通りでレンダリングし、Diffusion Policyおよびπ0.5を学習させました。\n\n結果は劇的でした。全6通りの設定すべてでRobotDLSSが最高の成功率を記録しました。全タスク平均の成功率は、Diffusion PolicyでRTの17%、テクスチャ差し替えの44%から「61%」へ、π0.5では36%、65%から「80%」へと大幅に跳ね上がりました。特筆すべきは把持失敗からの復帰能力（リグラスプ）で、積み上げタスクにおいてRobotDLSSで学習したπ0.5は、把持を空振りしても15回中9回でアームを持ち上げて狙い直し、リカバリーに成功しました（テクスチャ差し替えは14回中1回のみ）。また、大規模データセットMolmoSpacesを用いたMolmoBotの実験でも、成功率が47%から63%に向上しました。\n\n### 4.3 実機ポリシーのシミュレーション評価（Real-to-Sim）\nSIMPLER環境を用いて、実データで学習したポリシー（RT-1、Octoなど）をシミュレータ上でテストしました。従来のSIMPLERは手作業で実写背景を貼り付けテクスチャを調整していましたが、依然として実機性能を11.2ポイント過小評価するバイアスがありました。RobotDLSSでシミュレーション映像を再レンダリングすることで、この評価誤差のバイアスはわずか3.4へと大幅に縮小し、シミュレータが実機のテストベッドとして極めて忠実に機能することを示しました。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "ベースラインとの定性比較。左端の入力（シミュレーション）から他手法はロボットの幾何形状が歪んだり参照画像の色が反映されなかったりする中、RobotDLSS（右から2列目）は幾何形状を完璧に保ちながら実写（右端）そっくりの質感と陰影を再現しています。",
+     "caption": "Figure 6 : Qualitative comparison. Each row renders one simulated frame (first column) with every method; the last column is the real frame. Rows 1, 2, and 4 are from our Franka recordings, row 3 is a dexterous hand from HRDexDB [ 51 ] , row 5 is the bimanual setup of DuoBench [ 37 ] , and row 6 is the Google Robot environment of SIMPLER [ 48 ] . The last two rows have no pixel-aligned real frame and show a real image of the target domain. In row 4, our milk box differs due to a pose-tracking error.",
+     "image": "details/2612.14021/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "Sim-to-Realの学習パイプライン比較。従来のレイトレーシングやテクスチャランダム化（左）に代わり、RobotDLSSで実環境の写真を参照してレンダリングしたデータ（右）を用いることで、実ロボットでのタスク成功率が劇的に向上します。",
+     "caption": "Figure 7 : Sim-to-real policy learning. Existing workflows train on simulator renders (left); we train on their RobotDLSS renders (right), and deploy our policies on a real robot.",
+     "image": "details/2612.14021/F7.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "シミュレーション上でのポリシー評価（Real-to-Sim）。手作業で背景写真を合成・調整していた従来のVisual Matchingに対し、RobotDLSSは参照写真を用いて自動で実写そっくりの評価映像を生成し、実機との性能ギャップをほぼ解消します。",
+     "caption": "Figure 8 : Real-to-sim policy evaluation. Policies trained on real data are tested in simulation. Visual matching pastes sim robots and objects on real photos and tunes their textures by hand; we render the frame by RobotDLSS with the real photos as references.",
+     "image": "details/2612.14021/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion & Appendix",
+   "heading_ja": "アブレーションから見えた成功の鍵と今後の課題",
+   "summary_ja": "アブレーション実験により、シミュレーション合成データが幾何や物体対応の基礎を作り、実データ拡張がリアリティを付与するという相補的関係が明らかになりました。一方で、超長尺でのわずかな背景ドリフトや強化学習に用いるにはさらなる高速化が必要という課題も残されています。",
+   "details_ja": "### アブレーション実験の知見\n学習要素を1つずつ除外して検証した結果、各モジュールの明確な役割が判明しました。\n- シミュレーションペアの重要性: シミュレーションペアを除外すると未知シーンのPSNRが6.64 dB低下し、物体の色対応（Instance binding）が47.6ポイントも崩壊しました。幾何学的な変換の学習にはシミュレーションペアが不可欠です。\n- 実データ拡張の恩恵: 実データを除くとFIDが+12.8悪化し、実写としてのリアルさが大きく損なわれます。つまり「シミュレーションデータが幾何対応を教え、実データが写実性の溝を埋める」という見事な役割分担が成り立っています。\n- アテンション変調: インスタンス変調を外すと正しい物体への色付け性能が9.4ポイント低下し、視線レイスコアを外すと別視点画像からの背景補完（Cross-view in-fill）性能が1.01 dB低下しました。\n\n### 限界と今後の課題\n論文では以下の限界が率直に挙げられています。\n- 時間的一貫性の限界: 数百フレームに及ぶ超長尺映像では、参照視点が不足している背景領域などで色や明るさのドリフトが発生することがあります（ただし現在のポリシーは短期フレームしか見ないため実機性能への悪影響は軽微です）。\n- 推論速度: 14.5 FPSはビデオ生成モデルより遥かに高速ですが、オンポリシー強化学習のように毎秒数百ステップのシミュレーションループを回す用途にはまだ計算コストが重すぎます。\n- 参照画像との乖離: 入力シミュレーションの見た目と参照画像があまりにかけ離れている場合、指示通りのテクスチャが乗りにくいケースがあります（シミュレータ側をニュートラルな単色グレーにしておくと制御性が向上することが確認されています）。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「見た目を暗記するのではなく、数枚の写真から転写する能力」を学習させることで、実写とシミュレーションのペア動画がなくても高品質なSim-to-Real変換が可能になる",
+  "トランスフォーマーバックボーンで幾何拘束と特徴抽出を担い、強力な生成プライアを持つ拡散モデルを1ステップで動かす分離設計が、リアルタイム性と幾何整合性の両立に極めて有効である",
+  "シミュレータ内の安価なラスタライズ映像と物理レンダリング映像のペア学習に、実画像の平坦化（Sim-like）拡張を混ぜるデータ戦略は、ロボティクス以外の画像変換タスクにも広く応用できる",
+  "シミュレーション映像を実写そっくりに変換して学習させることで、実機ポリシーの成功率だけでなく、把持ミスから自律的に復帰するようなロバストな振る舞いまで創発する"
+ ],
+ "limitations_ja": [
+  "数十秒〜数分間にわたる長尺動画を生成する際、参照画像にないアングルの背景領域で明るさやテクスチャのドリフトが生じることがある",
+  "H100で14.5 FPSという速度は動画生成モデルとしては高速だが、高速なシミュレーション環境でのオンポリシー強化学習に直接組み込むにはまだ遅い",
+  "シミュレータ内の既存テクスチャが強すぎる場合、参照画像の外観への置き換えが不完全になる場合があり、シミュレータ側の色をグレーにするなどの工夫を要する"
+ ],
+ "keywords": [
+  "Sim-to-Real",
+  "Diffusion Models",
+  "Neural Rendering",
+  "Robot Learning",
+  "Policy Evaluation"
+ ],
+ "id": "2612.14021",
+ "title": "RobotDLSS: Sim-to-Real Rendering from Reference Images",
+ "authors": [
+  "Xinyu Zhang",
+  "Tobias J\\\"ulg",
+  "Naman Shah",
+  "Max Argus",
+  "Jason Lee",
+  "Winson Han",
+  "Sumeet Batra",
+  "Rohun Tripathi",
+  "Jiafei Duan",
+  "Dieter Fox"
+ ],
+ "date": "2026-12-09",
+ "group": "general",
+ "tags": [
+  "sim-to-real",
+  "simulation",
+  "perception"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.14021",
+ "pdf_url": "https://arxiv.org/pdf/2612.14021",
+ "summary_ja": "シミュレーション画像のSim-to-Realギャップを埋めるため、ゲームの超解像技術に着想を得た1ステップ拡散レンダラRobotDLSSを提案。少数のターゲット実環境画像とシミュレーション描画画像を入力とし、画素レベルで幾何整合性を保ちながら写実的な画像を生成する。特定のシーンに過学習せず、ロボティクス向けの汎用的なビジュアルSim-to-Real変換を実現した。",
+ "generated": "2026-12-10",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.14021"
+}
