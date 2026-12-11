@@ -1,0 +1,140 @@
+{
+ "title_ja": "BriLL: ヒューマノイド歩行におけるLiDARハイトマップの知覚ギャップの解消",
+ "tldr_ja": "LiDARを用いたハイトマップの平均値を引くことでオドメトリドリフトによる高さズレを無効化し、固有感覚と踏面補正マッピングを組み合わせて、未知の段差や夜間・水たまりでもヒューマノイドが安定歩行できる手法を提案しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "BriLLフレームワークの全体像です。(a)学習時はハイトマップから平均値を差し引いて垂直オフセットを除去し、固有感覚履歴と融合させて潜在表現を獲得しつつ、デコーダで正解マップを再構成します。(b)実機配備時は10 Hzの点群蓄積・踏面補正と、最新姿勢に基づく100 Hzの高速マップ生成を組み合わせて高品質なハイトマップを方策に渡します。",
+  "caption": "Fig. 2: Overview of the BriLL framework. (a) Training: the encoder fuses the mean-subtracted height map with the proprioceptive observation history to generate a terrain latent representation. The actor generates actions from this latent representation, the current proprioceptive observation, and the estimated velocity. (b) Deployment: the onboard pipeline processes point clouds at 10 Hz and generates a local height map at 100 Hz according to the latest base pose, providing terrain input to the policy.",
+  "image": "details/2612.16671/F2.jpg"
+ },
+ "overview_ja": "ヒューマノイドロボットが階段や段差、溝といった不整地を歩破するには、正確な地形認識が欠かせません。LiDARとオドメトリから作成する局所ハイトマップ（高さ地図）は広い視野を確保できる強力な情報源ですが、実機では足の着地衝撃によるオドメトリのドリフトや遮蔽、ノイズによって、シミュレータ上の理想的なマップとの間に深刻な「知覚ギャップ」が生じてしまいます。特に高さ方向の推定ズレは、足の接地位置の踏み外しや転倒に直結する大きな問題でした。\n\nそこで著者らは、知覚ギャップを表現学習とオンラインマッピングの両面から解消するフレームワーク「BriLL」を開発しました。学習側では、ハイトマップからあらかじめ平均値を差し引くことで垂直方向のズレを原理的に相殺し、失われたロボットの絶対的な高さ情報は関節情報などの固有感覚の履歴から復元する「高さ基準不変な地形表現」を学習します。さらに実機マッピング側では、階段などの踏面構造を利用したオクルージョン補完と、最新の胴体姿勢に合わせた100 Hzでの高速座標変換を組み合わせることで、幾何学的に破綻のない地図をリアルタイム生成します。\n\nシミュレーション評価では、理想的な真値マップを入力した場合と比べて成功率の低下をわずか1.33%に抑える頑健性を確認しました。さらに実機の等身大ヒューマノイド「DR02」に学習済み単一方策をゼロショット展開したところ、0.2 mの階段や0.5 mの高台昇降、0.7 mの溝またぎを難なくクリアしたほか、カメラベース手法が苦手とする水たまりや夜間の不整地、500 mに及ぶ長距離歩行も安定して走破できることを実証しました。",
+ "contributions_ja": [
+  "ハイトマップの平均値を差し引くことでオドメトリドリフト由来の垂直オフセットを無効化し、固有感覚の履歴とノイズフリー再構成を組み合わせて相対高さを復元する高さ基準不変な地形表現を提案した点",
+  "低周波（10 Hz）での点群蓄積・踏面構造に基づく幾何学的欠損補間と、高周波（100 Hz）での最新オドメトリ姿勢への再投影を分離したリアルタイム車載マッピングパイプラインを構築した点",
+  "シミュレーションで理想マップ同等の頑健性を実証し、等身大ヒューマノイド実機において階段、高台、溝、夜間、水たまりなど多様な環境を単一方策のゼロショットで走破してみせた点"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "実機LiDARの「知覚のズレ」をどう克服するか",
+   "summary_ja": "ヒューマノイドが実世界の段差や階段を踏破するには正確な局所地形認識が必要ですが、カメラは視野や照明に弱く、LiDARハイトマップはオドメトリドリフトや遮蔽欠損という実機特有の課題を抱えています。BriLLは、垂直オフセットに影響されない地形表現学習と高品質な車載マッピングを統合し、この知覚ギャップを解消します。",
+   "details_ja": "ヒューマノイドロボットが階段や高台、溝といった不連続な地形を歩くためには、ミリ単位の正確な足先配置（フットプレースメント）が求められます。強化学習を用いた知覚歩行の研究が進んでいますが、深度カメラを用いたエンドツーエンドの手法は視野角（FOV）の狭さや逆光・夜間・水たまりなどの環境変化に弱いという弱点があります。\n\n一方、LiDARとオドメトリ（自己位置推定）からロボット中心の局所ハイトマップを作る手法は視野や外乱に強いものの、実機への配備で激しい「知覚ギャップ」に直面します。着地衝撃で生じるオドメトリのドリフトはマップ全体を上下にズラしてしまい、段差の遮蔽による欠損を単純な平滑化で埋めようとすると階段のエッジが曖昧になってしまいます。\n\n著者らが提案する「BriLL」は、この問題を2つのアプローチで同時に解決します。1つ目は学習側で「ハイトマップの平均値を引く」ことで垂直ズレを完全に無力化し、固有感覚から高さを補う表現学習です。2つ目は実機側で、階段の踏面構造を利用した欠損補間と100 Hzの高速再サンプリングを行うマッピングパイプラインです。これにより、シミュレータと実機の間の知覚の溝を埋めることに成功しました。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "BriLLを搭載した等身大ヒューマノイドが実環境の階段や高台、溝を踏破する様子です。青い点がLiDAR点群、白いメッシュが抽出された支持面、赤い点が補正・生成された車載ハイトマップを示しています。",
+     "caption": "Fig. 1: Based on onboard LiDAR height maps, BriLL enables a humanoid robot to achieve stable traversal of discrete terrains such as stairs, gaps, and high platforms. Blue points represent the LiDAR point cloud, the white mesh visualizes the support point set, and red points denote the onboard height map.",
+     "image": "details/2612.16671/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "先行研究の歩み：カメラからLiDAR、そして表現学習へ",
+   "summary_ja": "ヒューマノイドの知覚歩行は深度画像ベースからLiDARハイトマップへと進化してきましたが、オドメトリ誤差によるマップの歪みが常にネックでした。従来の研究がシミュレーションでのノイズ模倣や外部ネットワークによる補完に頼っていたのに対し、BriLLは平均値除去による不変表現と軽量な幾何学的補完でアプローチします。",
+   "details_ja": "### 知覚ヒューマノイド歩行の進化\n強化学習による歩行制御では、初期にはTeacher-Student蒸留を用いて自己中心的な深度カメラ画像から特徴量を抽出する手法が主流でした。その後、深度画像やLiDAR点群からロボット周辺の局所ハイトマップを明示的に復元して方策に入力する手法が登場し、疎な足場や階段の踏破が可能になってきました。\n\nしかし、点群を複数フレーム蓄積する際にオドメトリ誤差が混入すると、幾何学的な歪みやドリフトが発生します。従来手法のAPEXは学習時にマッピングのアーティファクトをシミュレートし、HPCは特権状態の再構成と方策蒸留を組み合わせて頑健化を図っていましたが、依然として垂直方向のオフセットには脆弱でした。BriLLは平均値を差し引いたハイトマップと固有感覚履歴から潜在表現を直接獲得することで、ドリフトによる高さバイアスの影響を根本から遮断します。\n\n### 局所ハイトマップ構築技術\nロボット中心のエレベーションマッピングでは、確率的融合やGPUを用いたレイトレーシングによる更新の高速化が進められてきました。しかし、階段の段鼻の陰など、幾何学的に隠れてしまう領域の復元は依然として困難です。\n\n先行研究では、自己教師あり学習ネットワークで欠損を推定したり、エッジ誘導ネットワークで踏面を復元したりする手法が提案されていました。しかしこれらは計算負荷が高く、追加のネットワーク学習が必要です。BriLLでは学習済みモデルに頼らず、階段の「踏面高さのヒストグラム」という幾何学的な事前知識を活用してルールベースで高速かつシャープに補間する点にオリジナリティがあります。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "BriLLのアーキテクチャ：高さ不変表現学習と二重レートマッピング",
+   "summary_ja": "BriLLは全身歩行方策の学習手法と、実機搭載用のハイトマップ生成パイプラインから構成されます。平均値を差し引いたハイトマップと固有感覚をエンコードして真値マップを再構成させることで高さ基準不変な特徴を獲得し、実機では10 Hzの点群処理と100 Hzの姿勢更新を組み合わせて遅延のないシャープなマップを提供します。",
+   "details_ja": "### III-A ハイトマップに基づく全身歩行方策の学習\nタスクはPOMDP（部分観測マルコフ決定プロセス）として定式化され、PPO（Proximal Policy Optimization）と非対称Actor-Critic構成で学習します。方策の入力は、固有感覚観測 $\\bm{o}_t$（72次元：角速度、重力方向、速度指令、関節角度・角速度、前回行動）、推定ベース並進速度 $\\hat{\\bm{v}}_t$、そして地形潜在表現 $\\bm{z}_t$ です。出力は21自由度の全機関節目標位置 $\\bm{a}_t$ で、PD制御器によってトルクへと変換されます。\n\nここでの核心は、入力ハイトマップ $\\bm{h}_t^{\\mathrm{n}}$ からマップ全体の平均値を差し引いた $\\tilde{\\bm{h}}_t$ を使うことです。これによりオドメトリの上下ズレは完全に消えますが、ロボット自身の地面からの絶対的な高さ情報も失われてしまいます。そこで、足裏の接地情報を含む直近10フレームの固有感覚履歴 $\\bm{o}_t^K$ をCNN/MLPエンコーダで $\\tilde{\\bm{h}}_t$ と融合させ、潜在表現 $\\bm{z}_t$ を作ります。そして訓練時には、デコーダを用いて平均値を引いていないシミュレータの真値ハイトマップ $\\bm{h}_t$ を教師データとして再構成させます。この再構成損失と速度推定損失を同時に解くことで、方策は垂直オフセットの影響を受けずに正確な相対高さを把握できるようになります。\n\n### III-B 構造化地形のための車載ハイトマップ生成パイプライン\n実機ではFAST-LIO2から得られる点群と姿勢を用いますが、計算負荷と即応性を両立させるために「二重レート（デュアルレート）更新」を採用しています。\n\n- **10 Hzの低周波処理**: 自身のボディの点群を除去し、レイトレーシングで過去の蓄積点群から動的障害物やゴーストを除去します。重力方向に座標系を揃えた後、法線ベクトルが鉛直から30度以内の点だけを「支持面（歩行可能な面）」として抽出します。さらに0.02 m刻みで高さヒストグラムを作成し、ピークとなる高さを「候補踏面レイヤー」として記録します。\n- **100 Hzの高周波処理**: 最新のオドメトリ姿勢に合わせてキャッシュされた支持面点群を高速に再投影し、5 cm解像度のグリッドにラスタライズします。階段エッジのセルでは上下の段の点が混ざって高さを過小評価しやすいため、平均値ではなく「80パーセンタイル」の値をセルの高さに採用します。\n- **踏面構造に基づく欠損補間**: 階段の段差の陰になって生じる空白セルに対しては、進行方向前方の探索を行い、前後の高さが先ほど検出した踏面レイヤーに一致していれば直近の有効な踏面高さをそのままコピーします。これにより、エッジがだれることなくカチッとした階段形状を復元できます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "BriLLフレームワークの詳細な構成図。(a)シミュレーション環境での学習パイプラインと、(b)実機での二重レート車載マッピングパイプラインの連携を示しています。",
+     "caption": "Fig. 2: Overview of the BriLL framework. (a) Training: the encoder fuses the mean-subtracted height map with the proprioceptive observation history to generate a terrain latent representation. The actor generates actions from this latent representation, the current proprioceptive observation, and the estimated velocity. (b) Deployment: the onboard pipeline processes point clouds at 10 Hz and generates a local height map at 100 Hz according to the latest base pose, providing terrain input to the policy.",
+     "image": "details/2612.16671/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "実世界の階段におけるハイトマップ生成プロセスです。(a)実環境、(b)点群と支持面メッシュ、(c)抽出された高さヒストグラム（赤棒が検出された踏面レイヤー）、(d)欠損が美しく補完された最終ハイトマップです。",
+     "caption": "Fig. 3: Height-map generation on a real staircase. (a) The real-world stair scene; (b) the raw LiDAR point cloud (blue) and the mesh generated from the support point set $\\mathcal{F}_{k}$ (gray); (c) the height distribution of the support point set; (d) the completed height map (red).",
+     "image": "details/2612.16671/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "検証：シミュレーションと実機で示した圧倒的な踏破力",
+   "summary_ja": "シミュレータ上の5種類の高難度地形でベースライン比較とアブレーションを実施し、BriLLが理想的な真値マップに匹敵する性能を持つことを確認しました。さらに等身大実機「DR02」にゼロショットで展開し、0.5 mの高台や0.7 mの溝、屋外の草地・夜間・水たまり・500 m長距離歩行を安定して成功させました。",
+   "details_ja": "### IV-A & IV-B シミュレーション評価\n斜面（最大25度）、階段（段差最大0.25 m）、障害物（最大0.2 m）、溝（最大0.8 m）、高台（最大0.5 m）の最高難度5クラスで評価しました。比較対象として、ハイトマップベースの「PIM」、深度カメラベースの「SSR」、外乱認識のない「Blind」、理想的な真値マップを使う「Ideal map」を用いました。\n\nBriLLは全地形で最高クラスの成功率を記録し、Ideal map（平均99.60%）に対して劣化入力でありながら平均98.27%と、わずか1.33ポイント差にとどまりました。特に溝の走破では盲目方策（Blind）の成功率が6%に沈む中、BriLLは95.8%を達成しています。アブレーションでは、再構成監督を外したモデル（w/o recon.）が最も大きく性能低下し、真値再構成の重要性が裏付けられました。また、ハイトマップに上下の平行移動外乱を加える実験では、平均値除去を行わないモデル（w/o mean sub.）が急激に転倒したのに対し、BriLLは完全に一定の成功率を維持しました。\n\n### IV-C & IV-D 実機実験（屋内および過酷な屋外環境）\n等身大ヒューマノイド「DR02」（身長1.75 m、体重75 kg、頭部LiDAR搭載、車載プロセッサRK3588）に一切の追加学習なし（ゼロショット）で配備しました。\n\n- **屋内地形**: 0.2 m階段、20度スロープ、0.7 mの溝、0.5 mの高台で各20回試行しました。ベースラインのPIMやSSRが転倒を繰り返す中、BriLLは階段20/20、溝19/20、高台20/20など圧倒的な走破性を見せました。高台から降りる際、平均値を引かないベースラインは胴体が激しくピッチ方向に揺れて不安定化しましたが、BriLLはスムーズに着地しました。\n- **マッピング速度と補間の効果**: 100 Hz更新を無効化（10 Hzのまま）にすると、旋回や歩行時のマップ遅延により階段のつま先衝突や段鼻着地が発生しました。また踏面補完をオフにすると段差のエッジが斜めに潰れ、踏み外しが多発しました。\n- **屋外・悪天候**: 水たまりでは、深度カメラ（SSR）が鏡面反射で計測不能になり溝と誤認して立ち往生したのに対し、LiDARベースのBriLLは影響を受けず通過しました。夜間の暗闇、背丈の高い草地（草の背丈によるマップの浮き上がりも平均値除去で相殺）、さらに公園内の500 mルートを10分間で無転倒完走し、長期的な信頼性を証明しました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "シミュレーションでの連続地形踏破実験。上段は真値（青）と再構成（緑）の一致度、中段は再構成誤差（MSE）、下段は前進速度追従性を示しており、溝での瞬間的な加減速を含め高精度に追従できていることが分かります。",
+     "caption": "Fig. 5: Height-map reconstruction and velocity estimation during terrain traversal. The top row shows simulation snapshots, where the red, blue, and green dots denote the mean-subtracted input $\\tilde{\\bm{h}}_{t}$ , the ground truth $\\bm{h}_{t}$ , and the reconstructed height map $\\hat{\\bm{h}}_{t}$ , respectively; the middle and bottom rows show the reconstruction mean squared error (log scale) and the forward velocity comparison, respectively.",
+     "image": "details/2612.16671/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "等身大ヒューマノイドDR02へのゼロショット実機配備の様子。(a)0.2 m階段昇降と20度スロープ、(b)0.5 m高台昇降と0.7 mの溝またぎをスムーズかつ安定した全身協調動作でクリアしています。",
+     "caption": "Fig. 6: Snapshots of the zero-shot real-world deployment of BriLL. The robot traverses stairs with a 0.2 m riser height and a 0.4 m tread depth, negotiates a $20^{\\circ}$ slope, crosses a 0.7 m wide gap, and ascends and descends a 0.5 m high platform.",
+     "image": "details/2612.16671/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "0.5 m高台の踏破比較。(a)BriLLは綺麗に着地しますが、(b)平均値除去なし（w/o mean sub.）では足裏とマップに生じた垂直ズレ（c, d）が原因で着地後に胴体が激しく揺れ、歩容が乱れています。",
+     "caption": "Fig. 7: Real-world traversal of a 0.5 m high platform: (a) BriLL; (b) w/o mean sub.; (c), (d) onboard height maps for the red-boxed snapshots in (b), respectively. Orange circles highlight the feet and nearby height samples.",
+     "image": "details/2612.16671/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusion",
+   "heading_ja": "まとめと今後の展望：2.5次元から真の3次元へ",
+   "summary_ja": "BriLLは、平均値除去と再構成学習による高さ不変な地形表現と、二重レート＆踏面補正による高品質車載マッピングを統合し、実機ヒューマノイドの知覚歩行を大きく前進させました。現在の2.5次元グリッドの制約を超え、今後は完全な3次元点群幾何特徴を直接活用する表現への拡張が期待されます。",
+   "details_ja": "BriLLは、ヒューマノイドのLiDAR歩行における「シミュレータと実機の知覚ギャップ」という本質的な課題に対して、非常にエレガントで実践的な回答を示しました。「平均値を差し引く」という極めてシンプルな前処理がオドメトリの垂直ドリフト耐性を劇的に高め、失われた高さの絶対値を固有感覚との融合によって再構成させる枠組みは見事です。\n\n一方で、著者らは現在の限界についても率直に言及しています。平均値の除去は一様な垂直オフセットには完璧に機能しますが、回転方向の姿勢推定誤差を完全に取り除くことはできません。また、提案された踏面補間は人間環境のような構造化された階段・段差の事前知識に依存しているため、自然界の岩場のような複雑な不整地にはそのまま適用できません。さらに、2.5次元のハイトマップである以上、トンネルやオーバーハングのような多層構造を表現することは原理的に不可能です。\n\n今後は、グリッド状のハイトマップを介さず、LiDAR点群から直接3次元幾何特徴量を抽出して方策に入力するエンドツーエンドの頑健な表現学習が次のステップとして展望されています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "オドメトリドリフトに起因するハイトマップの垂直オフセットは、「マップの平均値を引く」というシンプルな操作で劇的にロバスト化できる",
+  "平均値除去で失われる絶対高さ情報は、接地の物理的制約を持つ「固有感覚（関節・IMU）の履歴」からニューラルネットワークで十分に復元可能である",
+  "実機での知覚歩行を成立させるには、10 Hzの重い点群蓄積処理と、最新姿勢に合わせた100 Hzの軽い再サンプリングを分ける「二重レート設計」が極めて有効である",
+  "屋外実環境における水たまりや夜間の暗闇に対しては、深度カメラよりもLiDARベースのパイプラインの方が圧倒的に高い信頼性を発揮する"
+ ],
+ "limitations_ja": [
+  "平均値除去は一様な平行移動（上下ズレ）には強いが、ロボットのロール・ピッチ方向の姿勢推定誤差による傾きの歪みまでは補正できない",
+  "踏面の幾何補完アルゴリズムは階段や人工的な段差構造を前提としており、不規則な岩場や瓦礫などの非構造化地形には汎化しにくい",
+  "2.5次元の局所ハイトマップを用いているため、下をくぐる障害物や足場が上下に重なるような多層立体構造を表現できない"
+ ],
+ "keywords": [
+  "Humanoid Locomotion",
+  "Reinforcement Learning",
+  "LiDAR Height Map",
+  "Perception Gap",
+  "Sim-to-Real Transfer"
+ ],
+ "id": "2612.16671",
+ "title": "BriLL: Bridging the Perception Gap in LiDAR Height Maps for Humanoid Locomotion",
+ "authors": [
+  "Yiwen Wang",
+  "Sicen Li",
+  "Xikun Liu",
+  "Ruiqi Yu",
+  "Linqiang Zheng",
+  "Chao Li",
+  "Jun Wu",
+  "Qiuguo Zhu"
+ ],
+ "date": "2026-12-10",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "locomotion",
+  "perception",
+  "sim-to-real"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.16671",
+ "pdf_url": "https://arxiv.org/pdf/2612.16671",
+ "summary_ja": "階段や段差の踏破において、点群ノイズやオドメトリドリフトによるSim-to-Realギャップを低減する知覚歩行フレームワークBriLLを提案。標高基準に不変なハイトマップ表現を固有受容感覚履歴と統合し、実機ヒューマノイドで不整地の安定踏破を実現した。",
+ "generated": "2026-12-11",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.16671"
+}
