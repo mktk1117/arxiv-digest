@@ -1,6 +1,309 @@
 {
  "entries": [
   {
+   "date": "2026-12-10",
+   "rank": 0,
+   "id": "2612.16075",
+   "group": "focus",
+   "title": "OnCue: Reusing a Humanoid Whole-Body Policy for Precision Manipulation",
+   "title_ja": "OnCue: 精密マニピュレーションのためのヒューマノイド全身制御ポリシーの再利用",
+   "summary_ja": "固定されたヒューマノイド全身制御ポリシーを再学習せず精密マニピュレーションに転用する手法OnCueを提案。因果的関節応答モデルで腕指令由来の運動を予測してフィードバックから差し引くことで、体幹のバランスを崩さずに独立した腕制御器との干渉を防ぐ。",
+   "summary_en": "We present OnCue, a method that reuses a fixed humanoid whole-body policy for precision manipulation without costly retraining. By predicting command-induced joint motion with a causal joint-response model and subtracting it from feedback, it prevents arm-body conflicts while preserving balance, enabling plug-and-play coordination with independent arm controllers.",
+   "authors": [
+    "Keqi Zhu",
+    "Zhengyao Wang",
+    "Zixuan Li",
+    "Chenhan Xiong",
+    "Haoyang Li",
+    "Liyun Yan",
+    "Yizhi Chen",
+    "Zhanxiang Cao",
+    "Yue Gao"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16075",
+   "image": "figures/2026-12-10/2612.16075.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 1,
+   "id": "2612.16207",
+   "group": "focus",
+   "title": "Emelia: An Exploration-Mastery-Distillation Loop for Generalizable Humanoid Locomanipulation",
+   "title_ja": "Emelia: 汎化可能なヒューマノイド移動マニピュレーションのための探究・習熟・蒸留ループ",
+   "summary_ja": "外部参照動作に依存せず移動マニピュレーションを獲得する自己改善ループEmeliaを提案。探索方策が生成した軌道から厳格なプロセス検査を通過したものを参照ライブラリに蓄積し、閉ループ習熟方策をDAggerで蒸留することで、実機展開可能な目的地到達方策を自律構築する。",
+   "summary_en": "This paper presents Emelia, a self-improving loop that learns humanoid locomanipulation without costly external reference libraries. An exploration policy proposes diverse trajectories, strictly vetted executions are collected into a robot-executable library, and a closed-loop mastery policy is distilled back into the explorer via DAgger.",
+   "authors": [
+    "Tongye Xu",
+    "Yumeng Liu",
+    "Yijun Fan",
+    "Jian Deng",
+    "Haojian Lu",
+    "Yiyi Liao",
+    "Rong Xiong",
+    "Yue Wang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "manipulation",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16207",
+   "image": "figures/2026-12-10/2612.16207.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 2,
+   "id": "2612.16671",
+   "group": "focus",
+   "title": "BriLL: Bridging the Perception Gap in LiDAR Height Maps for Humanoid Locomotion",
+   "title_ja": "BriLL: ヒューマノイド歩行におけるLiDARハイトマップの知覚ギャップの解消",
+   "summary_ja": "階段や段差の踏破において、点群ノイズやオドメトリドリフトによるSim-to-Realギャップを低減する知覚歩行フレームワークBriLLを提案。標高基準に不変なハイトマップ表現を固有受容感覚履歴と統合し、実機ヒューマノイドで不整地の安定踏破を実現した。",
+   "summary_en": "BriLL is a perceptive locomotion framework that bridges the sim-to-real gap in LiDAR height maps caused by noise, occlusion, and odometry drift. By employing a height-reference-invariant terrain representation fused with proprioceptive history, it enables stable humanoid locomotion across challenging terrains such as stairs and gaps.",
+   "authors": [
+    "Yiwen Wang",
+    "Sicen Li",
+    "Xikun Liu",
+    "Ruiqi Yu",
+    "Linqiang Zheng",
+    "Chao Li",
+    "Jun Wu",
+    "Qiuguo Zhu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "perception",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16671",
+   "image": "figures/2026-12-10/2612.16671.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 3,
+   "id": "2612.17317",
+   "group": "focus",
+   "title": "CanonMimic: A Canonical Interface for Zero-Shot Motion Tracking on Unseen Humanoids",
+   "title_ja": "CanonMimic: 未知ヒューマノイドに対するゼロショット全身動作追従のための標準インターフェース",
+   "summary_ja": "機体ごとに異なる関節配置や制御則を標準空間へ正規化し、未知のヒューマノイドへゼロショット転移可能な全身モーショントラッカーCanonMimicを提案。統一インターフェースにより形態ごとの慣習の絡まりを解消し、単一方策による高い追従汎用性を達成した。",
+   "summary_en": "CanonMimic introduces a canonical interface to enable zero-shot whole-body motion tracking across diverse and unseen humanoid morphologies. By decoupling physical dynamics from arbitrary interface conventions such as action scaling and default poses, a single tracker achieves robust, unified transfer without per-robot retraining.",
+   "authors": [
+    "Gaoxiang Zhao",
+    "Geng Chen",
+    "Lingjie Liu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17317",
+   "image": "figures/2026-12-10/2612.17317.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 4,
+   "id": "2612.16946",
+   "group": "focus",
+   "title": "Learning When to Stiffen: Online Spine Impedance Scheduling for Quadrupedal Bounding",
+   "title_ja": "いつ硬くすべきかを学ぶ: 四脚ロボットのバウンディングにおける脊椎インピーダンスのオンライン調整",
+   "summary_ja": "チーターの疾走に着想を得て、走行ストライド内で3自由度脊椎の剛性と減衰を強化学習方策により動的に調整する手法を提案。固定ゲインに対してシミュレーションで約10%、実機ロボットの走行速度を最大42%向上させる大幅な性能改善を実証した。",
+   "summary_en": "Inspired by galloping cheetahs, this paper presents an RL-based method for dynamically scheduling the 3-DoF spinal stiffness and damping of a bounding quadruped within each stride. The adaptive policy improves running speed by approximately 10% in simulation and up to 42% on physical hardware compared to optimal fixed-gain controllers.",
+   "authors": [
+    "Yue Wang",
+    "Yanran Xu",
+    "Wenbo Wu",
+    "Zhaoxing Li",
+    "Klaus-Peter Zauner"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.SY",
+    "eess.SY"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16946",
+   "image": "figures/2026-12-10/2612.16946.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 5,
+   "id": "2612.16584",
+   "group": "general",
+   "title": "Asynchronous Sim-Real Co-training for On-Policy Robot Learning with Limited Real Hardware",
+   "title_ja": "ASRC: 実機台数が限られた環境におけるオンポリシー学習のための非同期Sim-Real共訓練",
+   "summary_ja": "1台の実機とシミュレータを効率的に併用する非同期Sim-Real共訓練フレームワークASRCを提案。シミュレーションと実機のロールアウト収集を最適化ループから非同期に切り離し、オンポリシー性を保ちつつハードウェアの待機時間を最小化して学習を高速化する。",
+   "summary_en": "Asynchronous Sim-Real Co-training (ASRC) is a three-stage framework enabling continuous on-policy reinforcement learning when real hardware is scarce. By decoupling simulation and physical rollouts from optimization, it prevents blocking between domains and achieves efficient on-policy fine-tuning with a single physical robot.",
+   "authors": [
+    "Liangzhi Shi",
+    "Yinghan Wang",
+    "Yitao Wang",
+    "Bingwen Wei",
+    "Hongzhi Zang",
+    "Jiakai Zhou",
+    "Yajun Gao",
+    "Xinlei Chen",
+    "Tongtong Cao",
+    "Chao Yu",
+    "Yu Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "sim-to-real",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16584",
+   "image": "figures/2026-12-10/2612.16584.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 6,
+   "id": "2612.16126",
+   "group": "general",
+   "title": "Live Imitation: Robot Learning in Minutes",
+   "title_ja": "Live Imitation: 数分で完了する実機ロボット模倣学習",
+   "summary_ja": "長時間を要していたマニピュレーション学習を極小化するLive Imitationを提案。人間の介入データ収集と並行してポリシーの勾配更新を実行することで、追加のオフライン収集を待たずに数分間の壁時計時間で高精度な実機タスク達成を可能にした。",
+   "summary_en": "Live Imitation significantly reduces the wall-clock training time for manipulation policies from hours to minutes. By performing gradient updates concurrently with human intervention collection and continuous deployment, this simple algorithm dramatically improves both sample and time efficiency on physical robots.",
+   "authors": [
+    "Aneesh Muppidi",
+    "Lars Ankile",
+    "John Hua Yao",
+    "Ajay Sridhar",
+    "Brian Kim",
+    "Chelsea Finn"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "imitation-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16126",
+   "image": "figures/2026-12-10/2612.16126.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 7,
+   "id": "2612.15836",
+   "group": "general",
+   "title": "FoosBench: A Real-Robot Adversarial Benchmark",
+   "title_ja": "FoosBench: 実ロボット対戦型ベンチマーク",
+   "summary_ja": "人間の介入なしに長時間自律稼働する、実機テーブルサッカーを用いた対戦型ベンチマークFoosBenchを構築。不確実で高速に変化する環境とリアクティブな相手ロボットに対し、VLAモデルなどのリアルタイム適応力や戦略的行動を定量評価できる。",
+   "summary_en": "FoosBench is an autonomous, long-running real-robot benchmark based on a foosball table with robots on both sides. Designed to test vision-language-action and real-time control models, it provides an adversarial, highly dynamic testbed with clear success metrics to measure fast physical reactions under real-time constraints.",
+   "authors": [
+    "Adidev Jhunjhunwala",
+    "Lorenzo De Sanctis",
+    "Richard D. Milvenan",
+    "Teo Maayan",
+    "Matthew P So",
+    "Abhishek Kishor",
+    "Jining Yang",
+    "Carina Flaxer",
+    "Nicholas Assaderaghi",
+    "George Wang",
+    "Eytan Abramowitz",
+    "Supanart Barnsongkit",
+    "Favour Oluwanifemi Atewologun",
+    "Leo Sun",
+    "Judah Goldfeder",
+    "Hod Lipson"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "benchmark",
+    "control",
+    "vision-language-action"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.15836",
+   "image": "figures/2026-12-10/2612.15836.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 8,
+   "id": "2612.16065",
+   "group": "general",
+   "title": "Hold with a Plate, Act with Two Digits: An Asymmetric Hand for Supported Dexterity",
+   "title_ja": "プレートで保持し2指で操作: 支持型器用さのための非対称ロボットハンド",
+   "summary_ja": "人間の把持データに基づき、中指・薬指・小指を単一の支持プレートに置き換え、親指と人差し指のみにアクチュエータを集中させた非対称ハンドを開発。限られたモータ数で物体を安定保持しながら別の作業を行う「支持型器用さ」を効率的に実現した。",
+   "summary_en": "Based on the finding that ulnar fingers exhibit highly compressible motion, this work introduces an asymmetric hand design that replaces the middle, ring, and little fingers with a support plate while focusing actuators on the thumb and index finger, optimizing 'supported dexterity' under strict actuator constraints.",
+   "authors": [
+    "Yirui Yuan",
+    "Chenxu Zhang",
+    "Wolin Liang",
+    "Zhanpeng Jin",
+    "Yang Gao"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.AR"
+   ],
+   "tags": [
+    "hardware",
+    "grasping",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16065",
+   "image": "figures/2026-12-10/2612.16065.jpg"
+  },
+  {
+   "date": "2026-12-10",
+   "rank": 9,
+   "id": "2612.16163",
+   "group": "general",
+   "title": "Efficient mmWave Perception for Through-Occlusion Robotic Retrieval",
+   "title_ja": "mmGrasp: 遮蔽物越しピッキングのための高効率ミリ波知覚",
+   "summary_ja": "視界が完全に遮られた散乱環境から物体を取り出すため、市販のミリ波レーダを活用した把持システムmmGraspを提案。強化学習により未知物体の効率的なスキャン位置を決定するRL-Scanを導入し、短時間の測定で高解像度知覚と遮蔽物越し把持を実証した。",
+   "summary_en": "mmGrasp utilizes commercial off-the-shelf mmWave radar to perceive and retrieve objects in fully occluded or heavily cluttered environments. Featuring RL-Scan to learn optimal measurement locations, the system rapidly reconstructs occluded targets without full 3D scans and achieves reliable through-occlusion grasping.",
+   "authors": [
+    "Jiacheng Cheng",
+    "Aliaa Mahgoub",
+    "Tara Boroushaki"
+   ],
+   "categories": [
+    "cs.RO",
+    "eess.SP"
+   ],
+   "tags": [
+    "perception",
+    "grasping",
+    "manipulation",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16163",
+   "image": "figures/2026-12-10/2612.16163.jpg"
+  },
+  {
    "date": "2026-12-09",
    "rank": 0,
    "id": "2612.15247",
