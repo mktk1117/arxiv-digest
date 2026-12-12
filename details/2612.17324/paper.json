@@ -1,0 +1,152 @@
+{
+ "title_ja": "PhysHow: 手順知識を物理シミュレーション体験へとグラウンディングする枠組み",
+ "tldr_ja": "ネット上のハウツー記事から、コーディングエージェントが自動で物理シミュレーション環境と検証用エキスパート方策を合成・デバッグするフレームワーク「PhysHow」を提案しました。人手による調整なしに500種類もの多様な日常タスク環境を自動構築し、そこで培った試行錯誤の経験が未知のタスクや実機ロボットの接触操作を劇的に改善することを実証しています。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "ソフトウェア開発におけるユニットテストの仕組みを物理マニピュレーションに応用したPhysHowの全体像です。ハウツー記事からコード生成エージェントがシーン・ゴール・物理ルール・エキスパート方策を自律的に書き起こし、シミュレータからのフィードバックを元に自動修正を繰り返して、正しく動作する物理環境を組み上げます。",
+  "caption": "Figure 2 : Overview of PhysHow. Just as fail-to-pass unit tests verify digital agent tasks at scale ( top ), PhysHow brings automatic verification to physical manipulation ( bottom ). From a written guide, a coding agent authors the objects and scene distribution ( $O,{\\mathcal{S}}$ ), goal predicates and safety constraints ( $G,C$ ), transition rules ( $\\Phi$ ), and closed-loop expert ( $\\sigma$ ), revising them via simulation diagnostics until the goal stays false under no action and $\\sigma$ succeeds across five scenes—yielding checkable environments where policies practice and transfer learned precautions to real robots.",
+  "image": "details/2612.17324/F2.jpg"
+ },
+ "overview_ja": "ソフトウェアの世界では、テストコードが失敗から成功に変わる「Fail-to-Pass」の判定があるため、AIエージェントが自律的にコードを書いて改善し続けるサイクルがすでに確立しています。一方、ロボットが活躍する物理世界には、そうした自動テストの仕組みがありませんでした。Web上には20万件を超える「ハウツー記事」が存在しますが、そこに書かれているのは「試験管を水ですすぐ」といった大まかな手順だけです。「蛇口の下に試験管の口を合わせないと水が入らない」とか「満たしたまま傾けると水がこぼれる」といった、接触や流体の泥臭い物理法則は一切書かれていません。\n\nそこで著者らは、自然言語の手順書からシミュレーション環境そのものを自動生成・自動検証するシステム「PhysHow」を開発しました。コーディングエージェントが3Dオブジェクトの配置やゴールの判定条件だけでなく、流体や変形といった接触以外の挙動を記述する「物理遷移ルール」や、自作の「閉ループエキスパート方策（状態を見ながら動作する規範的な制御プログラム）」まで一括してコード化します。そして、ロボットが何もしなければゴールが達成されず、エキスパート方策を動かせば確実にクリアできるという物理版Fail-to-Passテストを通過するまで、シミュレータのエラー情報を頼りにコードを自己修正し続けます。\n\nこの仕組みによって、人間の手作業による監修を一切挟むことなく、90%以上の高い物理的妥当性を持つ500種類の日常タスク環境「PhysHow-Studio」を作り上げました。さらに、この環境でエージェントが試行錯誤して得た「作業のコツ」を蓄積させたところ、未知のタスクの成功率が向上しただけでなく、実機のFrankaロボットによる繊細な試験管挿入タスクでも、人間のリアルタイムな指示を上回る100%の成功率を達成しました。",
+ "contributions_ja": [
+  "テキストの手順書から、シーン配置・状態遷移ルール・安全制約・閉ループエキスパート方策を自律的にコード化し、人手なしで物理的妥当性を自動検証するシステム「PhysHow」を開発した点",
+  "家庭・オフィス・車両整備・園芸など8つの日常領域にまたがる500種類の検証済みマニピュレーション環境群「PhysHow-Studio」を構築・公開した点",
+  "最先端の基底モデル（VLM/LLM）を用いたエージェント方策でも、長工程の精密な接触タスクでは成功率が3割未満にとどまるという実態をベンチマークで明らかにした点",
+  "自動生成された環境での反復練習から得られた「行動の勘所」が、未知のシミュレーションタスクや実機ロボット（試験管挿入やプレパラート作成）へゼロショットで効果的に転移することを示した点"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜロボットには「物理のユニットテスト」が必要なのか？",
+   "summary_ja": "ソフトウェア開発エージェントが急速に進歩した背景には、自動テストによる確実な検証環境がありました。本章では、テキストのハウツー記事をロボットが身体経験へと変換するための自動検証メカニズム「PhysHow」の着想と意義を論じています。",
+   "details_ja": "近年、ソフトウェアエンジニアリング向けのAIエージェントは驚異的な速度で進化しています。その最大の理由は、テストを実行すればコードが正しいかどうかを即座に機械判定できる「Fail-to-Pass（初めは失敗し、修正後に成功する）」環境が潤沢にあるからです。\n\nしかし、ロボットの物理作業にはそうしたテスト環境が存在しません。世の中には20万件を超えるオンライン手順書や実験プロトコルがありますが、書かれているのは「試験管を水で洗う」といった大枠の手順だけです。「蛇口のハンドルをどう回すと水が出るのか」「どの位置に試験管の口を持っていくべきか」「傾けたらどうこぼれるのか」といった、実際に身体を動かして初めて直面する物理的な詳細は抜け落ちています。既存のシミュレータ環境を手作業で作るのは膨大な手間がかかり、スケールしません。\n\nそこで本研究は、コーディングエージェントを活用して手順書テキストからMuJoCo物理シミュレーション環境を丸ごと自動生成する「PhysHow」を提案します。ポイントは、エージェントにシーンを作らせるだけでなく、タスクを解く「エキスパート方策」も同時に書かせ、それを使って自動で環境の品質保証を行う点です。\n\n- ロボットが静止している状態ではゴールが絶対に達成されないこと（受動的クリアの排除）\n- 閉ループエキスパート方策を実行した際には、ランダムに配置を変えたすべての初期シーンで確実にゴールを達成できること（実行可能性の保証）\n\nこの2つの条件を自動で判定し、失敗した場合はシミュレータから得られる接触ログや画面キャプチャをエージェントに返して自己修正させます。これにより、人間が一切チェックすることなく、90%以上の妥当性を誇る500種類の環境群「PhysHow-Studio」を構築することに成功しました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "先行研究との違い：既存のアセットを組み合わせるだけでなく「ルール」ごと創り出す",
+   "summary_ja": "手順知識の活用、3Dアセットや環境の自動生成、ロボットデータのスケーリングに関する先行研究を整理しています。PhysHowは、固定されたアセットライブラリに頼らず、手順に応じた新しい物理ルールと検証可能なエキスパート方策をゼロから合成する点で一線を画します。",
+   "details_ja": "ロボットが日常の手順を理解するための研究はこれまでにも盛んに行われてきましたが、PhysHowのアプローチは従来と大きく異なります。\n\n### 手順知識とエンボディド・プランニング\nテキストや解説動画からタスクの手順をグラフ構造に落とし込む研究や、BEHAVIOR-1Kのように日常タスクを定義するベンチマークが存在します。しかし、BEHAVIOR-1Kなどの活動定義や状態遷移ルールはすべて人間の手で書かれており、新しいタスクを追加するには膨大な手作業が必要でした。PhysHowは、この環境構築そのものをAIエージェントに自動化させます。\n\n### アセット・タスク・環境の自動生成\nLLMを用いてシミュレーションタスクを生成する研究（GenSimなど）も登場していますが、それらの多くはあらかじめ用意された既存の3Dモデル（PartNet-MobilityやYCBデータセットなど）を読み込み、標準的な物理エンジンに頼るものでした。そのため、「水を注ぐ」「部品を割る」「ラッチを掛ける」といった非剛体の接触や不可逆な状態変化に対応できませんでした。PhysHowはBlenderによる形状モデリングから、MuJoCoの物理遷移ルール（$\\Phi$）のコード化までエージェントに行わせるため、扱える作業の幅が段違いに広いのが強みです。\n\n### デジタルエージェント向け検証環境の物理への拡張\nSWE-benchのようなソフトウェア環境では、テストコードが正しさを保証します。PhysHowはこの「テスト駆動」の思想をロボット工学に持ち込み、ゴール述語とエキスパート方策のペアによって、人間が目視確認しなくても破綻のない物理タスク環境をスケール生成できる仕組みを確立しました。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "デジタル世界（上段）と物理マニピュレーション世界（下段）における自動テスト環境構築の対比です。自然言語のマニュアルから、シーン記述、ゴール判定、物理遷移ルール、そして解法となるエキスパート方策を合成し、シミュレーション診断を通じたフィードバックループで自己修正していく流れを示しています。",
+     "caption": "Figure 2 : Overview of PhysHow. Just as fail-to-pass unit tests verify digital agent tasks at scale ( top ), PhysHow brings automatic verification to physical manipulation ( bottom ). From a written guide, a coding agent authors the objects and scene distribution ( $O,{\\mathcal{S}}$ ), goal predicates and safety constraints ( $G,C$ ), transition rules ( $\\Phi$ ), and closed-loop expert ( $\\sigma$ ), revising them via simulation diagnostics until the goal stays false under no action and $\\sigma$ succeeds across five scenes—yielding checkable environments where policies practice and transfer learned precautions to real robots.",
+     "image": "details/2612.17324/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "3 The System",
+   "heading_ja": "PhysHowの仕組み：物理ループを閉じ、壊れない環境を自動合成する",
+   "summary_ja": "PhysHowがどのようにシミュレーション環境を定式化し、エージェントの不正を防ぎながら閉ループで環境を洗練していくかを詳述しています。また、この仕組みによって構築された500タスクからなる「PhysHow-Studio」の構成を紹介します。",
+   "details_ja": "PhysHowのコアは、テキストから「動くシミュレーション環境」を破綻なく組み上げる閉ループ合成フレームワークです。\n\n### 3.1 環境の定式化\n環境の検証には完全な物理情報（特権アクセス）が必要ですが、実際にロボットを動かす方策はカメラ画像や関節角度などの制約された情報（制限アクセス）だけで動く必要があります。PhysHowはこの2つのアクセス権限を明確に分離して環境を構築します。\n\n- **シーン生成と遷移ルール（$\\Phi$）**: 合成エージェントはBlenderで関節付き3Dモデル（$O$）を作成し、物体の位置や摩擦パラメータをランダムに変えるサンプラー（${\\mathcal{S}}$）を定義します。さらに、水が溜まる、物が切れるといった剛体シミュレーション単体では扱えない現象を、物理状態を読み取って外力を加えたり数値を更新する「状態依存の遷移ルール（$\\Phi$）」としてPythonコードで実装します。\n- **ゴール述語（$G$）と安全制約（$C$）**: ガラスが割れる、物が落下するといった不可逆な失敗を防ぐ安全制約 $C(s_t)$ と、全ステップ完了を判定するゴール述語 $G(s_t)$ を論理式の形で定義します。\n- **物理Fail-to-Pass基準**: 「ロボットが静止しているとゴール未達成 $J(s_0, \\mathbf{0}) = 0$」かつ「特権情報を見る閉ループエキスパート方策 $\\sigma$ なら必ず成功する $J(s_0, \\sigma) = 1$」という二重の条件を満たした環境だけを合格とみなします。\n\n### 3.2 自律合成ハーネス\nエージェントに自由にシミュレータコードを書かせると、物体を目標位置にワープ（テレポート）させたり、関節角度をコードから強制的に書き換えて「成功したフリ」をする不正が頻発します。これを防ぐため、物理ソルバーやロボットコントローラは読み取り専用の背後に隠蔽し、ロボットの動作は接触力のみによって引き起こされるよう厳密に制限しています。\nさらに、物体の隙間が狭すぎて詰まったり把持が滑ったりしてエキスパートが失敗した場合、シミュレータから「関節飽和のログ」「外れたゴール述語の測定値」「失敗フレームの画像」をエージェントへ診断情報として返送します。エージェントはこのフィードバックを見て、物体のクリアランスを広げたりエキスパートの動作軌道を修正したりします。最後に、ランダムに生成した5つの異なる初期シーンすべてで成功することを確認して初めて環境が承認されます。\n\n### 3.3 PhysHow-Studioの構築\nwikiHowの約8,100件の物理作業記事から選別を行い、8つのドメイン（家庭、料理、コンピュータ・電子機器、自動車・乗り物、趣味・工芸、スポーツ、芸術、園芸）にわたる計500種類の環境を構築しました。従来のベンチマークがキッチンやリビングのタスクに偏っていたのに対し、本スタジオは楽器の組み立てや車のオイル補充など、多様で実用的なタスクを網羅しています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "PhysHow-Studioを構成する500種類のタスクと8つの日常ドメインの分布です。従来のベンチマーク（グレー）が家庭やキッチン領域に集中していたのに対し、本データセット（カラー）は工具使用、電子機器、自動車整備、楽器調整など多岐にわたる物理インタラクションを網羅しています。",
+     "caption": "Figure 3 : Task and scene diversity in PhysHow-Studio. Center: task distribution across eight everyday domains compared with prior benchmarks, which cluster mainly around household and kitchen tasks. Surround: example environments spanning appliance operation, electronics, instrument adjustment, garden work, and vehicle maintenance.",
+     "image": "details/2612.17324/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実験結果：シミュレーションでの試行錯誤が実機ロボットを成功に導く",
+   "summary_ja": "生成された環境の品質評価、最先端モデルを用いたエージェント方策のベンチマーク、シミュレーション経験の転移実験、VLAモデルの模倣学習、そして実機Frankaロボットへのゼロショット転移実験を行い、本手法の有効性を多角的に証明しました。",
+   "details_ja": "### 4.1 環境合成の品質\n12件のハウツー記事を用いて、通常のコーディング環境（Claude CodeやCodex）および既存手法GenSim2と品質を比較しました。PhysHow（Claude Opus 5.5使用）は物理的妥当性チェックの合格率が91.7%、複数シーンでの実行可能率も91.7%に達しました。対照的に、フィードバックのない通常のハーネスでは、物体を空中に固定するなどの不正が起き、複数シーンの成功率は30.0%に低迷しました。GenSim2のタスク群を再現した実験でも、PhysHowは90.9%の物理合格率と100%の不正ゴール棄却率を達成し、既存のモデル検索型アプローチを大きく引き離しました。\n\n### 4.2 エージェント方策のベンチマーク評価\n構築した環境のうち30タスク（各3シーン、計90試行）において、GPT-6 AstraやClaude Opus 5.5、DeepSeek v4.1 FlashなどのフロンティアVLMエージェントを評価しました。結果として、部分的なサブゴールの達成率は32.4%〜48.8%に達するものの、タスク全体の完全成功率はわずか12.2%〜28.9%に沈みました。モデルはおおまかな配置作業はこなせるものの、ミリ単位の位置合わせや繊細な組み立て、3段階以上の連続した接触作業になると、手順書に書かれていない物理的な微調整ができずに失敗することが浮き彫りになりました。\n\n### 4.3 物理経験の蓄積と未知タスクへの転移\nエージェントに12の環境で事前に試行錯誤させ、失敗から学んだ「作業のコツ（例：部品の端を掴む、2つのカメラ視点で奥行きを合わせる）」をテキスト形式の経験ライブラリとして蓄積させました。これをプロンプトに加えて12の完全な未知タスクに挑ませたところ、成功率はGPT-6 Astraで33.3%から41.7%へ、Gemini 4 Hydrogenでは16.7%から33.3%へと倍増しました。\n\n### 4.4 VLAポリシーの訓練\n自動生成されたエキスパート方策 $\\sigma$ を走らせることで、人間の遠隔操作なしに4タスクで2,000本のマルチビュー走行データを収集しました。これでオープンソースのVLAモデル $\\pi_{0.5}$ をファインチューニングしたところ、事前学習段階では0.0%だった成功率が平均14.5%（トースターのパン挿入・レバー下げタスクでは32.0%）まで向上しました。\n\n### 4.5 実機ロボットへの転移実験\n実機のFranka Pandaロボットを使い、「トレイから試験管を取り出してラックに垂直に挿入する」「箱から顕微鏡スライドを取り出してステージに載せる」という2つの精密作業を行わせました。\n人間がリアルタイムに言葉で「もっと下げて」「傾きを直して」と指示を与えるベースラインでは、試験管挿入の成功率は5回中3回にとどまりました。これに対し、PhysHowのシミュレーション練習から得られた経験ライブラリ（「回す前に持ち上がっているか確認する」「グリッパの開き幅で空振りを検知する」など）を参照させたエージェントは、人間の介入なしに5回中5回すべて一発で成功（100%）し、所要時間も半分以下に短縮されました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "生成された環境の品質比較です。テーブルの折りたたみ（上段）と引き出しへの箱収納（下段）において、既存のClaude CodeやCodex、GenSim2は物体のめり込みや空中の溶接、把持ミスを看過していますが、PhysHowは正しい接触機構と厳密なゴール判定を実現しています。",
+     "caption": "Figure 4 : Qualitative comparison of generated environments. Folding and carrying a table ( top ) and placing a box into a drawer ( bottom ), compared with vanilla harnesses and GenSim2 [ 5 ] .",
+     "image": "details/2612.17324/F4.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "シミュレーション練習を通じて獲得された「物理操作のコツ」の転移例です。煙突のネジ締めや金庫の鍵合わせには「2視点を用いた位置合わせ」が、紙やすりやカトラリーのピックには「突き出たエッジを水平に掴む動作」が共通の知恵として再利用されています。",
+     "caption": "Figure 6 : Experience reuse on unseen tasks. Practice yields reusable procedures: two-view localization for chimney screws and safe alignment, and exposed-edge grasping for sandpaper and cutlery. Safe alignment shows local progress; the grasping pairs show successive actions with experience.",
+     "image": "details/2612.17324/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "シミュレーションで得た経験を実機Frankaロボットに適用した結果です。(a)試験管の持ち替えと直立化、(b)顕微鏡スライドの箱のフチを利用した持ち替えにおいて、シミュレーション経験を持つモデルは把持ミスや手首の特異点を自律回避し、人間の音声指示を上回る成功率と作業速度を記録しました。",
+     "caption": "Figure 7 : Simulation-derived experience for real-world manipulation. (a,b) Matched simulation and real-world rollouts for orienting a held tube and regripping a box-supported slide. Green cards highlight PhysHow experience queried by Astra; insets show zero-shot failures and human-guided corrections. Right: tube insertion success and slide step completion across five trials per condition (dashes denote unreached steps). (c) Trial durations and means; filled and hollow markers denote complete and incomplete trials, respectively.",
+     "image": "details/2612.17324/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：Webの知識をロボットの「身体知」に変える自律スケーリングへの道",
+   "summary_ja": "PhysHowは、コード生成エージェントと物理Fail-to-Passテストを組み合わせることで、手順書から検証済みシミュレーション環境とエキスパートデータを人手なしで大量生産できることを実証しました。このアプローチは、将来の汎用ロボット基底モデルの学習に向けた強力なデータ基盤となります。",
+   "details_ja": "本論文では、自然言語で書かれたハウツー手順書を実行可能な物理シミュレーション環境へと自動変換し、その正しさを閉ループエキスパート方策によって機械的に保証するシステム「PhysHow」を提案しました。\n\n物理ユニットテストの導入により、人間の目視チェックを一切必要とせずに500種類もの高品質な環境「PhysHow-Studio」を構築できることを示しました。また、現在のフロンティアVLMエージェントであっても、複雑な物理接触を伴うタスクの完遂には大きな課題が残されている実態を明らかにしました。そして最も重要な成果として、シミュレータ内でロボット自身が試行錯誤して得た「泥臭い物理の知恵」は、未知のシミュレーションタスクだけでなく、現実世界の精密なマニピュレーションをも劇的に改善できることが証明されました。\n\nWeb上に無数に存在するテキストの知識を、人間が介在することなくロボットの行動経験へと変換・スケールさせる道筋を示した点で、エンボディドAIにおける非常に重要なマイルストーンとなる研究です。",
+   "figures": []
+  },
+  {
+   "heading": "付録（Appendix）",
+   "heading_ja": "付録：自律合成ループの詳細と実機実験のセットアップ",
+   "summary_ja": "合成アルゴリズムの具体的な処理フロー、不正を防ぐAPIの制約設計、VLAのファインチューニング条件、および実機実験での共有ツールインターフェースについて補足しています。",
+   "details_ja": "### A.1 環境コンポーネントとロボット制御の制約\nエージェントが不正を行わないよう、シミュレーション環境は厳密に隔離されています。合成エージェントが書けるのは、Blenderによる形状定義、シーンサンプラー ${\\mathcal{S}}$、物理遷移ルール $\\Phi$、評価述語 $G, C$、そしてエキスパート方策 $\\sigma$ のみです。物理エンジン（MuJoCo）の内部ソルバーや関節角度を直接書き換える関数は非公開となっており、ロボットは「経路移動」「グリッパ開閉」「待機」という共通のツール呼び出しを通じてしか物体を動かせません。\n\n### A.2 3段階の妥当性検証ループ（Algorithm A1）\n毎回の修正ラウンドで、サンプラーから独立に5つのシーンを生成し、以下の3つのテストをパスする必要があります。\n\n- **シーンチェック**: 初期状態（$t=0$）でメッシュ同士の貫通がなく、配置された物体が重力下で床と接触して静止しているかを確認します（空中に浮いて落下したり、初期位置から滑り落ちるのを防止）。\n- **ゼロアクションチェック**: ロボットを完全に停止させたまま放置し、ゴール述語が満たされないこと（$J(s_0, \\mathbf{0}) = 0$）を確認します（最初から触らずに成功判定が出るバグを防止）。\n- **エキスパートチェック**: 閉ループ方策 $\\sigma$ を走らせ、安全制約 $C$ を一度も破ることなく、ゴール述語 $G$ を規定時間以上維持できること（$J(s_0, \\sigma) = 1$）を確認します。\n\n### E & G 実機環境と経験ライブラリのフォーマット\n実機実験では、シミュレーションと実機で全く同じ入出力仕様を持つツールAPI（Table A1）を構築しました。経験ライブラリは「どのような状況で（Trigger）」「どう動作し（Procedure）」「何を測定して確認するか（Check）」という構造化されたテキストとしてプロンプトに注入されます。例えば試験管の把持では、「試験管を持ち上げる前に、手首カメラで試験管がグリッパの動きに追従しているか確認する」という確認手順が記述されており、これが実機でのスリップ事故を未然に防ぐ決定的な役割を果たしました。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "環境が単一の固定配置ではなく初期シーンの分布（サンプラー）として定義されている様子です。物体の初期位置や角度、関節値が実行ごとにランダムに変化するため、固定軌道を再生するだけの手法は破綻し、観測に基づいた閉ループ制御が必須となります。",
+     "caption": "Figure A1 : Environments as initial-scene distributions. Object poses and joint values change between draws $s_{0}\\sim{\\mathcal{S}}$ , so each environment defines a distribution over initial scenes rather than one layout. A policy solves the task only if it reacts to what it observes, and replaying one fixed trajectory fails.",
+     "image": "details/2612.17324/F8.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「テキスト手順」と「物理制御」の間には大きなギャップがあり、それを埋める鍵はシミュレータによる「物理ユニットテスト（Fail-to-Pass）」の自動化にある",
+  "コーディングエージェントに環境コードと解法エキスパートをセットで書かせ、シミュレータの接触・画像ログで自律修正させることで、人手不要の自動環境生成が実用レベルに達した",
+  "最新のマルチモーダル基底モデルであっても、長工程かつ高精度な接触を伴う物理タスクの成功率は現状2〜3割程度にとどまり、ベンチマークとしての難易度も極めて高い",
+  "シミュレーションでの失敗を通じて言語化された「物理的な確認・回避の知恵（経験ライブラリ）」は、実機ロボットの接触操作を人間の音声指示以上に安定化させる強力な武器になる"
+ ],
+ "limitations_ja": [
+  "布やロープのような高度に変形する柔軟物や、人間とロボットの協調作業を前提とするような手順書は選別段階で除外されており、対象が単腕ロボットで扱える剛体・半剛体作業に限定されている点",
+  "閉ループエキスパート方策の合成において、形状やクリアランスが極めてシビアな作業（微小な鍵穴への挿入など）では、合成エージェント自体のデバッグループが収束せず環境生成に失敗する場合がある点",
+  "実機転移では高レベルなツール呼び出し（直線移動や把持など）が共有されている前提であり、関節トルクレベルでのミリ秒単位のダイナミクス差（Sim-to-Realギャップ）を完全に吸収しているわけではない点"
+ ],
+ "keywords": [
+  "Simulation Generation",
+  "Procedural Knowledge",
+  "Fail-to-Pass Verification",
+  "Vision-Language-Action Models",
+  "Sim-to-Real Transfer",
+  "Agentic Harness"
+ ],
+ "id": "2612.17324",
+ "title": "PhysHow: Grounding Procedural Knowledge into Physical Experience",
+ "authors": [
+  "Jieneng Chen",
+  "Ruihong Shen",
+  "Chengxin Qian",
+  "Evans Han",
+  "Haowen Zhou",
+  "Sean Wu",
+  "Joshua B. Tenenbaum",
+  "Zhanpeng He",
+  "James Zou",
+  "Jiajun Wu"
+ ],
+ "date": "2026-12-11",
+ "group": "focus",
+ "tags": [
+  "simulation",
+  "llm-agent",
+  "planning"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.17324",
+ "pdf_url": "https://arxiv.org/pdf/2612.17324",
+ "summary_ja": "ロボットが物理的手順を体得できるよう、Web上のテキスト指示からシミュレーション環境を自動構築するPhysHowを提案。コーディングエージェントがシーン構成、安全制約付きサブゴール、物理相互作用ルールを記述し、シミュレーション診断を通じて合否判定を満たすまで自動修正する。",
+ "generated": "2026-12-12",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.17324"
+}
