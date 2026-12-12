@@ -1,0 +1,140 @@
+{
+ "title_ja": "マニピュレータ状態をベース方策に伝達する協調的四足移動操作",
+ "tldr_ja": "四足歩行ロボットの胴体（ベース）方策にアームの目標残差と可動性（可操作度）を伝え、さらに可操作度低下を抑える報酬を与えることで、足元と腕が自然に助け合う全身協調動作を実現しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "提案手法の全体構成です。ベース方策の観測にアームの要求量と可操作度からなる5次元情報を追加するDCPC（水色）と、訓練時にアームの自由度が落ちる姿勢を避けるよう誘導するGRMS報酬（紫色）を組み合わせています。",
+  "caption": "Figure 2. Our method within the inherited VBC hierarchy. DCPC (teal) supplies the arm’s tracking demand and capability to the base policy; GRMS (purple) shapes learning with a fixed-reference, graded manipulability penalty. Ellipsoids are schematic. Solid, dotted, and dashed arrows denote execution/policy inputs, sensed feedback, and training signals, respectively. The inherited high-level policy supplies arm and gripper commands and base commands. A learning-based policy controls the legs. DCPC combines displacement from the current end effector to the held goal with arm manipulability into a five-dimensional input. …",
+  "image": "details/2612.16279/F2.jpg"
+ },
+ "overview_ja": "四足歩行ロボットにマニピュレータ（アーム）を搭載したロボットは、高い移動性と作業性を兼ね備えた注目のプラットフォームです。しかし、全身を協調させて動かすのは簡単ではありません。よく使われる階層型アプローチ（VBCなど）では、脚を制御するベース方策とアームのIK（逆運動学）コントローラを個別に用意し、その上位にタスク方針を置きます。この設計では、ベース方策は自分の速度指令を追従するだけで、アームが今どれくらい無理をしているかを知りません。そのため、アームが限界まで伸びきって特異点に近づいても、ベースが近寄って助けてくれないという問題がありました。\n\nそこで著者らは、ベース方策に「アームが何をしてほしいか」「アームがどれくらい自在に動けるか」を教えればよいと考えました。具体的には、手先目標までの残差ベクトルとそのノルム、そして腕の可動性の余裕を示す可操作度（マニピュラビリティ）をまとめた、わずか5次元の情報をベースの入力に追加する「DCPC」を考案しました。さらに、訓練中にアームの姿勢が悪化して可操作度が下がったときに段階的なペナルティを与える報酬設計「GRMS」を導入しました。\n\nシミュレーションでの検証では、手先の軌道追従誤差が大幅に減少し、動的物体把持ベンチマーク（DQ-Bench）においてカメラ画像のみで動くビジョン方策の把持成功率が平均17.68ポイント向上しました。さらにUnitree B2実機にZ1アームを載せた実験でも、動くボウルの把持成功率が53.3%から66.7%へと改善することを確認しました。",
+ "contributions_ja": [
+  "ベース方策にアームの残余目標変位とその大きさ、可操作度を伝える5次元の観測拡張機構（DCPC）を提案しました。",
+  "初期姿勢を参照基準として正規化し、2段階の閾値でペナルティを与える相対可操作度シェーピング（GRMS）を提案しました。",
+  "既存の階層型制御のインターフェースを変えずにベース方策のみを置き換えることで、動的把持タスクの成功率を大幅に向上させました。",
+  "四足歩行ロボット実機（Unitree B2 + Z1）にポリシーを直接転移し、動く物体の把持タスクで有効性を実証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "1. Introduction",
+   "heading_ja": "腕が伸びきっても足が助けてくれない問題をどう解くか",
+   "summary_ja": "従来の階層型制御では、ベース方策がアームの状態を知らないため、腕が限界を迎えてもベースが近寄って助けることができません。本論文では、ベース方策にアームの要求と能力を伝える小さなメッセージを渡し、腕の動きやすさを保つ報酬を与えるアプローチを提案します。",
+   "details_ja": "四足歩行ロボットにアームを載せた「四足歩行マニピュレータ」は、歩行による移動力とアームの器用さを同時に活かせる魅力的なロボットです。しかし、歩行の安定性を保ちながら手先作業をこなす全身協調（Whole-Body Coordination）の実現は一筋縄ではいきません。\n\n先行研究であるVisual Whole-Body Control（VBC）をはじめとする階層型アプローチでは、制御系をモジュール化して扱います。上位方策が全体の目標を出し、下位では逆運動学（IK）ソルバーがアームを動かし、強化学習で訓練されたベース方策が脚を動かします。この分離構造はタスク学習を単純にしてくれる一方で、ベースとアームの実行が緩くしか結びついていないという欠点があります。\n\n図 F1 にあるように、ベース方策はロボット自身の移動状態と上位からの速度指令しか見ていません。そのため、アームの手先目標が遠すぎて腕が限界まで伸びきったり、自由度が失われる特異点（シンギュラリティ）に近づいたりしても、ベースは「アームを助けるために前に出る」という動作ができません。結果として手先の追従精度が大きく落ちてしまいます。特に動く物体を掴むようなダイナミックなタスクでは、この協調不足が致命的になります。\n\nそこで著者らは、ベース方策の観測と報酬に最小限の変更を加える方法を考えました。ベースにアームの目標残差と可動性の余裕（可操作度）を観測させ（DCPC）、さらに可操作度が落ちる姿勢を避ける報酬を与える（GRMS）ことで、既存の制御階層を崩さずに協調性を劇的に引き出すことに成功しました。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "全身協調がうまくいかない失敗例です。ベース方策がアームの要求や可動性を知らないため、アームが伸びきって可操作度が落ちているにもかかわらず、ベースが前進してアシストできずに手先追従に失敗しています。",
+     "caption": "Figure 1. A failure case of whole-body coordination. Without explicit feedback on arm demand and manipulability, the base may fail to assist as the arm nears full extension, degrading end-effector tracking. A quadrupedal mobile manipulator in a low-manipulability configuration fails to track the indicated end-effector target accurately.",
+     "image": "details/2612.16279/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2. Related Work",
+   "heading_ja": "全身協調・階層制御・可操作度の交差点",
+   "summary_ja": "全身協調制御にはモデル予測制御や統合学習ポリシー、力覚フィードバックなど多様なアプローチが存在します。本論文は、実用性の高いモジュール型・階層型制御の枠組みを維持しながら、ベース方策にアームの運動学的余裕を意識させる新しい位置づけを持ちます。",
+   "details_ja": "本研究の関連分野は大きく3つに整理されます。\n\n### 全身協調制御の系譜\n四足歩行マニピュレーションの協調手法には、モデル予測制御（MPC）や全身最適化を用いるモデルベース手法、力覚や触覚フィードバックを直接統合する手法、脚と腕を単一のニューラルネットワークで同時に動かす統合方策（Unified Policy）などがあります。しかし、これらは計算負荷が高かったり、タスクごとに全身ポリシーをゼロから学習し直す必要があったりと、実用上のトレードオフを抱えています。\n\n### 階層型アーキテクチャ\nVBCやDQ-Netに代表される階層型手法は、事前に歩行ベース方策を学習して凍結しておき、様々な下位タスクで再利用できるため非常に実用的です。しかし、下位コントローラが腕と脚で完全に分離しているため、アームとベースの相互作用をどう調停するかが上位ポリシーの負担になっていました。\n\n### 可操作度を考慮した動作生成\n吉川の可操作度（Manipulability）などの運動学的な指標は、アームが特異点からどれだけ離れているかを表す指標として古くから使われてきました。移動マニピュレータの軌道最適化で可操作度を最大化する試みは存在しますが、強化学習のベース方策に対して、学習を阻害せずにこの情報をどう注入するかは十分に研究されていませんでした。\n\n本研究は、モジュール型階層制御の手軽さを保ちつつ、可操作度をベース方策の入力と報酬に組み込むことで、この隙間を埋めるアプローチをとっています。",
+   "figures": []
+  },
+  {
+   "heading": "3. Problem Formulation",
+   "heading_ja": "ベースとアームの実行結合をどう定式化するか",
+   "summary_ja": "ベースとアームは別々のインターフェースで動きますが、ベースが動けば手先の位置もアームの関節要求も変わるため、運動学的に強く結合しています。この相互作用を活かすため、ベース方策の強化学習をPOMDPとして定式化します。",
+   "details_ja": "制御システムは、浮遊基地局（胴体）を持つ四足歩行ロボット、ロボットアーム、グリッパで構成されます。制御コマンドは手先の目標姿勢、ベースの前進速度や旋回角速度、グリッパの開閉状態を指定します。\n\nここで重要なのは、ベースとアームの運動学的な結合です。手先速度 $\\mathbf{v}^{ee}$ は、ベースの速度（ツイスト） $\\boldsymbol{\\nu}_b$ とアームの関節速度 $\\dot{\\mathbf{q}}$ の合成として、それぞれのヤコビアン $\\mathbf{J}_b^p$、$\\mathbf{J}_a^p$ を用いて表されます。\n\nベースが動けば手先の位置が変わるため、アームのIKソルバーが必要とする関節の動き $\\dot{\\mathbf{q}}$ も変わります。つまり、ベースがうまく動いて手先目標に近づいてくれれば、アーム関節にかかる速度負担が減り、アームが無理な姿勢（特異点）に追い込まれるのを防ぐことができます。\n\nしかし、ベース方策が自分の速度指令しか見ていなければ、このアシストは不可能です。そこで本論文では、ベース方策の学習を部分観測マルコフ決定プロセス（POMDP）として扱い、アームを助けるための情報と報酬をどう設計するべきかという問題を設定しています。",
+   "figures": []
+  },
+  {
+   "heading": "4. Method",
+   "heading_ja": "わずか5次元の追加入力と2段階ペナルティの魔法",
+   "summary_ja": "提案手法は、アームの目標残差ベクトル・そのノルム・可操作度からなる5次元情報をベース方策に入力する「DCPC」と、可操作度が落ちたときだけ段階的にペナルティを与える「GRMS」報酬で構成されます。",
+   "details_ja": "提案手法のコアは非常にシンプルですが、徹底して運動学的な動機に基づいています。\n\n### DCPC: 要求と能力のポリシー条件付け\nベース方策に入力する追加メッセージ $\\mathbf{m}^{a\\rightarrow b}_t$ は、わずか5次元のベクトルです:\n- 現在の手先位置から目標位置への残差ベクトル $\\Delta \\mathbf{p}^{ee}_t \\in \\mathbb{R}^3$\n- その距離（L2ノルム） $A^{ee}_t = \\|\\Delta \\mathbf{p}^{ee}_t\\|_2 \\in \\mathbb{R}$\n- アームの可操作度 $\\eta_t \\in \\mathbb{R}$\n\n残差ベクトルによって方向が分かり、ノルムを明示的に渡すことで要求の大きさを直接認識できます。さらに可操作度を見ることで、「今アームが窮屈な姿勢にあるかどうか」を把握できます。これを過去 $H=10$ ステップの観測履歴に含めてベース方策に渡します。\n\n### GRMS: 参照正規化による段階的相対可操作度シェーピング\nアームの状態が見えるようになっても、それを改善する動機がなければベースは動きません。そこで可操作度に基づく報酬シェーピングを行います。\nまず、アームの幾何ヤコビアン $\\mathbf{J}_t$ から正則化付き吉川可操作度 $\\eta_t$ を計算します。アームのスケールに依存しないよう、環境初期化時の対数可操作度の中央値を参照値 $\\ell_{\\mathrm{ref}}$ として固定し、相対可操作度 $\\rho_t$ を定義します。\n\nいつでも可操作度を最大化しようとすると、本来の追従タスクと競合してしまいます。そこで、2つの閾値（危険領域 $\\rho_{\\mathrm{critical}}=0.10$、注意領域 $\\rho_{\\mathrm{soft}}=0.20$）を設けた2段階の区分線形コスト関数を設計しました:\n- $\\rho_t \\ge \\rho_{\\mathrm{soft}}$: ペナルティなし（通常タスクに集中）\n- $\\rho_{\\mathrm{critical}} \\le \\rho_t < \\rho_{\\mathrm{soft}}$: 緩やかなペナルティ（手前で優しく押し戻す勾配）\n- $\\rho_t < \\rho_{\\mathrm{critical}}$: 急峻なペナルティ（特異点への突入を強く防ぐ）\n\nこれにより、アームが余裕を持って動けている間は移動タスクを邪魔せず、アームが苦しくなったときだけベースが協調して姿勢を回復させる動作が自然に学習されます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "VBCの階層構造にDCPCとGRMSを組み込んだ設計図です。DCPCは5次元の信号を観測履歴に追加し、GRMSは訓練時のみ固定参照値に基づく2段階ペナルティを与えます。",
+     "caption": "Figure 2. Our method within the inherited VBC hierarchy. DCPC (teal) supplies the arm’s tracking demand and capability to the base policy; GRMS (purple) shapes learning with a fixed-reference, graded manipulability penalty. Ellipsoids are schematic. Solid, dotted, and dashed arrows denote execution/policy inputs, sensed feedback, and training signals, respectively. The inherited high-level policy supplies arm and gripper commands and base commands. A learning-based policy controls the legs. DCPC combines displacement from the current end effector to the held goal with arm manipulability into a five-dimensional input. …",
+     "image": "details/2612.16279/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5. Simulation Experiments",
+   "heading_ja": "指令追従から動的把持まで、協調が生み出す圧倒的な差",
+   "summary_ja": "Isaac Gymでのシミュレーション実験により、手先追従誤差が41%以上減少し、動的把持ベンチマークで学生ポリシーの成功率が17.68%向上しました。詳細なメカニズム解析により、アームが特異点付近にとどまる時間が激減したことが判明しました。",
+   "details_ja": "シミュレーション環境にはIsaac Gymを用い、四足ロボットUnitree B1とZ1アームの組み合わせで実験を行いました。\n\n### 単体指令追従（Q1）\nランダムなベース速度指令と手先目標を追従させる実験では、VBCと比較して手先位置誤差 $D$ が 0.1293 m から 0.0757 m へと 41.45% も減少しました。同時にロボットが転倒しない生存率も 91.35% から 99.80% に向上しています。先行研究のRoboDuetと比較しても、手先位置誤差を約29.6%、姿勢誤差を47.3%削減しました。アームを助けつつ、ベース自身の移動性能も犠牲になっていないことが分かります。\n\n### 下位タスク: 動的物体把持（Q2）\n動く物体を掴むベンチマーク「DQ-Bench」の4つの難易度（L1〜L4）で評価しました。最難関のL4は上下運動も含むランダム軌道です。最先端のDQ-Netに対し、ベース方策だけを提案手法に差し替えたところ、特権情報を持つ教師（Teacher）ポリシーの把持成功率は 77.23% から 82.83%（+5.60%）へ、カメラ画像を入力とする学生（Student）ポリシーの成功率は 40.68% から 58.35%（+17.68%）へと大きく跳ね上がりました。\n\n### アブレーションとメカニズム解析（Q3）\nDCPC（観測）を抜いた場合、あるいはGRMS（報酬）を抜いた場合、どちらも学生ポリシーの成功率はDQ-Net並みかそれ以下に落ち込みました。観測と報酬が揃って初めて機能することが確認できます。\nまた、危険領域に滞在する時間割合 $C_{\\mathrm{crit}}$ を調べると、VBCでは 35.17% だったのに対し、提案手法ではわずか 0.17% に激減しました。アームの目標が急激に動いた際、ベースが反応を開始するまでの遅延時間（レイテンシ）も 384 ms から 180 ms へと大幅に短縮されていました。",
+   "figures": []
+  },
+  {
+   "heading": "6. Transfer Experiments",
+   "heading_ja": "別の機体へ、そしてノイズに満ちた現実世界へ",
+   "summary_ja": "大型のUnitree B2ロボットへの適用でも協調効果が確認され、さらに実機実験では動くボウルを掴むタスクにおいてDQ-Netの53.3%を上回る66.7%の成功率を達成しました。",
+   "details_ja": "提案手法の汎用性と実用性を確かめるため、ロボット間の転移と実機への転移を評価しました。\n\n### ロボット間の転移\n機体サイズの異なるUnitree B2にZ1アームを取り付け、同様に学習を行いました。B2は機体が重いためB1に比べて難易度L2などの高速移動目標で成功率が低下する傾向は見られましたが、同一アルゴリズムで問題なく協調動作を学習できることが確認されました。\n\n### 実機実験（Sim-to-Real）\nB2 + Z1実機にIntel RealSenseカメラ2台（胴体と手首）を搭載し、動的把持実験を行いました。人間が紐で引いて動かすボウルに対し、水平直線、水平円弧、上下の起伏を含む空間軌道の3パターンでテストしました（図 F4）。\n\n結果は表7の通り、DQ-Netが15試行中8回成功（53.3%）だったのに対し、提案手法は10回成功（66.7%）を収めました。実世界のセンサノイズやアクチュエータの応答遅れ、ダイナミクスのギャップが存在する環境でも、シミュレーションで獲得した「ベースが腕の窮屈さを察して前進し、安定して回収する」という協調動作（図 F5）がそのまま機能することが実証されました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "実機実験で使用した3種類の目標軌道です。左から水平直線移動、水平円弧移動、そして高低差を含む空間軌道です。",
+     "caption": "Figure 4. Target-motion trajectories used in the real-world dynamic grasping experiments. Dashed yellow arrows indicate the motion paths. Three side-by-side views show successive target positions along horizontal translation, a horizontal arc, and a short spatial trajectory involving vertical motion. Dashed yellow arrows indicate the paths, and height annotations in the third view indicate the vertical variation.",
+     "image": "details/2612.16279/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "実機B2+Z1による動的把持の連続写真です。遠くで動くボウルに対し、ベースが素早く接近してアームの負担を減らしながら把持し、後退してタスクを完了しています。",
+     "caption": "Figure 5. Real-robot dynamic grasping sequence: task initialization, interception of a moving target, and task completion. Three successive views show the quadrupedal mobile manipulator initially separated from a moving bowl, intercepting and grasping the bowl with its arm, and moving backward while holding the bowl.",
+     "image": "details/2612.16279/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "7. Conclusion",
+   "heading_ja": "シンプルな信号設計が全身協調のブレークスルーを生む",
+   "summary_ja": "アームの目標残差と可操作度をベースに伝え、可操作度低下を罰するという極めて簡潔な工夫が、四足歩行マニピュレータの性能を大きく引き上げました。今後は方向ごとの可動性を考慮した楕円体表現や、閾値の自動適応などが期待されます。",
+   "details_ja": "本研究は、四足歩行マニピュレータの階層型制御において、ベース方策にアームの状態（要求と可動性）を教え、その可動性を維持するインセンティブを与えることが全身協調の鍵であることを示しました。\n\n手法自体の変更点は、ベース方策への5次元の観測追加（DCPC）と、初期値を基準とした2段階の相対可操作度ペナルティ（GRMS）のみです。制御インターフェースや上位タスクの学習構造を一切壊すことなく、手先追従と動的把持の性能を飛躍的に向上させられる点が非常に実用的です。\n\n今後の展望として著者らは2つの課題を挙げています。1つ目は、現在の可操作度がスカラー値であるため「どの方向に動かしやすいか」という方向依存性を捉えきれていない点です。可操作度楕円体のような方向を意識した表現の導入が考えられます。2つ目は、GRMSの閾値（0.10や0.20など）が手動調整されている点であり、タスクの難易度に応じて閾値を適応的に変化させる仕組みが今後の発展として期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "階層型制御でベースとアームを別々に動かす場合でも、わずか5次元（残差3D + 距離1D + 可操作度1D）の情報を渡すだけで劇的に協調性が向上する。",
+  "可操作度を常に最大化しようとすると本来の移動タスクを阻害するため、危険領域に入った時だけペナルティを課す「段階的シェーピング」が極めて有効である。",
+  "特異点回避のペナルティ基準値は、訓練環境の初期状態から計算した固定参照値で正規化することで、学習の崩壊を防ぎ安定化できる。"
+ ],
+ "limitations_ja": [
+  "可操作度をスカラー（体積）で要約しているため、特定方向への動きやすさ・動かしにくさといった異方性を考慮できていない。",
+  "GRMSで使用するソフト領域・危険領域の閾値（0.10, 0.20）が手動設定されており、感度分析でも示された通り設定値によって性能が変動する。",
+  "実機実験の試行回数が各手法15試行（各軌道5回）と限定的であり、長時間の連続運用やより高速な物体に対する頑健性はさらなる検証が必要である。"
+ ],
+ "keywords": [
+  "Quadrupedal Loco-Manipulation",
+  "Whole-Body Coordination",
+  "Reinforcement Learning",
+  "Manipulability",
+  "Dynamic Grasping"
+ ],
+ "id": "2612.16279",
+ "title": "Informing the Base Policy with Manipulator State for Coordinated Quadrupedal Loco-Manipulation",
+ "authors": [
+  "Siyuan Li",
+  "Qinqin Xiao",
+  "Zhiyong Lu",
+  "Xingyu Dai",
+  "Peng Liu"
+ ],
+ "date": "2026-12-11",
+ "group": "focus",
+ "tags": [
+  "quadruped",
+  "locomotion",
+  "manipulation",
+  "reinforcement-learning"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.16279",
+ "pdf_url": "https://arxiv.org/pdf/2612.16279",
+ "summary_ja": "四足歩行マニピュレータの全身協調において、ベース方策が自身の移動追従のみを行いアーム状態を把握していない課題に対処する手法を提案。エンドエフェクタの残余変位や運動状態を含む5次元メッセージおよびアーム状態をベース方策に入力し、協調的な全身動作を強化学習で獲得する。",
+ "generated": "2026-12-12",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.16279"
+}
