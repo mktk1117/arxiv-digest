@@ -1,6 +1,330 @@
 {
  "entries": [
   {
+   "date": "2026-12-11",
+   "rank": 0,
+   "id": "2612.16279",
+   "group": "focus",
+   "title": "Informing the Base Policy with Manipulator State for Coordinated Quadrupedal Loco-Manipulation",
+   "title_ja": "マニピュレータ状態をベース方策に伝達する協調的四足移動操作",
+   "summary_ja": "四足歩行マニピュレータの全身協調において、ベース方策が自身の移動追従のみを行いアーム状態を把握していない課題に対処する手法を提案。エンドエフェクタの残余変位や運動状態を含む5次元メッセージおよびアーム状態をベース方策に入力し、協調的な全身動作を強化学習で獲得する。",
+   "summary_en": "To address the lack of whole-body coordination in quadrupedal loco-manipulation where the base policy only tracks mobility commands, this paper informs the base policy with manipulator states. By feeding a compact 5D arm-to-base message and arm states into the base policy, the proposed framework achieves coordinated whole-body movements via reinforcement learning.",
+   "authors": [
+    "Siyuan Li",
+    "Qinqin Xiao",
+    "Zhiyong Lu",
+    "Xingyu Dai",
+    "Peng Liu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "manipulation",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16279",
+   "image": "figures/2026-12-11/2612.16279.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 1,
+   "id": "2612.16912",
+   "group": "focus",
+   "title": "CodeScaff: From Agent-Written Programs to Zero-Shot Mobile Bimanual Visuomotor Policies",
+   "title_ja": "CodeScaff: エージェント生成プログラムを足場としたゼロショットモバイル両腕視覚運動方策",
+   "summary_ja": "コーディングエージェントが生成したプログラムを強化学習の足場として活用し、モバイル両腕ロボットの視覚運動方策を学習するCodeScaffを提案。プログラム実行の途中状態から教師RLを訓練し、クリティックの評価に基づきプログラム行動を選択的模倣した上で生徒方策へ蒸留する。",
+   "summary_en": "This paper presents CodeScaff, a framework using agent-written programs as temporary scaffolds for reinforcement learning to train mobile bimanual visuomotor policies. A teacher policy trains from intermediate execution states by selectively imitating program actions when valued higher by the critic, and then distills its behavior into a visuomotor student.",
+   "authors": [
+    "Jinhe Tang",
+    "Yuhao Wei",
+    "Ruixiao Dai",
+    "Yanan Zhou",
+    "Weiming Zhi"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "manipulation",
+    "reinforcement-learning",
+    "simulation",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16912",
+   "image": "figures/2026-12-11/2612.16912.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 2,
+   "id": "2612.17324",
+   "group": "focus",
+   "title": "PhysHow: Grounding Procedural Knowledge into Physical Experience",
+   "title_ja": "PhysHow: 手順知識を物理シミュレーション体験へとグラウンディングする枠組み",
+   "summary_ja": "ロボットが物理的手順を体得できるよう、Web上のテキスト指示からシミュレーション環境を自動構築するPhysHowを提案。コーディングエージェントがシーン構成、安全制約付きサブゴール、物理相互作用ルールを記述し、シミュレーション診断を通じて合否判定を満たすまで自動修正する。",
+   "summary_en": "The authors introduce PhysHow, a framework that grounds procedural knowledge into physical experience by automatically generating simulation environments from online guides. A coding agent programs the scene, subgoals with safety constraints, and physical interaction rules, iteratively revising them using simulation diagnostics until the environment passes physical checks.",
+   "authors": [
+    "Jieneng Chen",
+    "Ruihong Shen",
+    "Chengxin Qian",
+    "Evans Han",
+    "Haowen Zhou",
+    "Sean Wu",
+    "Joshua B. Tenenbaum",
+    "Zhanpeng He",
+    "James Zou",
+    "Jiajun Wu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "simulation",
+    "llm-agent",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17324",
+   "image": "figures/2026-12-11/2612.17324.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 3,
+   "id": "2612.16265",
+   "group": "focus",
+   "title": "Equations, Not Networks: LLM-Written Robot Models for Data-Efficient Control from One Video",
+   "title_ja": "Equations, Not Networks: 1本の動画からデータ効率的な制御を実現するLLM生成ロボット物理モデル",
+   "summary_ja": "短いデモ動画1本からLLMがロボットのコンパクトかつ微分可能な物理モデルを数式コードとして生成する手法を提案。対象ロボットのわずかな実機軌跡から物理定数を同定し、得られたサロゲートモデル内で強化学習やプランニングを実行することで高精度な実機制御を実現する。",
+   "summary_en": "This paper investigates an approach where an LLM inspects a single demonstration video to generate a compact, differentiable physical model as executable equations. Physical constants are identified using a few short trajectories from the target robot, allowing standard reinforcement learning or planning controllers to be trained inside the resulting surrogate model with high data efficiency.",
+   "authors": [
+    "Maxim Mednikov",
+    "Oren Gal"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.SY",
+    "eess.SY"
+   ],
+   "tags": [
+    "control",
+    "reinforcement-learning",
+    "simulation",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16265",
+   "image": "figures/2026-12-11/2612.16265.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 4,
+   "id": "2612.15683",
+   "group": "focus",
+   "title": "FORM-HOI: A Large-Scale 4D Dataset and Markerless Pipeline for Human-Object Interactions",
+   "title_ja": "FORM-HOI: マーカーレスで人間と物体の相互作用を捉える大規模4Dデータセットとパイプライン",
+   "summary_ja": "人間と物体の相互作用を模倣・予測するための大規模4DデータセットFORM-HOIを構築。マーカーやウェアラブルセンサを用いず、50名の被験者と96種類の日常物体による43.6時間のマルチビュー映像から、視覚基盤モデルを統合して全身動作と物体の6自由度軌道を自動推定する。",
+   "summary_en": "This paper introduces FORM-HOI, a large-scale 4D dataset capturing human-object interactions without markers or wearable sensors. Spanning 43.6 hours of multiview video across 50 subjects and 96 everyday objects, an automatic pipeline leverages vision foundation models to reconstruct whole-body motions and 6-DoF object trajectories for imitation and forecasting.",
+   "authors": [
+    "Daniel Zou",
+    "Shalin Jain",
+    "Xianghui Xie",
+    "Ziqiang Huang",
+    "Hang Qiu",
+    "Umar Iqbal",
+    "Jiefeng Li",
+    "Jingrui Yu",
+    "Aleksandr Efitorov",
+    "Xinghao Zhu",
+    "Huihua Zhao",
+    "Jan Kautz",
+    "Yan Chang",
+    "Soha Pouya",
+    "Stan Birchfield",
+    "Hesam Rabeti",
+    "Bowen Wen"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.AI",
+    "cs.GR",
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "dataset",
+    "perception",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.15683",
+   "image": "figures/2026-12-11/2612.15683.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 5,
+   "id": "2612.17132",
+   "group": "general",
+   "title": "Real-Time VLAs with World Model Foresight",
+   "title_ja": "WM4VLA: ワールドモデルの先読み予測による実時間VLA制御",
+   "summary_ja": "VLAモデルの推論遅延による観測と実行のズレを解消する推論フレームワークWM4VLAを提案。ロボットの行動実行と並行してワールドモデルが実行完了時点の未来観測を予測し、その予測画像をもとに次期行動チャンクをVLAに生成させることで実時間閉ループ制御を実現する。",
+   "summary_en": "The paper presents WM4VLA, a real-time VLA inference framework that resolves observation-execution misalignment caused by high inference latency. By foreseeing execution-time visual observations with a world model while the robot executes current actions, the VLA can plan subsequent action chunks aligned with ongoing execution.",
+   "authors": [
+    "Kangye Ji",
+    "Lei Bai",
+    "Huanan Liu",
+    "Ye Li",
+    "Hanyun Cui",
+    "Liuyang Song",
+    "Chenglei Wu",
+    "Hongbo Zhang",
+    "Yuan Meng",
+    "Zhi Wang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV"
+   ],
+   "tags": [
+    "vision-language-action",
+    "world-model",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17132",
+   "image": "figures/2026-12-11/2612.17132.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 6,
+   "id": "2612.16633",
+   "group": "general",
+   "title": "PhAIL: Real-Robot Policy Benchmarking from First Principles",
+   "title_ja": "PhAIL: 第一原理に基づく実機ロボット方策ベンチマーク",
+   "summary_ja": "反応型方策、LLM、遠隔操作者など多様なロボット制御方策を公正に比較する実機ベンチマークフレームワークPhAILを提案。共有セットアップ上で方策バッチを実行し、L2正則化加法対数オッズモデルを用いて方策の実力、タスクの難易度、セッションのばらつきを統計的に分離して評価する。",
+   "summary_en": "This paper introduces PhAIL, a closed-loop real-robot benchmarking framework designed to fairly evaluate reactive policies, slow-thinking language models, and teleoperation. By running multi-policy batches on shared setups, an L2-regularized additive log-odds model separates policy capability from task complexity and session variation.",
+   "authors": [
+    "Sergey Arkhangelskiy",
+    "Dmitry Matov",
+    "Vladimir Yakunin",
+    "Alexander Sobol"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.LG"
+   ],
+   "tags": [
+    "benchmark",
+    "control",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16633",
+   "image": "figures/2026-12-11/2612.16633.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 7,
+   "id": "2612.16579",
+   "group": "general",
+   "title": "REUSE: REgrasping for USE in Task-Conditioned In-Hand Manipulation",
+   "title_ja": "REUSE: 道具使用のためのタスク条件付きインハンド・リグラスピング",
+   "summary_ja": "把持した道具を用途に合わせて手の中で持ち替えるタスク条件付きインハンド・リグラスピング手法REUSEとシミュレーションベンチマークを提案。現在の把持状態が指示された使用法に適しているかを判定し、不適な場合にのみ手の中で姿勢を変換する方策を学習する。",
+   "summary_en": "The authors present REUSE, a framework and simulated benchmark for task-conditioned in-hand regrasping to facilitate tool use. It evaluates whether an initial grasp affords the intended tool use and reorients the object within the hand only when necessary, enabling robust post-pick adaptation.",
+   "authors": [
+    "Wolin Liang",
+    "Yirui Yuan",
+    "Chenxu Zhang",
+    "Zhoutou Liu",
+    "Yang Gao",
+    "Zhanpeng Jin"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "manipulation",
+    "grasping",
+    "benchmark",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16579",
+   "image": "figures/2026-12-11/2612.16579.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 8,
+   "id": "2612.17024",
+   "group": "general",
+   "title": "DoS-VLA: Distilling Optimized Safety Policies into Vision-Language-Action Models",
+   "title_ja": "DoS-VLA: 最適化された安全方策を蒸留したVision-Language-Actionモデル",
+   "summary_ja": "操作タスクの遂行能力と安全性を両立するため、最適化された安全方策を蒸留するフレームワークDoS-VLAを提案。制御バリア関数に基づく二次計画法で段階的な幾何目標を考慮した安全教師方策を構築し、イベント認識蒸留によってVLAへ安全な振る舞いを転移する。",
+   "summary_en": "The paper proposes DoS-VLA, a framework that distills optimized safety policies into vision-language-action models to ensure safety without compromising manipulation performance. A control barrier function-based teacher policy provides stage-dependent geometric guidance under constraints, which is distilled into the student VLA via event-aware policy distillation.",
+   "authors": [
+    "Diyuan Hou",
+    "Yifan Tang",
+    "Zhicheng Li",
+    "MingMing Yu",
+    "Yuxin Lin",
+    "Jiabin Lou",
+    "Jie Luo",
+    "Zhaoxin Fan",
+    "Wenjun Wu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "vision-language-action",
+    "safety",
+    "control",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17024",
+   "image": "figures/2026-12-11/2612.17024.jpg"
+  },
+  {
+   "date": "2026-12-11",
+   "rank": 9,
+   "id": "2612.16334",
+   "group": "general",
+   "title": "STARFlow Policy: Learning Robot Actions with Normalizing Flows",
+   "title_ja": "STARFlow Policy: 正規化流を用いたロボット行動分布の学習",
+   "summary_ja": "自己回帰型の正規化流を用いて、観測とタスクから連続行動チャンクの同時分布を学習するSTARFlow Policyを提案。可逆Transformerブロックにより行動チャンクの対数尤度を1パスで評価・最適化し、推論時には反転サンプリングにより滑らかでマルチモーダルな行動系列を生成する。",
+   "summary_en": "This paper introduces STARFlow Policy, a generative model using autoregressive normalizing flows to model the joint distribution of robot action chunks given observations and tasks. Using invertible Transformer blocks, it computes exact chunk log-likelihoods in a single pass during training and inverts the flow at inference to sample smooth multimodal action trajectories.",
+   "authors": [
+    "Ruichen Deng",
+    "Mutian Tong",
+    "Qinyu Zhao",
+    "Wanxi Dong",
+    "Yong-Hyun Park",
+    "Liang Zheng",
+    "Lingjie Liu",
+    "Jiatao Gu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "imitation-learning",
+    "manipulation",
+    "vision-language-action"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16334",
+   "image": "figures/2026-12-11/2612.16334.jpg"
+  },
+  {
    "date": "2026-12-10",
    "rank": 0,
    "id": "2612.16075",
