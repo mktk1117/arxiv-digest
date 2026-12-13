@@ -1,0 +1,150 @@
+{
+ "title_ja": "私のロボットは何ができるのか？ ガイド付き拡散を用いた共有自律制御のためのポリシーモードの提示",
+ "tldr_ja": "拡散方策を用いたロボットの遠隔協調制御において、「人間が指示を出す」のではなく「ロボットが今できる行動の選択肢をまず提示する」逆転の発想を取り入れたシステム「COMPASS」を提案しました。方策の重みを凍結したまま多様な到達結果（モード）を暴き出し、操作者が選ぶだけで意図通りの作業を80%以上の高成功率で達成できます。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "COMPASSにおける誘導付きデノイズ（ノイズ除去）の1パスの流れを示した図です。凍結された方策のノイズ予測器と学習済みの結果予測器が同じノイズ付き軌道チャンクを読み取り、既に発見された代表結果から離れる方向へ勾配誘導をかけることで、未知の行動モードを次々と発掘します。",
+  "caption": "Fig. 2: COMPASS for one guided denoising pass at a decision point. Each pass denoises a batch of action chunks in parallel; the figure follows one of them. At timestep $t$ of the task, the frozen policy’s noise prediction network $\\epsilon_{\\theta}$ and the outcome predictor $\\varphi_{\\phi}$ read the same noised chunk $\\zeta_{t}^{k}$ , denoising step $k$ , and observation conditioning fused from egocentric RGB and proprioception. Given $\\zeta_{t}^{k}$ , $\\varphi_{\\phi}$ predicts the outcome that the action chunk will achieve at the next decision point. …",
+  "image": "details/2612.17166/F2.jpg"
+ },
+ "overview_ja": "人間とロボットが協調して作業を行う共有自律（Shared Autonomy）では、拡散モデルに基づく方策（Diffusion Policy）に対して人間が中間目標地点や軌跡スケッチを与えて誘導する手法が一般的でした。しかし、このやり方は「人間からロボットへ」の一方通行です。方策が学習していない動作を人間が要求してしまうと、方策が未学習領域（分布外：OOD）に脱線して固まったり暴走したりしてしまい、人間は失敗して初めてその不一致に気づくという問題がありました。\n\nそこで本研究が着目したのが、「何をしてほしいか聞く前に、何ができるかをロボットから人間に見せる」というフィードフォワードのアプローチです。提案手法「COMPASS」では、学習済み方策の重みは一切変更せず、推論時のみの工夫で方策内に眠る多様な行動パターン（モード）を自動的に掘り起こします。そして、次の分岐点までに到達するロボットの姿勢（結果：Outcome）をヘッドセット上にプレビュー表示し、人間はその中から意図に合うものをタップして選ぶだけで作業を進められます。\n\n実機のヒューマノイドロボット（Unitree G1）を用いた3つの長手数な双腕マニピュレーション課題で評価を行いました。その結果、COMPASSは80%以上のエピソードで操作者の意図を正確に達成しました。従来の軌道誘導ベースの手法と比較して成功率を2倍に引き上げ、人間による介入回数を約3分の1に減らし、分布外への脱線率をほぼ0%に抑え込むことに成功しました。",
+ "contributions_ja": [
+  "「指示の入力」から「候補のプレビューと選択」へと共有自律のパラダイムを転換し、分布外脱線を防ぐ双方向インタラクションを定式化しました。",
+  "学習済み拡散方策の重みを変えずに、結果空間（Outcome space）での反発誘導を用いて隠れた行動モードを効率的に掘り起こす推論時アルゴリズムを開発しました。",
+  "双腕ロボットの相対運動とグリッパー開閉から自律的にタスクの区切り（決定点）を検出する仕組みを設計しました。",
+  "実機の双腕ヒューマノイドロボットとVRヘッドセットを用いたリアルタイムシステムを構築し、長手数タスクにおいて高い意図達成率と介入回数削減を実証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "ロボットを操縦するな、選択肢から選ばせろ！逆転の共有自律",
+   "summary_ja": "従来の共有自律では操作者がロボットへ一方的に目標を与えていましたが、方策が対応できない動作を指示すると簡単に失敗してしまいます。本論文では、ロボット側が「今できること」を先にプレビューして人間が選ぶ、フィードフォワード型の新しい協調制御システム「COMPASS」を提案しています。",
+   "details_ja": "人間と自律エージェントが協調してロボットを動かす共有自律において、拡散モデルを使った拡散方策（Diffusion Policy）を人間の入力で誘導する手法が広く使われてきました。しかし、ここには大きな落とし穴があります。情報が「人間からロボットへ」の一方向にしか流れないため、人間は方策がどんな動きを出せるのかを手探りで予想しながら指示を出さなければなりません。方策が学習していない動作を人間が指定してしまうと、方策は訓練分布の外（Out-of-Distribution: OOD）へ追いやられ、タスクが破綻してしまいます。\n\n特に模倣学習で訓練された方策は、同じ状態から複数の異なる行動を取れる「マルチモーダル性」（例えば、机の上の別々の物体に手を伸ばす、同じコップを上から掴むか横から掴むかなど）を持っています。どの選択肢が実行可能か分からないままでは、人間は試行錯誤を繰り返すしかありません。\n\nここがポイントです。協調を真に円滑にするには、ロボットが人間の意図を汲み取るだけでなく、ロボットが「自分は何ができるのか」を人間に前もって伝えるフィードフォワード（事前情報提示）が不可欠です。そこでCOMPASSは、次の分岐点（決定点）でロボットが達成できる別々の到達状態（結果：Outcome）をVR空間上にプレビュー表示し、人間がその中から選ぶだけで制御できる仕組みを作りました。\n\nこれを実現するために2つの技術的課題を解決しています。1つ目は、乱雑な軌跡の束を見せるのではなく、タスク上重要な終端姿勢（Outcome）として簡潔に可視化すること。2つ目は、凍結された拡散方策から、頻度の低いレアな行動も含めて重複なく多様なモードを掘り起こす推論時アルゴリズムを構築することです。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "軌道を描かせる従来手法と、結果を提示するCOMPASSの違い",
+   "summary_ja": "共有自律における低レベルな軌道誘導や高レベルな言語指示などの従来アプローチは、いずれもロボットの能力を事前に提示できませんでした。COMPASSは、方策の重みを再学習させることなく、推論時の誘導によってモードを発掘しプレビューする点で一線を画しています。",
+   "details_ja": "### II-A 共有自律とヒューマンロボットインタラクション\n共有自律のインターフェースには、人間が中間軌道やウェイポイントを指示してロボットがそれに追従する低レベルなものから、ゴール候補の選択や自然言語、潜在変数で大まかな意図を伝える高レベルなものまで様々あります。しかし、これらはすべて「意図をエージェントに伝える」だけであり、エージェントが「今何を実行できるか」を事前に人間に教えてくれません。実行中の軌道を予測して見せる技術もありますが、それはすでにロボットが動き出してからの話です。COMPASSは、ロボットが動き出す前に選択可能な行動候補を一覧提示する点が決定的に異なります。\n\n### II-B 共有自律における生成方策のステアリング\nDynaGuideなどの先行研究では、人間が指定した目標画像やスケッチに向けて、拡散プロセスのノイズ除去を誘導する「ステアリング」が行われてきました。しかし、指定された目標が方策のサポート外だった場合、誘導は無意味になるか、ロボットを分布外（OOD）へ引きずり込んでしまいます。COMPASSは外部から目標を与えるのではなく、方策自身が潜在的に持っている到達可能な結果を発見し、それを誘導ターゲットとして利用します。\n\n### II-C 生成モデルにおけるモード発見\n画像生成の世界では、バッチ内のサンプル同士を反発させて多様性を出す手法があります。しかし、これをロボットの軌道にそのまま適用すると、関節制限を無視した物理的に破綻した軌道が生まれてしまいます。COMPASSは軌道そのものを反発させるのではなく、「到達する結果（Outcome）」の空間で反発ペナルティを計算し、軌道生成自体は学習済みの凍結方策に任せることで、常に実行可能で妥当な動作を保ちます。",
+   "figures": []
+  },
+  {
+   "heading": "III Problem Formulation",
+   "heading_ja": "問題設定：意図は隠れており、方策は複数の方針を持っている",
+   "summary_ja": "報酬関数のない環境下で、少数の模倣学習データから学習した拡散方策を扱います。タスクの長期的な正解シーケンス（操作者の意図）はロボット側には見えないため、方策が持っている潜在モードの中から意図に合致する軌道をいかに少ない介入で引き出すかを定式化しました。",
+   "details_ja": "タスク環境は報酬関数のないマルコフ決定プロセスとしてモデル化されます。少数のデモデータ $\\mathcal{D}$ から行動クローン（Behavior Cloning）によって事前学習された拡散方策 $\\pi_{\\theta}(\\zeta \\mid s)$ を使用します。ここで $\\zeta = (a^1, \\ldots, a^H)$ は時間ホライズン $H$ の行動チャンク（ひとかたまりの動作列）です。方策の重み $\\theta$ は完全に固定され、追加学習やファインチューニングは行いません。\n\nデモが多様であるため、方策は同じ状態 $s$ から複数の異なるタスク継続パターン（潜在モード $m$）を出力できます。例えば、お皿の上の食べ物を配膳するのか、それとも片付けるのか、といった分岐です。どちらが正解かは操作者の頭の中にある意図 $g$（受け入れ可能な軌道の集合）によって決まりますが、システム側からは $g$ を直接観測できません。また、操作者が望む動作が方策内で非常に低い確率でしか出ない場合もあります。\n\n評価指標としては、意図 $g$ を完全に満たした割合である「成功率（Success Rate: SR）」に加えて、長いタスクの達成度合いを段階的に評価する「意図進捗率（Intent Progress: IP）」を定義しています。さらに、方策が破綻して停止した割合を示す「分布外失敗率（OOD）」、人間が何回指示を与えたかを表す「操作者介入回数（OI）」、成功時の「完了時間」を用いて手法の優劣を比較します。",
+   "figures": []
+  },
+  {
+   "heading": "IV COMPASS: C overage of O utcome M odes for P review A nd S election in S hared-autonomy",
+   "heading_ja": "COMPASSの仕組み：結果空間での反発誘導とプレビュー選択",
+   "summary_ja": "COMPASSは、動作の区切りである「決定点」を双腕の運動状態から自動検出し、その時点での到達状態を「結果（Outcome）」と定義します。ノイズ付き軌道から結果を予測する軽量ネットワークを用いて、既に見つかった結果から遠ざかるようにデノイズを誘導することで、未発見のモードを次々と効率よく抽出します。",
+   "details_ja": "COMPASSのパイプラインは、決定点と結果の定義、反発誘導によるモードの網羅的サンプリング、プレビュー提示と選択後の追従実行、の3段階から成ります。\n\n### IV-A 決定点と結果の定義\nタスクの節目となる「決定点」は、動作の切れ目（チャンジポイント）として自動検出されます。双腕ロボットにおいて、片腕の手先フレームから見たもう一方の手先の相対姿勢 $T_{LR}(t)$ の変化率と、両グリッパーの開閉イベントを監視します。両手が一緒に動く協調状態（Coupled）、片腕だけが動く状態（Leader-Follower）、独立して動く状態（Parallel）の遷移とグリッパー動作の瞬間を捉えて決定点 $\\tau$ とします。\n\n結果（Outcome）空間 $\\mathcal{O}$ は、左右のエンドエフェクタの主要キーポイント位置とグリッパー開口幅で構成されます。ある決定点 $\\tau$ に達したときのロボットの物理配置 $o = f(s_\\tau)$ をその行動の結果とみなします。\n\n### IV-B 結果空間での反発によるモードの網羅\n通常サンプリングでは頻度の高い代表的なモードばかりが生成されてしまいます。そこで、既に見つかった結果モードの集合 $\\hat{\\mathcal{M}}(s)$ から新しいサンプルを遠ざける「結果空間反発誘導」を導入します。\n\nノイズが乗った途中の行動チャンク $\\zeta_k$ から、最終的に到達する結果を予測する軽量なトランスフォーマー「結果予測器 $\\varphi_\\phi$」を訓練しておきます。予測された結果 $\\hat{o}$ と既存の代表結果 $m_j$ との距離に応じたペナルティ関数 $U$ を設計し、その勾配 $\\nabla_{\\zeta_k} U$ を拡散プロセスのノイズ予測に加えてデノイズを誘導します。これにより、軌道の滑らかさや物理的妥当性は元の方策に委ねつつ、「何をもたらすか」だけを既知のモードから引き離すことができます。このサンプリングを数パス繰り返すことで、低頻度なモードも含めた候補集合を2秒足らずで集約します。\n\n### IV-C プレビュー、選択、およびモード整合実行\n抽出されたモードはVRヘッドセット上に球体として表示され、操作者は希望する結果をタップして選択します。実機実行時には短いステップ（8歩）ごとに再計画（リプランニング）を行いますが、選んだモードから外れて主要モードへ逆戻りしないよう、選択された軌道チャンクの後続部分を参照軌道として弱い誘導をかけ続け、次の決定点まで確実にその行動を完走させます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "COMPASSにおける1回の誘導付きデノイズパスのアーキテクチャです。固定されたノイズ予測器 $\\epsilon_\\theta$ と結果予測器 $\\varphi_\\phi$ が並行して動作し、結果空間での反発ペナルティ勾配 $\\nabla_{\\zeta} U$ を介して、既存モードとは異なる新たな結果へとノイズ除去を方向付けます。",
+     "caption": "Fig. 2: COMPASS for one guided denoising pass at a decision point. Each pass denoises a batch of action chunks in parallel; the figure follows one of them. At timestep $t$ of the task, the frozen policy’s noise prediction network $\\epsilon_{\\theta}$ and the outcome predictor $\\varphi_{\\phi}$ read the same noised chunk $\\zeta_{t}^{k}$ , denoising step $k$ , and observation conditioning fused from egocentric RGB and proprioception. Given $\\zeta_{t}^{k}$ , $\\varphi_{\\phi}$ predicts the outcome that the action chunk will achieve at the next decision point. …",
+     "image": "details/2612.17166/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Experiments",
+   "heading_ja": "実機ヒューマノイド実験：成功率は倍増、指示の手間と脱線は激減",
+   "summary_ja": "Unitree G1双腕ヒューマノイドを用いた3つの長手数タスクにおいて、COMPASSは80%以上の成功率を達成しました。従来の軌道ステアリング手法と比べて成功率を2倍にし、分布外脱線をほぼゼロに抑え、少ない操作回数で確実に意図を実現できることを証明しました。",
+   "details_ja": "### V-A 実験設定\n実験プラットフォームには、Unitree G1ヒューマノイドロボット（Dex-1グリッパー装備）を使用しました。タスクは以下の3つです（図 F3 参照）。\n- BlockStack: 4色のブロックを指定された順番通りに積み上げる。\n- MealAssist: 食器の配置、食事の配膳（ミルクやクッキー）、食べ残しの片付けを行う3段階の支援タスク。\n- SnackPack: 変形するスナック菓子の袋を味や色ごとに2つの箱に仕分け、箱のフタを閉じる。\n\n比較対象として、人間が点や軌跡で介入する従来型の「推論時方策ステアリング（ITPS）」、単純な独立同分布サンプリング（i.i.d.）、および軌道や手先位置で反発させるパーティクル誘導（Particle Guidance: PG）を用意しました。\n\n### V-B Q1: プレビューと選択による意図の実現\n結果は圧倒的でした。COMPASSは全環境で80%以上の成功率（SR）を達成し、最良のベースライン（約34〜48%）の2倍近い性能を示しました。意図進捗率（IP）は0.95を超えており、失敗した場合でもほぼ最終段階まで正しく進んでいます。人間による入力回数は1決定点あたりほぼ1回（エピソード全体で2〜6回）に激減しました。従来のITPSでは、人間が描いた軌跡が方策の学習分布から外れてロボットが停止・振動するOOD脱線が14〜34%も発生していましたが（図 F4 参照）、COMPASSではOOD率を0〜2%に抑え込みました。\n\n### V-C Q2: 提示されるモードの忠実性と設計の妥当性\nMealAssistの分岐点において、提示されたモードの質を人間アノテーターにより評価しました。COMPASSは有効なモード数（4.6個）と低頻度モードの再現率（72%）で最高スコアを記録し、物理的にあり得ない偽モード（Spurious mode）はほぼ排斥しました。単純サンプリングではレアな選択肢が見落とされ、生のアクション空間で反発させる手法では実行不可能な不正動作が多発しました。\n\nまた、アブレーション実験から2つの重要な知見が得られました。(1) 結果予測はノイズ除去後の推定量 $\\hat{\\zeta}_0$ からではなく、ノイズ付きチャンク $\\zeta_k$ から直接予測すべきである（方策ネットワークを介した逆伝播は勾配が荒れて破綻するため）。(2) 反発の基準となるターゲットは、未確定なサンプル同士ではなく、前のパスで完全に確定したクリーンな代表モードを使う必要がある、ということです。\n\n### V-D VRアプリケーションとしての実装\nMeta Quest 3を用いたリアルタイムVRシステムを開発しました。頭部カメラからの点群ストリームを空間に固定表示し、決定点に達するとロボットの手先到達位置に球体が表示されます。操作者がコントローラーでホバーすると動作がプレビューされ、タップするだけで意図通りの作業を完遂できます。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "評価に用いた3つの双腕マニピュレーション課題（BlockStack、MealAssist、SnackPack）のタスク遷移スナップショットです。操作者が心の中に持っているサブタスクの順序や割り当ての意図を、ロボット側が決定点ごとに正しく引き出して実行します。",
+     "caption": "Fig. 3: BlockStack , MealAssist , and SnackPack environments, with snapshots from tasks shown in chronological order from left to right. The sequence of subtasks is fixed by the operator before an episode starts. At run time, COMPASS segments an action chunk to recover those subtasks, with decision points identified in between (Appendix B-C ). An episode is a success when all subtasks are completed in order.",
+     "image": "details/2612.17166/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "従来の軌道ステアリング（ITPS）が失敗する2つの典型例です。(a) 指定した目標点は通過したものの意図と違う箱へ向かってしまうケース、(b) 人間が描いた軌跡が学習データに存在せず、分布外へ脱線して腕が停止・振動してしまうケースを示しています。",
+     "caption": "Fig. 4: Two ways steering fails. Bimanual green/red dots indicate when the guidance is active/expired. (a) The guidance is satisfied and the intent is not: the policy passes through the operator’s point and continues to the wrong outcome. (b) The drawn motion matches no learned behavior. Following it carries the robot into states the policy was not trained on, where its predicted actions collapse toward zero and the arm stalls, jittering in place.",
+     "image": "details/2612.17166/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VI Conclusion and Future Work",
+   "heading_ja": "まとめと今後の展望：ロボットの「できること」を起点とする協調へ",
+   "summary_ja": "COMPASSは、固定された拡散方策から行動モードを発掘し、人間にプレビューして選ばせることで、安全かつ直感的な共有自律を実現しました。今後は、方策に全くない新規動作への対応や、決定点・結果マッピングの自動学習、自然言語による意図伝達との統合が期待されます。",
+   "details_ja": "本研究では、「何をしてほしいか」を尋ねる前に「何ができるか」を示すフィードフォワード型の共有自律システムCOMPASSを提案しました。凍結された拡散方策の重みを変えることなく、結果空間での反発誘導を行うことで、隠れた行動モードを効率的に発見し、VR空間でのワンタップ選択による確実なタスク実行を可能にしました。\n\n一方で、いくつかの限界と今後の課題も挙げられています。第1に、COMPASSは「方策が潜在的にできること」しか提示できないため、学習データに全く存在しない未知の動作が必要になった場合は、人間に直接制御権を戻すハイブリッドな枠組みが必要です。第2に、決定点の検出基準や結果空間の定義が手動設計されておりロボット形態に依存しているため、これらをデータから自己教師ありで学習する拡張が考えられます。第3に、選択肢を言葉で説明したり、人間が音声言語で意図を伝えてマッチングさせたりといった、マルチモーダル対話への発展も有望です。",
+   "figures": []
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "付録：実装の詳細とモード発見のメカニズム解析",
+   "summary_ja": "付録では、正解モードに対する再現率の理論的検証、結果予測器の内部挙動、指数関数的ストライドを持つ長期ホライズン設計、および双腕相対運動に基づく決定点検出の詳細な閾値設定について解説されています。",
+   "details_ja": "### 付録A：真のモードに対する再現率解析\nBlockStackタスクでは4つのブロックのどれを掴むかという4つの正解モードが明確に定義できます。デモデータ中の出現頻度を極端に減らした実験（50デモ中わずか2回しか登場しないブロック）を行ったところ、通常サンプリングでは0.4%の確率でしか出現せず事実上選択不可能でした。しかし、COMPASSは結果空間での反発により、この超低頻度ブロックを約75%の高確率で候補として掘り起こすことに成功しました（図 F7 参照）。\n\nまた、拡散プロセスのどの段階で誘導をかけるべきかを分析したところ、ノイズが多すぎる初期ステップでは不確実性が高く、逆に終盤では方策が特定のモードに収束してしまっています。結果予測器の不確実性が下がりつつ、方策がまだ分岐を決めていない中間ステップ（DDIMのタイムステップ60〜30付近）で反発勾配を与えることが最も効果的であることが分かりました。\n\n### 付録B：実装の詳細と長期チャンク設計\n方策のバックボーンにはDiffusion Transformer（パラメータ数177M）を採用し、観測には頭部および両手首カメラのCLIP ViT-B/16埋め込みを使用しています。結果予測器 $\\varphi_\\phi$ はわずか17.5Mパラメータの小型トランスフォーマーであり、計算負荷は非常に軽微です。\n\n重要な工夫として、行動チャンクの表現があります。通常の均一時間刻みでは分岐点に達する前にチャンクが終わってしまうため、直近の数歩は密に、先に行くほど指数関数的にストライドを広げる可変時間刻み（$\\gamma = 1.5$、全体で32ステップ、実時間5秒先までカバー）を導入しました。これにより、計算コストを抑えつつ数秒先の到達結果（Outcome）を明瞭に分離できるようになっています。決定点の判定には、両手の相対位置姿勢 $T_{LR}$ の並進・回転変化率やグリッパー開閉の閾値を用いて、一連のタスクをCoupled／Leader-Follower／Parallelなどの状態に自動分割しています（図 F10 参照）。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "BlockStackにおける3パスの誘導プロセス（上段）と各ステップの物理量（下段）です。パス1で見つかった代表モード（黒丸）の周囲に反発ペナルティが張られ、パス2、パス3と進むにつれて別の未探索ブロックのモードへと予測結果が押し出されていく様子が視覚化されています。",
+     "caption": "Fig. 7: Guidance on BlockStack at one scene. Top: predicted outcomes of 24 particles at each of the 10 DDIM steps of three passes, projected onto the first two principal axes of the pooled outcomes and colored by step. Crosses mark the four blocks. Filled dots are the representatives at the start of the pass with their radius $r$ neighborhoods, hollow dark markers their positions in the previous pass, and hollow blue markers the final predictions. Bottom: per step quantities in the second pass, means over particles and over 50 scenes with one standard deviation. (a) Predicted uncertainty $\\sigma$ . (b) Kernel gradient at the predicted outcome, which sets the direction of the update. …",
+     "image": "details/2612.17166/F7.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "SnackPackタスク中の双腕相対運動と決定点検出のプロットです。両手間の相対変換 $T_{LR}$ の変化速度、各腕の速度、グリッパー幅の遷移を閾値判定することで、タスクの適切な節目（決定点）が正確に自動抽出されていることが分かります。",
+     "caption": "Fig. 10: Decision points on one SnackPack episode. Top row shows the head camera frame at each decision point. Below, the inter-hand transform, its rates, each arm’s speed, and the gripper widths, with rates and speeds divided by their thresholds so the dashed line marks each threshold. Bands indicate different regimes we identify through the detector.",
+     "image": "details/2612.17166/F10.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "共有自律において「人間に軌道を描かせる」入力形式は分布外脱線（OOD）を誘発しやすいため、「ロボット側が実行可能な結果をプレビューして人間に選ばせる」アプローチが極めて堅牢です。",
+  "拡散方策の多様性向上において、生のアクション軌道ではなく、行動がもたらす「結果空間（Outcome space）」で反発をかけることで、物理的制約を破ることなく安全にモードを発掘できます。",
+  "固定された方策の推論時誘導には、デノイザーを直接逆伝播するのではなく、ノイズ付き入力から結果と不確実性を直接予測する小型補助ネットワークを組み合わせる設計が計算効率・安定性の両面で極めて有効です。",
+  "長手数の行動分岐を捉えるためには、直近は密に、遠くは粗くサンプリングする指数ストライド型の行動チャンク表現が有効に機能します。"
+ ],
+ "limitations_ja": [
+  "事前に模倣学習したデータセットの中に全く含まれていない動作や、方策が潜在的に再現できない未知のタスクには原理的に対応できません。",
+  "決定点を検出するための運動学的ルールや、結果（Outcome）空間の定義がロボットの身体構造や特定の双腕タスクに依存して設計されています。",
+  "提示される候補の中から意図に合うものを選ぶ方式のため、欲しいモードが発掘されなかった場合、その決定点では妥協の選択をするか次の節目でのリカバリに頼る必要があります。"
+ ],
+ "keywords": [
+  "Shared Autonomy",
+  "Diffusion Policy",
+  "Mode Discovery",
+  "Guided Diffusion",
+  "Human-Robot Interaction",
+  "Bimanual Manipulation"
+ ],
+ "id": "2612.17166",
+ "title": "What Can My Robot Do? Revealing Policy Modes through Guided Diffusion for Shared Autonomy",
+ "authors": [
+  "Y. Isabel Liu",
+  "Abraham George",
+  "Dong-Ki Kim",
+  "Rumi Loghmani",
+  "Shayegan Omidshafiei",
+  "Tom Silver",
+  "Mohamed Kari"
+ ],
+ "date": "2026-12-12",
+ "group": "general",
+ "tags": [
+  "teleoperation",
+  "manipulation",
+  "control"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.HC",
+  "cs.LG"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.17166",
+ "pdf_url": "https://arxiv.org/pdf/2612.17166",
+ "summary_ja": "操作者からロボットへの一方通行だった従来の共有自律制御を逆転させ、ロボットが現在文脈で実行可能な行動モードを事前にプレビュー提示するシステムCOMPASSを提案。ガイド付き拡散ポリシーにより多様な操作モードを可視化し、操作者が直感的にモードを選択・誘導できるようにすることで、分布外動作を防ぎ操作成功率を高めた。",
+ "generated": "2026-12-13",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.17166"
+}
