@@ -1,6 +1,310 @@
 {
  "entries": [
   {
+   "date": "2026-12-12",
+   "rank": 0,
+   "id": "2612.17195",
+   "group": "focus",
+   "title": "Model-Based Reinforcement Learning Through Hybrid Transitions",
+   "title_ja": "ハイブリッド遷移を考慮したモデルベース強化学習",
+   "summary_ja": "微分可能シミュレータを用いたモデルベース強化学習において、接触開始時刻の微小なシフトに伴う1次の勾配欠落をハイブリッドシステム理論のサルテーション行列により補正する手法を提案。従来の自動微分が無視していた接触タイミングの変化による不連続性を正確に捉え、接触を伴うロボットタスクのポリシー学習を大幅に改善する。",
+   "summary_en": "This paper addresses a key limitation in first-order model-based reinforcement learning using differentiable simulators, where standard automatic differentiation drops first-order gradient terms by fixing contact transition times. By incorporating the saltation matrix from hybrid systems theory, the proposed method correctly captures the impact of contact timing shifts, enabling more effective and accurate policy optimization for contact-rich robotic tasks.",
+   "authors": [
+    "Noam Smilovich",
+    "Daniel Polani",
+    "Stas Tiomkin"
+   ],
+   "categories": [
+    "cs.RO",
+    "eess.SY"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "simulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17195",
+   "image": "figures/2026-12-12/2612.17195.jpg"
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 1,
+   "id": "2612.17239",
+   "group": "focus",
+   "title": "UpMimic: Unified Physical Grounding of Heterogeneous Motion and Diverse Shapes in Human-Object Interaction",
+   "title_ja": "UpMimic: 人物・物体相互作用における異種モーションと多様な身体形状の統一的物理グラウンディング",
+   "summary_ja": "モーションキャプチャや生成モデル由来の不完全な接触や指の動きを含む相互作用データを、多様な身体形状の物理シミュレーション上で修正・実行する単一ポリシー学習フレームワークを提案。事前学習済み全身コントローラに対象物相対の把持目標と補正機構を統合し、体格差による接触ズレを物理シミュレータ内で修復しながら頑健な全身動作を実現する。",
+   "summary_en": "This paper presents UpMimic, a unified physics-based framework that trains a single shape-conditioned policy to execute heterogeneous human-object interaction references across diverse body shapes while repairing inaccurate contacts and missing finger motions in simulation. By adapting a pretrained whole-body controller with object-relative grasp targets and reference corrections, it achieves physically valid interactions despite embodiment mismatches.",
+   "authors": [
+    "Junyu Zhang",
+    "Sirui Xu",
+    "Margaret Kostyrko",
+    "Xiaohan Zhang",
+    "Shichen Liu",
+    "Kai Xu",
+    "Yu-Xiong Wang",
+    "Liangyan Gui",
+    "Gerard Pons-Moll",
+    "Yuxuan Xue"
+   ],
+   "categories": [
+    "cs.CV"
+   ],
+   "tags": [
+    "humanoid",
+    "reinforcement-learning",
+    "simulation",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17239",
+   "image": "figures/2026-12-12/2612.17239.jpg"
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 2,
+   "id": "2612.17331",
+   "group": "focus",
+   "title": "DexReach: GPU-Accelerated, Task-Driven Whole-Body Grasp and Contact-Aware Motion Generation with Online Safety Filtering",
+   "title_ja": "DexReach: GPU加速・タスク駆動型の全身把持と接触考慮動作生成およびオンライン安全フィルタリング",
+   "summary_ja": "多指ハンドとアームの全身協調において、タスクレンチや摩擦円錐を満たす接触把握と障害物回避動作をGPU上で一括生成・検証するフレームワークを提案。符号付き距離のバッチ計算とアーム逆運動学を統合してアプローチから運搬・配置までの一連の軌道を高速生成し、リアルタイム制御バリア関数による安全性フィルタリングを実現した。",
+   "summary_en": "This paper presents DexReach, a GPU-accelerated framework for task-driven whole-body multi-fingered grasping and contact-aware motion generation. By running batched signed-distance queries, arm inverse kinematics, and posture closure on GPUs, DexReach efficiently generates verified contact and collision-free trajectories from pick to place, coupled with an online safety filter using control barrier functions to ensure robust execution.",
+   "authors": [
+    "Clinton Enwerem",
+    "John S. Baras",
+    "Calin Belta"
+   ],
+   "categories": [
+    "cs.RO",
+    "eess.SY",
+    "math.OC"
+   ],
+   "tags": [
+    "planning",
+    "control",
+    "grasping",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17331",
+   "image": "figures/2026-12-12/2612.17331.jpg"
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 3,
+   "id": "2612.17163",
+   "group": "focus",
+   "title": "TouchMeter: Grounding Robotic Reward Models in Physical Interaction Events",
+   "title_ja": "TouchMeter: 物理的接触イベントに根ざしたロボット向け報酬モデル",
+   "summary_ja": "視覚言語報酬モデルにおいて、従来手法が腕の動きとタスク進捗を混同しやすい課題を解決するため、物理的接触イベントにグラウンディングした進捗推定モデルを提案。384万件の操作記録を用いて接触の節目を明示的に認識するよう学習させ、強化学習の密な報酬付与やデモ軌道のフィルタリング精度を大幅に向上させた。",
+   "summary_en": "This paper presents TouchMeter, an event-aware reward model that grounds instruction-conditioned task progress in physical interaction events, overcoming the tendency of RGB-only models to confuse arm motion with true task advancement. Curated on 3.84M manipulation records, it detects subtle contact milestones and provides dense feedback that significantly improves reinforcement learning, trajectory ranking, and failure detection.",
+   "authors": [
+    "Zijian Wu",
+    "Mazeyu Ji",
+    "Yuelei Li",
+    "Xinglei Yu",
+    "Qiming Qiu",
+    "Zhongyuan Bao",
+    "Shengzhe Gan",
+    "Haowen Gong",
+    "Xun Cao",
+    "Hao Zhu",
+    "Fangneng Zhan"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "manipulation",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17163",
+   "image": "figures/2026-12-12/2612.17163.jpg"
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 4,
+   "id": "2612.17272",
+   "group": "focus",
+   "title": "FACT: Curating Learned Dynamics for MPPI When Most Logs Are Wrong",
+   "title_ja": "FACT: 大多数のログが誤っている状況下でMPPI向け学習ダイナミクスをキュレーションする手法",
+   "summary_ja": "モデル予測経路積分制御（MPPI）において、収集データの過半数が異常な場合に学習モデルが危険な予測をする課題に対処するフレームワークFACTを提案。信頼できる短い失敗軌道をアンカーとし、勾配整合性スコアに基づき実機特性と矛盾するログを自動除去して再学習する。クアッドローター実機データ実験で衝突率を99%から3.1%に激減させた。",
+   "summary_en": "This paper introduces FACT, a data curation framework for MPPI when faulty training logs form a majority. Using a single trusted reference trajectory (such as a known failure) as an attribution anchor, FACT automatically identifies and discards training logs that show opposing gradient alignment with the physical robot. In quadrotor experiments based on real-world flight logs, it drastically reduced the crash rate from 99% to 3.1%.",
+   "authors": [
+    "Apurba Bose",
+    "Soovadeep Bakshi",
+    "Jiachen Li",
+    "Dongmei Chen"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "control",
+    "planning",
+    "sim-to-real",
+    "drone"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17272",
+   "image": null
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 5,
+   "id": "2612.16918",
+   "group": "general",
+   "title": "MiDiVLA: Pretraining Vision-Language-Action Models with Multi-Scale Decoupled Latent Actions from Internet Videos",
+   "title_ja": "MiDiVLA: Web動画からマルチスケール分離潜在行動を用いて事前学習するVLAモデル",
+   "summary_ja": "ロボットの遠隔操作データ不足を解消するため、ラベルのないWeb動画からマルチスケールに分離された潜在行動を自己教師ありで学習するVLA事前学習フレームワークを提案。行動情報が複数スケールに分散することに着目し、最も粗いスケールで明確な位置特定を行うことで、下流のマニピュレーションタスクにおける汎化性能と成功率を向上させた。",
+   "summary_en": "This paper proposes MiDiVLA, a framework for pretraining vision-language-action (VLA) models using multi-scale decoupled latent actions learned from unlabeled Internet videos without teleoperation data. Recognizing that action information spans multiple temporal scales, MiDiVLA constrains coarsest-scale dynamics to extract clear action representations, achieving significant improvements in downstream robotic manipulation tasks.",
+   "authors": [
+    "Weiyu Zhao",
+    "Haozhe Xie",
+    "Shuo Yang",
+    "Sizhe Zhao",
+    "Huan Wang",
+    "Shuigen Wang",
+    "Qinglin Liu",
+    "Chenyang Wang",
+    "Shengping Zhang",
+    "Xiangyang Ji"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.RO"
+   ],
+   "tags": [
+    "vision-language-action",
+    "imitation-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16918",
+   "image": "figures/2026-12-12/2612.16918.jpg"
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 6,
+   "id": "2612.16972",
+   "group": "general",
+   "title": "Think Like Doctor Strange: Marginalizing over Imagined Futures in Latent World-Action Models",
+   "title_ja": "ドクター・ストレンジのように思考する: 潜在ワールド・アクションモデルにおける想像された未来のマージナライズ",
+   "summary_ja": "従来のWorld-Action Modelが単一のサンプリングされた未来予測に依存して誤りに弱い点に着目し、複数の潜在未来をマージナライズして行動を決定するモデルMIRAIを提案。約1400時間の行動ラベルなし動画から事前学習し、テスト時に最小ベイズリスク復号に基づく未来のマージナライゼーションを行うことで高精度なロボット制御を実現した。",
+   "summary_en": "This paper presents MIRAI, a latent world-action model that marginalizes over multiple imagined latent futures to generate robust robot actions, overcoming the fragility of single-future predictions. Pretrained in a self-supervised manner on 1,400 hours of unlabeled video, MIRAI employs test-time Minimum Bayes Risk decoding over diverse imagined futures, achieving superior control performance on manipulation benchmarks.",
+   "authors": [
+    "Jiayi Zhou",
+    "Zuntao Liu",
+    "Xiuying Wang",
+    "Sifeng Shang",
+    "Chenyu Lin",
+    "Kaiyang Zhou"
+   ],
+   "categories": [
+    "cs.CV"
+   ],
+   "tags": [
+    "world-model",
+    "manipulation",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.16972",
+   "image": "figures/2026-12-12/2612.16972.jpg"
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 7,
+   "id": "2612.17166",
+   "group": "general",
+   "title": "What Can My Robot Do? Revealing Policy Modes through Guided Diffusion for Shared Autonomy",
+   "title_ja": "私のロボットは何ができるのか？ ガイド付き拡散を用いた共有自律制御のためのポリシーモードの提示",
+   "summary_ja": "操作者からロボットへの一方通行だった従来の共有自律制御を逆転させ、ロボットが現在文脈で実行可能な行動モードを事前にプレビュー提示するシステムCOMPASSを提案。ガイド付き拡散ポリシーにより多様な操作モードを可視化し、操作者が直感的にモードを選択・誘導できるようにすることで、分布外動作を防ぎ操作成功率を高めた。",
+   "summary_en": "This paper proposes COMPASS, a shared-autonomy framework that inverts the traditional one-way operator-to-robot interface by having the robot first communicate its available action capabilities to the user. Leveraging guided diffusion policies, COMPASS generates previews of distinct candidate behaviors for the current context, enabling operators to intuitively select and guide intended manipulation trajectories while preventing out-of-distribution commands.",
+   "authors": [
+    "Y. Isabel Liu",
+    "Abraham George",
+    "Dong-Ki Kim",
+    "Rumi Loghmani",
+    "Shayegan Omidshafiei",
+    "Tom Silver",
+    "Mohamed Kari"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.HC",
+    "cs.LG"
+   ],
+   "tags": [
+    "teleoperation",
+    "manipulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17166",
+   "image": "figures/2026-12-12/2612.17166.jpg"
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 8,
+   "id": "2612.17206",
+   "group": "general",
+   "title": "Warp Your View, Rethink Your Action: Geometry-Predictive VLA for Fine-Grained UAV Navigation",
+   "title_ja": "視点をワープし行動を再考する: 微細なUAVナビゲーションに向けた幾何予測VLA",
+   "summary_ja": "言語指示に従うドローンの3次元ナビゲーションにおいて、幾何構造の予測と行動改善を統合したWarpGeo-VLAを提案。現在の深度とVLAが提案した動作候補に基づき観測画像を未来の視点へワープさせ、幾何バックボーンで未来の深度と密な幾何マップを予測して行動を再評価することで、大規模な視点変化下でも高精度な空間ナビゲーションを実現した。",
+   "summary_en": "This paper introduces WarpGeo-VLA, an approach for language-guided UAV 3D navigation that couples VLA instruction understanding with geometric prediction and action refinement. By using current depth and candidate actions to warp observed RGB views into predicted future viewpoints, a shared geometric backbone validates spatial constraints, enabling fine-grained aerial navigation under large viewpoint changes.",
+   "authors": [
+    "Le Liu",
+    "Yuhang Yang",
+    "Xuan Gao",
+    "Zefan Tian",
+    "Yiheng Zhang",
+    "Yuteng Ye",
+    "Xueqiang Lv",
+    "Di Xu",
+    "Shizhou Zhang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "vision-language-action",
+    "drone",
+    "navigation",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17206",
+   "image": "figures/2026-12-12/2612.17206.jpg"
+  },
+  {
+   "date": "2026-12-12",
+   "rank": 9,
+   "id": "2612.17071",
+   "group": "general",
+   "title": "DriveVerse: Agentic Driving World Modeling for Generation, Simulation and Evaluation",
+   "title_ja": "DriveVerse: 生成・シミュレーション・評価のためのエージェント型自動運転ワールドモデル",
+   "summary_ja": "外部スクリプトに依存せず、安全上重大なシナリオを自律構築して閉ループ対話を可能にする自動運転ワールドモデルDriveVerseを提案。VLMベースのエージェント、交通実行層、制御可能なマルチビュー動画生成器を統合し、イベント合成と動的アクター制御を結合することで、高忠実度な運転シミュレーションと運転ポリシーの評価環境を提供する。",
+   "summary_en": "This paper presents DriveVerse, an agentic driving world model that autonomously generates safety-critical scenarios and supports closed-loop interaction with driving policies. Integrating VLM-based agents, a traffic execution layer, and a controllable multi-view video diffusion model, DriveVerse couples online event composition with dynamic actor control, providing high-fidelity simulation and benchmark evaluation for autonomous driving.",
+   "authors": [
+    "Tianyi Yang",
+    "Chenjin Wang",
+    "Zexuan Wen",
+    "Tiangang Luo",
+    "Tianle Chen",
+    "Zihan Zhou",
+    "Jun Gao",
+    "Wenzheng Chen"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "autonomous-driving",
+    "world-model",
+    "simulation",
+    "llm-agent"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17071",
+   "image": "figures/2026-12-12/2612.17071.jpg"
+  },
+  {
    "date": "2026-12-11",
    "rank": 0,
    "id": "2612.16279",
