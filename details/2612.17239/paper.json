@@ -1,0 +1,141 @@
+{
+ "title_ja": "UpMimic: 人物・物体相互作用における異種モーションと多様な身体形状の統一的物理グラウンディング",
+ "tldr_ja": "モーションキャプチャや動画復元、テキスト生成から得られるノイズだらけのインタラクション動作を、事前最適化や教師モデルなしに、単一の強化学習ポリシーで物理シミュレーション実行中に自動修復し、未知の体型やヒューマノイドロボットに適応させるフレームワークを提案しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "UpMimicの全体像です。接触エラーや指の動きが欠落した参照動作（左の灰色）を、前処理の全身軌道最適化なしに異なる体型（青色）へリターゲットし、シミュレーション内で接触と指の関節運動を修復します。未知の物体やUnitree G1ヒューマノイドロボットへの適用も実現しています。",
+  "caption": "Figure 1 : One policy for heterogeneous interactions across body shapes. From left to right: UpMimic transfers imperfect references (grey) to different target bodies (blue, alongside skinned outputs), repairing contact errors and completing finger articulation; executes interactions with diverse objects; and adapts different bodies to the same reference object motion. A separately trained policy applies the same formulation to the Unitree G1 humanoid (right).",
+  "image": "details/2612.17239/F1.jpg"
+ },
+ "overview_ja": "モーションキャプチャや単眼動画からの姿勢復元、拡散モデルなどの生成AIから得られる人間と物体のインタラクション（HOI: Human-Object Interaction）データは、ロボティクスやアニメーションの学習源として非常に有望です。しかし、これらの動作データは接触の貫通や滑り、指の動きの欠落といった欠陥を多く含んでいます。さらに、手足の長さが異なる別の体型にポーズをそのまま適用すると、手が物体に届かなかったりめり込んだりして、物理的な実行が破綻してしまいます。\n\n既存手法では、被験者ごとに別々の「教師ポリシー」を学習させたり、体型ごとに時間のかかる運動学的軌道最適化を行ったりしてこのギャップを埋めていました。これに対し著者らは、「事前に軌道を修正するのではなく、物理シミュレーションの中で動きながらリアルタイムに接触とリーチを修復すれば、たった1つのポリシーで多様な体型と不揃いな動作源をカバーできるのではないか」と考え、フレームワーク『UpMimic』を開発しました。\n\nUpMimicでは、事前学習済みの全身コントローラに相互作用特徴量を注入しつつ、物体幾何から合成した「物体相対の把持目標（Grasp Seeds）」を手先に与えます。さらに、接触状態から始まる動作を安定して開始させる学習型の準備フェーズ「Pretrack」を導入しました。大規模な複数データセットで学習した結果、単一のポリシーでありながら、未見の体型（身長1.5〜1.9m）や未知の動画復元動作、テキスト生成動作に対しても極めて高い成功率で物理シミュレーションを完遂できることを示しました。",
+ "contributions_ja": [
+  "被験者固有の教師モデルや体型ごとの事前の全身軌道最適化を必要とせず、単一のポリシーで多様な参照動作を異なる体型へ物理的にリターゲット・修復する統一フレームワークを提案した点。",
+  "事前学習済み全身追従コントローラに対し、有界な残差補正と物体幾何に基づく物体相対の把持誘導（Grasp Guidance）を組み合わせた適応アーキテクチャを設計した点。",
+  "初期接触の破綻を防ぐため、物理的に安定な接触状態を形成してから追従へ移行する準備フェーズ「Pretrack」を導入し、追従報酬と一体で強化学習させた点。",
+  "未見の体型、未見のテキスト生成動作、未学習の物体を含む動画復元動作において高いゼロショット汎化を実証し、さらにUnitree G1ヒューマノイドへの適用性も示した点。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ体型が変わるとインタラクションの物理実行は破綻するのか",
+   "summary_ja": "キャプチャや生成によるHOI動作は接触の誤差や指の欠落を含み、体型変更によってリーチの不整合がさらに悪化します。UpMimicは事前最適化を行わず、単一の物理ポリシーがシミュレーション中に直接エラーを修復して実行する統一アプローチを提案します。",
+   "details_ja": "人間と物体のインタラクション（HOI）動作は、アニメーションだけでなくロボットのスキル学習にとっても極めて貴重なデータです。しかし、既存のキャプチャデータや動画復元データ、生成AIによる動作には、足の滑りや物体のめり込み、手の接触ズレ、そして指の関節運動が記録されていないといった問題がつきまといます。しかも、それらの動作はキャプチャされた特定の被験者の骨格に強く依存しています。\n\n体型が変わると幾何学的なリーチ（手の届く範囲）だけでなく運動力学も変わります。同じ関節角度を順運動学（FK: Forward Kinematics）で再生しただけでも、背の低いキャラクタでは手が物体に届かず空を切り、背の高いキャラクタでは深くめり込んでしまいます。参照動作を愚直に追従しすぎると入力のエラーをそのまま引きずり、逆に自由に崩しすぎると元のインタラクションの意味が失われてしまいます。\n\n既存のInterMimicのような手法では、まず被験者ごとに別々の物理教師ポリシーを学習させて動作を修正し、それを単一の学生モデルに蒸留するという複雑な多段パイプラインを採用していました。また、事前に運動学的なメッシュ最適化で軌道を修正する手法もありますが、新しい体型ごとに重い計算が必要です。\n\n著者らは、「被験者ごとの教師モデルや、体型ごとの全身軌道最適化を一切使わず、たったひとつのポリシーで多様な参照動作と体型の適応を両立できないか？」と問いかけました。そして、事前学習済みの全身トラッカーを相互作用特徴で適応させ、物体幾何から自動生成した把持誘導に従わせることで、シミュレーション実行中にリアルタイムで動作を修復・完遂する『UpMimic』を提案しました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "既存手法の限界とUpMimicの立ち位置",
+   "summary_ja": "物理ベースの動作追従、体型適応、HOIリターゲティングの先行研究を概観します。従来は運動学的修正と物理実行が分断されていたり教師モデルが必要でしたが、UpMimicはこれらを単一ポリシーのシミュレーション実行に一本化しました。",
+   "details_ja": "### 物理ベースのインタラクション制御\nDeepMimicやPHCといった研究は、強化学習によってキャラクタに強健な全身追従スキルを獲得させました。これをHOIに拡張したPhysHOIやInterMimic、InterMimicGenなどが登場しましたが、InterMimicでは被験者ごとに個別の教師モデルを学習させて軌道を物理修正し、それを共通の学生ポリシーに蒸留するという手順を踏んでいました。UpMimicはこうした教師モデルを全廃し、ノイズを含んだ動作データセット群をそのままプールして直接強化学習を行います。\n\n### 体型適応とインタラクション・リターゲティング\n体型変化に対応するコントローラは物体なし動作では研究されていましたが、インタラクションが絡むと一気に難しくなります。OmniRetargetやDexWeave、UMR、ReCHOIRといった既存のリターゲティング手法は、まず運動学的な最適化を行って幾何学的関係を保った参照軌道を作り、その後に物理実行を行うという2段階のアプローチをとっていました。これに対してUpMimicは、参照関節角を目標体型に順運動学（FK）でそのまま流し込み、物理シミュレーションの中でポリシー自体が接触ズレを吸収・修復するという、運動学と物理実行の統合を果たしています。\n\n### インタラクションデータの復元と生成\n近年、InterActのように異種データセットを統合・標準化する試みや、単眼動画からのHOI復元（FORM-HOIなど）、テキストからの動作生成（LIGHTなど）が急速に発展しています。しかし、これらは物理的な整合性や指の動作を欠いていることが多いため、UpMimicのような物理グラウンディング（物理法則に基づいた着地・補正）の重要性が一層高まっています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "シミュレーション内で修復する：UpMimicのアーキテクチャと学習機構",
+   "summary_ja": "FK再生による誤差を、事前学習済みコントローラの有界残差補正と把持誘導で修復します。さらに、接触開始時の破綻を防ぐ「Pretrack」フェーズを導入し、準備から追従までを一連のエピソードとして強化学習します。",
+   "details_ja": "### 3.1 問題設定\n目標体型 $\\boldsymbol{\\beta}$（SMPL-Xの体型係数16次元と性別）と参照動作が与えられたとき、ポリシーはシミュレーション上でキャラクタと物体の協調運動を生成します。事前の全身最適化は行わず、参照の関節回転とルート位置を目標体型へ順運動学（FK）で素直に流し込みます。参照データの指の動きは信用できないため破棄します。\n\n### 3.2 事前学習済み全身コントローラの適応\nバランス維持と物体操作をゼロから同時に探索するのは困難です。そこで、大規模動作データAMASSで事前学習した体型条件付きトラッカー（PHCベース）を初期値として利用します。全身・物体・両手の観測をエンコードして得た特徴量 $z_t$ を使い、既存コントローラの最終隠れ層に残差アダプタ $A_\\theta$ で特徴を注入します。さらに、把持ウィンドウ付近でのみ働くヘッド $B_\\theta$ が、上半身13リンクの目標ポーズに有界な補正 $\\Delta r$ を加えます。追従報酬自体は元の未補正参照 $r$ に対して計算されるため、意図された動作から逸脱しすぎることが防がれます。指のPD目標角度は、専用のハンドヘッドが独立して出力します。\n\n### 3.3 接触ガイダンス（Grasp Guidance）\n指の動きを補完し、体型による手の位置ズレを解消するため、物体の幾何形状から「把持シード（Grasp Seed）」を事前計算しておきます。これは物体のローカル座標系で定義された手首ポーズと指の関節配置であり、体型に依存せず共有されます。ポリシーは手首と指先をこのシードに近づける報酬と、物体の接触領域（Contact Region）に指の腹を触れさせる報酬によって誘導され、自然で機能的な把持を自律的に獲得します。\n\n### 3.4 Pretrack：安定した接触の立ち上げ\n動作の最初から接触があるフレームでエピソードを開始すると、別体型向けの手の位置が物体に深く貫通したり離れたりして、開始直後に吹き飛ぶ現象が起きます。そこで導入されたのが「Pretrack」フェーズです。参照動作の時間を一時停止し、物体に仮想的な安定化トルクをかけながら、ポリシー自身に手を把持シードへ運ばせて正しい接触を作らせます。Pretrackとそれに続く追従は1つのエピソードとして扱われるため、後の追従報酬がPretrackの行動にもバックプロパゲーションされ、「次の動作が追従しやすい安定した初期状態」を作るよう学習されます。\n\n### 3.5 報酬と正則化\n全身追従や物体追従の基本報酬に加え、関節が不自然に曲がるのを防ぐ正則化を導入しています。特にデータセットの可動域から外れた回転を線形に罰する関節域プライアや、関節の自然な動かしやすさに応じて追従の厳しさを変える正規化回転項により、膝の過伸展（逆関節のような伸び）や肩の不自然なねじれを抑制します。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "UpMimicの全体フレームワークです。参照動作 $r$ は目標体型 $\\boldsymbol{\\beta}$ 上でそのままFK再生され、前処理で物体相対の把持シード $g$ が作られます。共通ポリシーが事前学習済みコントローラを適応させ、接触から始まる動作ではPretrackフェーズによって物理的に妥当な接触を形成してから追従へ入ります。",
+     "caption": "Figure 2 : Overview of UpMimic. Reference motion $r$ is replayed on target shape $\\beta$ through forward kinematics, while object-relative grasp seeds $g$ are synthesized in preprocessing. A shared policy combines reference, shape, grasp guidance, and simulated-state information to adapt a pretrained body controller and predict finger targets. For episodes starting in contact, pretrack holds the reference while the policy establishes contact; tracking continues from the reached physical state. Bottom right: simulated and skinned rollouts on diverse bodies.",
+     "image": "details/2612.17239/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "未知の体型・未知の物体・生成動作へのゼロショット適応と性能検証",
+   "summary_ja": "6つのHOIデータセットで学習した単一ポリシーを、未見の体型5種や未見のテキスト生成・動画復元データで評価しました。InterMimicを大きく上回る成功率を達成し、接触エラーの劇的な削減とUnitree G1ロボットへの適用を確認しました。",
+   "details_ja": "### 4.1 実験設定\nInterActで統合された6データセットとHiPHIを合わせた計13,549動作・157物体で学習を行いました。評価には学習に含まれない5つの体型（身長パーセンタイル5%〜95%、約1.55m〜1.88m）を用い、8回の試行で1回でも追従・接触を維持して完遂できた割合（Succ@8）と、全身関節誤差 $E_h$、物体誤差 $E_o$ で評価します。\n\n### 4.2 汎化性能と接触修復\n単一のUpMimicポリシーは、未見の体型に対してテスト用キャプチャ動作で90.1%のSucc@8を達成しました。さらに、学習で一切使っていないテキスト生成動作（LIGHT）に対して89.7%、未知の物体を含む動画復元動作（FORM-HOI）に対しても70.0%という極めて高いゼロショット適応率を記録しました（表1）。\nFK再生直後の入力参照とポリシー実行後を比べると、手と物体の5cm以上の隙間は33.8%から7.9%へ激減し、2cm以上のめり込みも5.9%から1.6%へ低減しました。体型による入力のバラつきが、シミュレーション実行によって均一に修復されていることが分かります。\nさらに別形態への展開として、Unitree G1ヒューマノイド（Inspire手先）向けに同一の枠組みで学習したところ、テスト動作で91.2%、動画復元動作で73.9%の成功率を達成しました。\n\n### 4.3 InterMimicとの比較\nOMOMOデータセットにおいて、被験者ごとの教師モデルを用いる従来手法InterMimicと比較しました（表2）。InterMimicの学生モデルが元参照で38.1%、教師修正後参照で84.5%の成功率にとどまる中、UpMimicは教師モデルを介さず元参照のみで学習しているにもかかわらず、元参照で98.1%、修正後参照で100.0%という圧倒的な追従成功率を記録しました。\n\n### 4.4 アブレーション研究\n各コンポーネントを外した検証（表3、表4）から以下の点が明らかになりました：\n- **接触ガイダンスの削除**: テスト成功率は90.1%から75.5%へ、動画復元動作では70.0%から44.2%へと大きく低下し、物体相対の把持誘導が必須であることが示されました。\n- **Pretrackの役割**: Pretrackを排除すると、開始直後のめり込み率が1.0%から23.7%に跳ね上がり、最初の1秒間での物体ジャーク（加速度の変化率）が491から1,063 $\\mathrm{m/s^3}$ に倍増しました。物体が激しく吹き飛ぶのを防ぐために不可欠です。\n- **関節正則化**: 統計的可動域からの逸脱を $31.0^\\circ$ から $2.6^\\circ$ に抑え、膝の逆折れや肩の不自然な歪みをきれいに解消しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "未知の動作源、未知の物体、未見の体型に対するゼロショット実行結果です。上段は動画復元（FORM-HOI）による未見物体とのインタラクション、下段はテキストから生成された動作の実行です。単一のポリシーが身長の異なるキャラクタ（色の濃さで表現）で安定して動作させています。",
+     "caption": "Figure 3 : Zero-shot execution across motion sources, objects, and body shapes. Top: video-reconstructed FORM-HOI references with unseen objects, shown beside source video frames. Bottom: text-generated references with training objects, accompanied by their text prompts. Neither motion source is used for policy training. The same policy executes these references on unseen bodies; darker blue indicates taller bodies, and lighter temporal copies indicate earlier moments.",
+     "image": "details/2612.17239/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "体型依存の接触エラーの修復例です。参照動作（左）を異なる身長（1.53m〜1.88m）にFK再生すると手が浮いたりめり込んだりしますが（中央）、UpMimic（右）は全身と手先の運動を適応させて適切に物体を保持・操作しています。",
+     "caption": "Figure 4 : Repairing interaction errors across body shapes. A reference (left) is replayed through forward kinematics on four unseen bodies of 1.53, 1.66, 1.79, and 1.88 m (middle), then executed by UpMimic (right). Body-dependent reach errors leave hands separated from or penetrating the table (top) and box (bottom). The policy adapts body and hand motion to establish contact while tracking the reference object motion.",
+     "image": "details/2612.17239/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "体型ごとの接触修復率と実行成功率のグラフです。上段と中段に示すように、FK入力で見られた5cm以上の隙間や2cm以上の貫通が、UpMimicによってどの体型でも均一に低い水準へ抑え込まれ、下段の通り安定した成功率を維持しています。",
+     "caption": "Figure 5 : Contact repair and execution success across bodies. Five training-pool bodies and five unseen bodies are ordered by height. Top: percentage of reference-contact frames with a palm–object gap above 5 cm. Middle: percentage with palm or forearm penetration above 2 cm. Measurements compare FK-replayed inputs with simulated rollouts using identical collision geometry. Bottom: Succ@8 on each evaluation set.",
+     "image": "details/2612.17239/F5.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "Pretrackによる開始時アーティファクトの抑制効果です。Pretrackがない場合（上段）、初期の接触ズレや貫通の衝撃でディスプレイが倒れたり箱が急回転したりしますが、Pretrackあり（下段）では滑らかに把持が成立して安定した追従に移れています。",
+     "caption": "Figure 7 : Pretrack reduces initialization artifacts. The first 0.5 s of tracking on bodies of 1.55 m (left) and 1.79 m (right), without and with pretrack. Without preparation, a missed hand contact and distorted foot pose accompany monitor tipping (left), while initial hand penetration causes abrupt box rotation (right). Pretrack establishes contact before tracking, reducing these transients in the shown examples. Circles highlight the initialization errors and resulting object motion.",
+     "image": "details/2612.17239/F7.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "関節正則化の有無による姿勢の違いです。正則化がない場合（中央）、物体を持とうとするあまり肩の異常なねじれや膝の過伸展（赤丸）が発生しますが、UpMimicの正則化（右）により自然な関節配置が保たれます。",
+     "caption": "Figure 8 : Joint regularization improves articulation. The same reference (grey) is executed on two unseen bodies of 1.59 and 1.84 m, without joint regularization and with the full method. Circles highlight shoulder and upper-arm distortions and knee hyperextension in the unregularized rollouts. Each pair shows the shorter body on the left and the taller body on the right.",
+     "image": "details/2612.17239/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "UpMimicは、単一の物理ポリシーによって不揃いなHOI参照動作を多様な体型へとリターゲット・修復する新しいパラダイムを確立しました。ロボットの形態差を跨ぐ直接転移が今後の課題です。",
+   "details_ja": "UpMimicは、事前学習済みコントローラの適応、物体相対の把持ガイダンス、そして学習型準備フェーズ「Pretrack」を統合することで、被験者ごとの教師モデルや体型ごとの事前の全身最適化を行わずに、多様なHOIデータを物理的に修復・実行できることを証明しました。\n\n本研究の成果により、ネット上の動画から復元したノイズ混じりの動作や、LLM・拡散モデルが生成した荒削りな動作データを、多様な体型のキャラクタやヒューマノイドロボットの物理スキルとして再利用する道が大きく拓かれました。\n\n**限界と今後の課題:**\nUnitree G1での実験は同一フレームワークの別体構造への有効性を示したものの、ポリシー自体は個別に再学習しており、人間からロボットへのゼロショット直接転移ではありません。手先の幾何構造や関節構成が全く異なる異種ロボット間でも単一ポリシーで把持・操作を共通化できるようにすることが、次なる重要なステップです。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「事前に完璧な軌道へ最適化する」のではなく、「物理シミュレーション内でポリシーに残差補正と把持誘導を与えて修復させる」アプローチが極めて有効にスケールする。",
+  "信用できない参照データの指関節角度を思い切って捨て、物体幾何から合成した物体相対の把持シード（Grasp Seed）を手先の目標に据える設計が接触成立の鍵を握る。",
+  "接触状態から始まる動作では、参照を一時停止して安定接触を作る準備フェーズ「Pretrack」を挟み、追従報酬を逆伝播させることで、開始時の発散や吹き飛びを劇的に抑制できる。"
+ ],
+ "limitations_ja": [
+  "Unitree G1ヒューマノイドへの適用は別々に再学習させたモデルで行われており、人間用ポリシーがそのままロボットへゼロショット転移できるわけではない。",
+  "物体が宙に浮いている、支えのない家具の上に置かれているなど、物理シミュレータ上でそもそも成立し得ない破綻した参照データはフィルタリングで除外する必要がある。",
+  "把持シードの事前合成（DexGraspNetベースの最適化）が前処理として必要であり、完全なエンドツーエンドのリアルタイム把持生成ではない。"
+ ],
+ "keywords": [
+  "Human-Object Interaction",
+  "Physics-based Character Control",
+  "Motion Retargeting",
+  "Reinforcement Learning",
+  "Humanoid Robots"
+ ],
+ "id": "2612.17239",
+ "title": "UpMimic: Unified Physical Grounding of Heterogeneous Motion and Diverse Shapes in Human-Object Interaction",
+ "authors": [
+  "Junyu Zhang",
+  "Sirui Xu",
+  "Margaret Kostyrko",
+  "Xiaohan Zhang",
+  "Shichen Liu",
+  "Kai Xu",
+  "Yu-Xiong Wang",
+  "Liangyan Gui",
+  "Gerard Pons-Moll",
+  "Yuxuan Xue"
+ ],
+ "date": "2026-12-12",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "reinforcement-learning",
+  "simulation",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.17239",
+ "pdf_url": "https://arxiv.org/pdf/2612.17239",
+ "summary_ja": "モーションキャプチャや生成モデル由来の不完全な接触や指の動きを含む相互作用データを、多様な身体形状の物理シミュレーション上で修正・実行する単一ポリシー学習フレームワークを提案。事前学習済み全身コントローラに対象物相対の把持目標と補正機構を統合し、体格差による接触ズレを物理シミュレータ内で修復しながら頑健な全身動作を実現する。",
+ "generated": "2026-12-13",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.17239"
+}
