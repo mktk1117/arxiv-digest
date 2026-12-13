@@ -1,0 +1,152 @@
+{
+ "title_ja": "TouchMeter: 物理的接触イベントに根ざしたロボット向け報酬モデル",
+ "tldr_ja": "腕の動きとタスクの真の進捗を混同しがちだった従来の視覚言語報酬モデルに対し、触覚変化やグリッパ開閉から抽出した物理インタラクションイベントを学習に組み込むことで、RGB画像のみの推論時でも極めて正確な進捗評価と頑健な方策改善を可能にしました。",
+ "hero_figure": {
+  "key": "F4",
+  "caption_ja": "TouchMeterの全体構造です。(a) 視覚・光学触覚・グリッパ状態を事前学習して物理接触トークンを出力するTactile Bridge Encoder（TBE）と、(b) それを因果的マルチモーダルLLMに統合してタスク進捗（P）、イベント位置（K）、次回イベントまでの秒数（D）を同時予測する構造を示しています。",
+  "caption": "Figure 4: TouchMeter architecture: multimodal interaction encoding coupled with event-aware reward prediction. (a) The Tactile Bridge Encoder (TBE) fuses available visual , tactile , and gripper-state streams into compact interaction tokens under five multitask objectives (masked reconstruction, physical readout, action classification, semantic alignment, and future prediction). (b) TouchMeter feeds the task instruction, visual observation history, and projected frozen TBE tokens into a causal Qwen3.5-4B backbone (shown schematically for one step; in practice, TBE tokens and query tokens are interleaved after each of the eight visual frames). …",
+  "image": "details/2612.17163/F4.jpg"
+ },
+ "overview_ja": "ロボットが自然言語の指示に従って作業を進める際、手動で報酬関数を作り込む代わりに、カメラ画像からタスクの達成度（進捗）を推定する「報酬モデル」が注目されています。しかし、これまでの視覚言語報酬モデルには大きな落とし穴がありました。それは、動画全体の時間経過や最終的な成功・失敗という大雑把なラベルだけで学習していたため、「アームが動いているだけで作業が進んでいると錯覚する」という問題です。その結果、空振りの把持や対象物の滑り落としが起きても進捗を高めに評価してしまったり、接触時の微小な変化を見逃したりしていました。\n\nそこで著者らは、操作の本質は「接触」「把持」「解放」「滑り」といった離散的な物理インタラクションイベントにある点に着目し、TouchMeterを提案しました。まず、384万件の操作動画と530万件のマルチモーダル窓からなる大規模コーパスを構築し、光学式触覚センサの変形やグリッパ開閉遷移から物理イベントのキーフレームを一貫して抽出するパイプラインを確立しました。さらに、触覚・視覚・グリッパ状態を部分集合で事前学習する「Tactile Bridge Encoder（TBE）」を開発し、テスト時に触覚センサがないカメラ画像のみの環境でも、接触力学を反映した表現を活用できるようにしました。\n\n実験では、触覚表現ベンチマークでの最高精度達成に加え、カメラ画像のみで評価するRBM-EVALでも既存の4B・8Bモデルを上回る進捗順序相関（OOD VOC-last 0.95）と品質順位付け（Kendall's $\\tau_a$ 0.74）を達成しました。さらに、強化学習によるポリシー改善でも明確な性能向上を確認し、物理イベントに基づくグラウンディングの有効性を実証しています。",
+ "contributions_ja": [
+  "光学式触覚センサの変形とグリッパ開閉遷移を統一的に扱い、センサ構成の違いを吸収して150万件の物理イベントを抽出した大規模データセット「TouchMeterコーパス」の構築",
+  "視覚・触覚・グリッパ状態の任意の部分集合で事前学習を行い、RGB画像のみの推論時にも接触物理の潜在表現を転送できるTactile Bridge Encoder（TBE）の提案",
+  "タスク進捗率（P）、接触キーフレーム確率（K）、次回イベントまでの秒数カウントダウン（D）、構造化言語解析を統合した因果的マルチヘッド報酬モデルの提案",
+  "視覚のみの進捗推定ベンチマーク（RBM-EVAL）や言語接地性、LIBERO・UniVTACでのオフライン/オンライン強化学習による方策改善におけるSOTAの達成"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ既存の報酬モデルは「空振り」と「進捗」を見誤るのか",
+   "summary_ja": "従来の視覚報酬モデルは大雑把な時間経過や成功ラベルに頼っていたため、腕が動いているだけで進捗が進んだと勘違いする問題がありました。TouchMeterは、触覚変化やグリッパ遷移から抽出した物理インタラクションイベントにタスク進捗を接地させることで、この問題を解決します。",
+   "details_ja": "ロボットが自律的にスキルを獲得する強化学習や軌道の順位付けでは、現在の状態からタスクの進捗度を連続的に評価する報酬モデルが不可欠です。近年は大規模マルチモーダル言語モデル（MLLM）を活用した研究が進んでいますが、従来のモデルは動画の再生時間や最終的な成否といった粗いラベルに頼って学習されていました。\n\nここがポイントなのですが、物理的な操作タスクの本質は「接触の開始」「把持の完了」「配置と解放」「滑り」といった離散的な相互作用イベントの連続です。これらを直接教師データとして与えられていない従来の視覚のみのモデルは、アームが目標に向かって空振りをしているアプローチ動作と、実際に物体を操作して前進している動作を区別できませんでした。そのため、掴み損ねたり落としたりしても進捗スコアが高止まりする欠陥がありました。\n\n一方、触覚センサを用いれば確実な接触を捉えられますが、実世界のロボットすべてに光学触覚センサが備わっているわけではありません。多くの実機や既存ベンチマークはRGBカメラのみです。そこでTouchMeterは、触覚データとグリッパ開閉データを共通のイベント構造に橋渡しする仕組みを開発し、テスト時にカメラ画像しか使えない環境であっても、物理接触のダイナミクスを反映できる報酬モデルを実現しました。",
+   "figures": []
+  },
+  {
+   "heading": "2 TouchMeter Dataset and Event Supervision",
+   "heading_ja": "触覚とグリッパを繋ぐ：150万件の物理イベント抽出パイプライン",
+   "summary_ja": "光学触覚とロボット操作動画を統合した384万件のコーパスを構築しました。触覚センサがある場合はエラストマーの変形から、ない場合はグリッパ開閉の遷移から共通の物理イベントキーフレームを自動抽出し、欠損センサを「接触なし」と誤認させないマスク機構を導入しています。",
+   "details_ja": "### コーパスの規模とマルチモーダル構成\n既存のロボット報酬データセットはRGB動画のみで、触覚や同期されたテレメトリ、正確な接触タイムスタンプを欠いていました。著者らは、20種類の操作動画コーパス（実ロボット、シミュレーション、一人称視点の手作業、視覚触覚データ）と12種類の光学式触覚データセットを統合し、TBE事前学習用の530万マルチモーダル窓、およびTouchMeter学習用の384万レコードからなるデータセットを構築しました。\n\n重要なのはセンサの有無の扱い方です。実世界のデータセットは機体ごとにセンサ構成が大きく異なります。TouchMeterでは、各系列で有効なセンサとイベント被覆マスクを独立して追跡します。触覚やグリッパのない動画でも視覚的な進捗や言語の教師データとして活用しつつ、センサ欠損を「物理イベントが起きなかった」という負例として扱わないように設計されています。\n\n### 共通インタラクションイベントの構築手法\nセンサ仕様が異なるデータを横断して共通のイベントキーフレーム $\\mathcal{E}_{\\mathrm{int}}$ を抽出するため、2系統のパイプラインを用意しました。\n- **光学触覚経路**: 触覚ストリームがある場合、YUV色空間における前後の正規化フレーム間絶対差分を計算し、センサごとの閾値とヒステリシス、最小時間間隔フィルタを適用して接触変形の発生点を特定します。\n- **グリッパ開閉プロキシ経路**: 触覚がない場合、機体ごとに異なる開閉幅を0（全閉）から1（全開）に正規化し、ヒステリシス閾値を用いて開閉状態の遷移タイミングを検出します。\n\nここで極めて重要なのは、「物理イベントの発生」と「タスクの成否（意味論）」を完全に切り離している点です。空振りのグリッパ閉じや誤って落とした瞬間であっても、物理的な状態変化として正しくイベントタイムスタンプを記録します。それが指示されたタスクに沿った前進なのかは、後段のMLLMが文脈から判断します。\n\n### 構造化動画アノテーション\n進捗予測が単なる腕の動きの追従に陥らないよう、Qwen3.7-Flashを用いて動画ごとに「中核タスク」「プロット要約」「カメラ・制約条件」に加え、指示文と一致しているかを示す[Match]、達成できたかを示す[Success]の5項目を付与しています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "TouchMeterデータセットの概要です。(a) 20の操作動画ソースと12の触覚ソースの構成、(b) 触覚変形 $\\Delta_t$ とグリッパ開閉 $q_t$ からイベントキーフレームを抽出する共通パイプライン、(c) 構造化動画記述、(d, e) 384万件の規模と動画長分布を示しています。",
+     "caption": "Figure 2: Overview of the TouchMeter dataset. (a) Composition of 20 manipulation video corpora across four domains and 12 optical tactile streams for TBE pretraining, where four visuo-tactile datasets contribute RGB streams to the video view and tactile streams to the tactile view, paired with representative domain and sensor views. (b) Example interaction keyframes extracted from optical tactile deformation ( $\\Delta_{t}$ ) and normalized gripper-aperture hysteresis ( $q_{t}$ ) across 1.50M event-indexed records. (c) Structured video descriptions generated via Qwen3.7-Flash across 3.84M records, pairing ordered sub-steps with orthogonal instruction-match and task-success labels. …",
+     "image": "details/2612.17163/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "3 TouchMeter Architecture and Training",
+   "heading_ja": "TBEと3つの予測ヘッド：触覚知識をRGB推論へと橋渡しする",
+   "summary_ja": "視覚・触覚・グリッパ状態を部分集合学習したTactile Bridge Encoder（TBE）のトークンを、因果的Qwen3.5-4Bに注入します。タスク進捗率（P）、キーフレーム確率（K）、次回イベントまでの秒数カウントダウン（D）を同時予測するマルチタスク学習を行います。",
+   "details_ja": "### 3.1 Tactile Bridge Encoder（TBE）\nTBEの目的は、外部カメラからは見えない微小な滑りや接触力の立ち上がりを捉えつつ、触覚センサがない環境でも機能する表現を作ることです。視覚フレームと差分触覚クリップを個別のViT-B/16で符号化し、グリッパ状態をMLPで埋め込んだ後、軽量なTransformerで融合します。\n\n学習時には、利用可能なモダリティの部分集合（触覚のみ、視覚＋グリッパなど）をランダムに与えるモダリティ・サブセット学習を採用しました。さらに、75%空間チューブマスキングによる触覚再構成 $\\mathcal{L}_{\\mathrm{rec}}$、3軸接触力予測 $\\mathcal{L}_{\\mathrm{phys}}$、接触アクション分類 $\\mathcal{L}_{\\mathrm{act}}$、画像テキストとの対照学習 $\\mathcal{L}_{\\mathrm{sem}}$、未来の触覚予測 $\\mathcal{L}_{\\mathrm{future}}$ という5つの物理タスクを課します。これにより、TBEの視覚ブランチ自体が静的な見た目だけでなく「接触の力学」を意識した時空間特徴を獲得するため、RGB画像のみの推論時でも強力な手がかりとなります。\n\n### 3.2 イベント認識型タスク進捗推定\nTouchMeterは、固定したTBEトークンをQwen3.5-4Bバックボーンの視覚トークン直後に挿入します。各フレームの後に3つの学習可能クエリートークン $\\langle\\mathrm{P}\\rangle, \\langle\\mathrm{K}\\rangle, \\langle\\mathrm{D}\\rangle$ を配置し、過去の文脈のみを因果的に参照させます。\n- **タスク進捗率（P）**: 成功軌道に対しては正規化時間をターゲットとし、256ビンのTwo-hot交差エントロピーで0〜1の連続値を予測します。失敗軌道には線形増加ターゲットを与えず、無駄な動きで進捗が上がらないよう抑制します。\n- **キーフレーム局在化（K）**: 抽出した物理イベントキーフレームおよび直後フレームで1、それ以外で0となるバイナリ交差エントロピー $\\mathcal{L}_K$ で学習し、接触の瞬間を特定します。\n- **次回イベントまでのカウントダウン（D）**: 次の物理イベントまでの残り時間 $d_t^* = \\min_{\\tau \\in \\mathcal{E}_{\\mathrm{int}}, \\tau > t}(\\tau - t)$ を秒単位で予測します。$\\log(1+d_t^*)$ に対するSmooth L1損失 $\\mathcal{L}_D$ で回帰し、イベント間を鋸歯（ノコギリ）状の連続的な時間勾配で滑らかに整流します。\n\nこれらに加え、4バッチに1回の頻度で構造化動画解析の言語生成損失 $\\mathcal{L}_{\\mathrm{lang}}$ を同時に最適化します。\n\n### 3.3 学習プロトコルとイベント認識型サンプリング\n長い動画から均等に8フレームを間引くと一瞬の接触イベントを見落としやすくなります。そこで、抽出したイベントキーフレームの近傍にサンプリング点を吸着させる「イベント認識型スナップ」を導入しました。さらに、時間の巻き戻し・反転・シャッフルなどの時間軸拡張や、20%の確率で無関係な指示文をあてがう負例学習を行い、指示文への厳密な感度を叩き込んでいます。",
+   "figures": []
+  },
+  {
+   "heading": "4 Benchmark Evaluations and Policy Improvement",
+   "heading_ja": "RGBのみの推論でも4B・8Bモデルを圧倒、強化学習の成功率も急上昇",
+   "summary_ja": "TBE単体で触覚知覚の5指標すべてを制覇し、TouchMeter全体ではRGBのみのRBM-EVALでVOC-last 0.95、Kendall's $\\tau_a$ 0.74と最高性能を記録しました。指示文マッチングやLIBERO・UniVTACの方策改善でも他モデルを大きく引き離しました。",
+   "details_ja": "### 4.1 接触表現の評価\nまず、事前学習されたTBEを凍結した状態で触覚知覚ベンチマーク（Touch and Go, TacBench, ToucHD）を評価しました。表3に示す通り、TBEは材料認識精度で従来最善のAnyTouch 2を6.92ポイント上回る82.55%、DIGIT滑り検出F1スコアで4.28ポイント上回る85.12%をマークし、3軸力の二乗平均平方根誤差（RMSE）もすべて低減しました。さらにUniVTACでの閉ループACTポリシー制御でも、凍結特徴量を用いながら最高の成功率61.76%を達成しました。\n\n### 4.2 RBM-EVALでのタスク進捗推定\nRGB画像のみを入力とするRBM-EVALにおいて、公開されている4B・8B級の最新報酬モデル7種と比較しました。従来の評価プロトコル（VOC）には「フレーム位置 $j$ に依存した画像無視の自明解で0.99が出てしまう」というショートカットが存在していたため、終端フレームのみを厳密に評価する「VOC-last」を測定しました。\n\nTouchMeterは4Bモデルでありながら、表4の通りVOC-lastでID 0.93、OOD 0.95を達成し、最強のベースラインであるRoboReward-8B（ID 0.86, OOD 0.91）やRobometer-4B（ID 0.79, OOD 0.88）を大きく凌駕しました。OOD軌道品質順位付け（Kendall's $\\tau_a$）でも0.74を記録し、RynnValue-8B（0.70）を上回りました。\n\n### 4.3 言語と動画のマッチングによる指示感度の検証\n233本の成功動画に対し、正解指示文と40本の無関係な指示文をペアリングして評価しました。TouchMeterはTop-1精度で90.77%を叩き出し、RynnValue-4B（64.96%）やRobometer-4B（50.78%）を圧倒しました。図5の混同行列でも対角成分にスコアが極めて鋭く集中しており、指示内容と真に一致した動作だけを進捗として評価できていることが証明されました。\n\n### 4.4 方策改善（強化学習）への応用\nLIBERO環境において、固定された $\\pi_{0.5}$ ポリシーの潜在ノイズ空間をステアリングする実験を行いました。オフライン強化学習（IQL）では、バターをカゴに入れるタスクでベースライン群が50%前後に悪化する中、TouchMeterは89.47%へと成功率を伸ばしました。オンライン強化学習でも、ワインラック配置やボウル収納で100.00%の成功率を達成しました。シミュレーション上の接触リッチタスクUniVTACでも、オフライン・オンライン共に最高水準のスコアを記録しました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "41種類の指示文と233本のOOD動画における指示-軌道混同行列です。対角線（正解ペア）にスコアが濃く集まっているほど指示感度が高いことを示しており、TouchMeter（一番右）が最もシャープに対角成分を識別できていることが分かります。",
+     "caption": "Figure 5: Instruction–trajectory confusion matrices across 41 instructions and 233 RBM-1M-OOD trajectories. Columns group trajectories by reference instruction, and each cell shows the mean score of pairing the row instruction with that column (diagonal entries are reference matches), linearly mapped per model from minimum (lightest) to maximum (darkest). A well-grounded model assigns higher scores to matching pairs, producing a sharp diagonal pattern (VLAC-8B appears nearly uniform because per-model min–max scaling stretches around a single extreme low cell). All models are re-evaluated using publicly released weights under a unified protocol.",
+     "image": "details/2612.17163/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Ablations, Event Diagnostics, and Qualitative Analysis",
+   "heading_ja": "アブレーションと診断：何がモデルの目と感覚を研ぎ澄ませたのか",
+   "summary_ja": "構成要素のアブレーションにより、TBE特徴とDヘッド（カウントダウン）が汎化の要であることが判明しました。診断実験では、微小動作時の触覚による進捗検出や、Kヘッドによる1フレーム精度の接触検知、Dヘッドの綺麗なノコギリ波予測が確認されました。",
+   "details_ja": "### 5.1 構成要素のアブレーション\nRBM-EVALのOOD順位付けにおける各要素の影響を検証しました（表7）。全要素を含む完全版（0.744）からTBEを除くと0.718へ低下し、特にロボットアームが異なる難しいサブセット（USC Trossenで0.778から0.486へ急落）での崩壊を防ぐ役割を果たしていました。さらにキーフレーム監督（$-$K）を除くと0.615、言語監督（$-$lang）を除くと0.599、そして次回イベントカウントダウン（$-$D）を除くと0.517まで急落しました。密な連続時間予測であるDヘッドが、疎なイベント間を繋ぐ強力な正則化として機能していることが分かります。\n\nまた、左右反転させたコップ移動タスクを用いた検証（図6）では、TBEの視覚ブランチを無効化すると正解指示文と逆指示文の進捗差（マージン）が8.8分の1に激減しました。TBEが静的な見た目以上の空間・方向的インタラクションを捉えている決定的な証拠です。\n\n### 5.2 視覚運動が少ない状況での触覚応答\n六角レンチやUSB端子の把持では、外部カメラ視点ではアームがほとんど静止しているように見えます。図7に示す通り、触覚入力を与えることでTouchMeterは+0.292および+0.151という大きな進捗上昇を記録し、触覚なし版（+0.076, +0.050）の3.0〜3.8倍敏感に把持の成功を捉えました。RobometerやRynnValueはほぼ無反応か不安定な推移を見せました。\n\n### 5.3 イベントヘッドの診断と定性解析\n実ロボットでの接触検出（図8）では、Kヘッドの予測ピークが触覚センサの変形開始点と0〜1フレーム（30Hzで約33ms以内）で完全に一致しました。またDヘッド（図9）は、グリッパが閉じる瞬間に向かって滑らかに0秒へとカウントダウンし、閉じた瞬間に次のイベントへリセットされる綺麗なノコギリ波を正確に出力しました。\n\n失敗軌道の分析（図11）でも、物体を掴み損ねたり誤った対象物を入れたりした場合に、既存モデルが進捗を高止まりさせる一方で、TouchMeterは即座に進捗スコアをゼロ付近へ急落させ、ペナルティとして機能することを示しました。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "外観上の動きが極めて小さい把持局面における触覚入力の効果です。上段のRGB画像ではほぼ動きがありませんが、触覚残差マップには接触変形が現れており、触覚を入力したTouchMeter（青線）だけが進捗 $\\Delta P$ を大きく引き上げています。",
+     "caption": "Figure 7: Controlled optical tactile conditioning during low-RGB-motion grasp acquisition. Top rows of each panel: five aligned third-person RGB frames and synchronized optical tactile residual maps on a shared coolwarm scale ( $[-0.08,+0.08]$ ), showing progressive contact imprints despite minimal visual displacement. Bottom: net progress change ( $\\Delta P$ , left axis) comparing Full VTG against w/o Touch , which ablates the optical tactile stream $T$ while keeping RGB $V$ and gripper $G$ fixed, and Robometer, alongside RynnValue native remaining time in seconds (right axis; shorter indicates closer completion).",
+     "image": "details/2612.17163/F7.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "実機4タスクにおけるKヘッドの接触キーフレーム検出精度です。予測されたKキーフレーム（青◇）は、左手首の光学触覚センサで検出されたピーク変形フレーム（紫○）と0〜1フレーム（約33ms）の極めて高い精度で一致しています。",
+     "caption": "Figure 8: Keyframe localization (K head) aligned with optical tactile contact onset across four real-robot tasks. Top of each panel: third-person RGB frame at the predicted K keyframe followed by five sequential left-wrist optical tactile residual frames on a shared color scale. Bottom: local 30 Hz frame timeline comparing TouchMeter’s predicted K keyframe (blue diamond) against peak frame-to-frame optical tactile change (plum circle), matching within 0–1 frames across all four tasks.",
+     "image": "details/2612.17163/F8.jpg"
+    },
+    {
+     "key": "F9",
+     "caption_ja": "Dヘッドによる次回イベントまでの秒数カウントダウン予測です。グリッパ開閉（下段の紫線）の遷移タイミング（点線）に向かって予測値（青点）がゼロへと減少し、遷移直後に次の目標時間へ鋭く跳ね上がるノコギリ波を正確に追従しています。",
+     "caption": "Figure 9: Event countdown predictions (D head) aligned with physical gripper transitions. Top of each panel: six representative frames spanning pre-closure, transition, and post-reset phases. Middle: TouchMeter D predictions in seconds (blue dots) versus logged sawtooth targets (slate line). Bottom: synchronized normalized gripper aperture confirming that predicted resets coincide tightly with physical gripper closures at f161 and f231.",
+     "image": "details/2612.17163/F9.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Related Work",
+   "heading_ja": "関連研究との違い：動画MLLM・触覚モデル・報酬モデルの交差点",
+   "summary_ja": "従来のロボット報酬モデルは動画全体の粗いラベルに依存し、触覚表現モデルはテスト時の触覚入力を前提としていました。TouchMeterは動画MLLMに事前学習済み触覚トークンと密な時間イベント予測を組み込み、両者の溝を埋めました。",
+   "details_ja": "### ロボット向け報酬・価値モデル\nカメラ画像からタスク進捗を測るアプローチとして、Robometerのように動画ペアの比較で進行度を学習するものや、RynnValueのように残り時間距離を回帰するものがあります。しかしこれらは、動画全体の大局的な変化を追うのみで、中間で生じる物理接触のタイミングを明示的に監視していませんでした。TouchMeterは進捗（P）に加えてイベント位置（K）とカウントダウン（D）を同時に監視することで、物理的根拠を持たせました。\n\n### 触覚およびマルチモーダルインタラクション表現\nSparshやAnyTouch 2など、光学式触覚センサから自己教師あり学習で特徴を抽出する研究や、UniVTACのようにシミュレーション触覚を活用する試みは盛んです。しかしこれらは触覚知覚や制御ポリシーの入力として設計されており、指示文に基づく大局的な評価モデルとは統合されていませんでした。また、テスト時にも触覚センサが存在することを前提としていました。TBEは部分集合学習により、RGBのみの推論時でも接触力学の恩恵を視覚ブランチ経由で受け取れる点が新規です。\n\n### 動画マルチモーダル大規模言語モデル（Video MLLM）\n近年のMLLMは長時間の動画推論や密なキャプション生成に優れていますが、物理的な接触や力学遷移よりも高レベルな意味理解に偏重しています。TouchMeterはQwen3.5-4Bの因果的推論能力をベースにしつつ、物理イベントキーフレームに接地させることで、ロボット操作特有の物理的マイルストーンを正確に把握できるようにしました。",
+   "figures": []
+  },
+  {
+   "heading": "7 Discussion and Conclusion",
+   "heading_ja": "まとめと限界：次世代の接触認識型ロボット基盤モデルへ向けて",
+   "summary_ja": "TouchMeterは物理イベントへの接地を通じて、視覚のみの推論でも高精度かつ物理に忠実な報酬モデルを実現しました。今後は触覚データのさらなる多様化や、押し・拭きといった非把持タスクへの拡張、イベント検知をトリガーとしたリプランニングへの応用が期待されます。",
+   "details_ja": "### 本手法の限界と今後の課題\n現在の大規模ロボット操作データセット全体から見ると、光学式触覚センサを備えたデータはまだ一部に過ぎません。そのため本研究ではグリッパの開閉遷移をスケーラブルな代替プロキシとして併用していますが、これには明確な限界があります。\n- 空振りでグリッパが閉じた場合と実際に掴んだ場合の区別がプロキシ単体ではつかないこと\n- 柔らかい布などに触れるだけの繊細な接触をグリッパ変位から検知できないこと\n- 物体の滑り落ちをグリッパの動きなしには捉えられないこと\n- 押す（Pushing）や拭く（Wiping）といった、グリッパの開閉を伴わない非把持操作（Non-prehensile interaction）には適用しにくいこと\n\n著者らは、6軸力覚センサや触覚アレイなど、より多様なセンサを備えたマルチモーダルデータの拡充が今後の鍵であるとしています。\n\n### 結論と将来展望\nTouchMeterは、触覚変化とグリッパ開閉を統一するイベント教師パイプライン、接触力学を視覚へ橋渡しするTBE、そしてP・K・Dのマルチヘッド因果的アーキテクチャによって、物理接触に裏打ちされた進捗推定を確立しました。スカラー値の報酬を出力するだけでなく、正確なイベント発生時刻（K）や次回イベントまでの秒数（D）を予測できるため、将来的には「接触失敗を検知して即座にやり直すリプランニング」や「フェーズごとの視覚運動制御」への応用も大いに期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「動いている」ことと「作業が進んでいる」ことは別物。物理的な接触イベント（キーフレーム）を明示的に学習させることで、腕の動きだけに惑わされない頑健な進捗評価が可能になる。",
+  "推論時に触覚センサが使えなくても諦める必要はない。視覚・触覚・テレメトリの部分集合で事前学習したエンコーダ（TBE）を通すことで、RGBカメラ画像から接触力学を意識した特徴量を抽出できる。",
+  "離散的なイベント（Kヘッド）だけでなく、「次のイベントまでの残り時間カウントダウン（Dヘッド）」をノコギリ波状に密に学習させることが、疎なイベント間を滑らかに繋ぐ極めて強力な正則化になる。",
+  "進捗モデルをそのまま強化学習の密な報酬として利用でき、特に状態の停滞や失敗時にスコアを即座に引き下げることで、ポリシーの学習効率と成功率が劇的に向上する。"
+ ],
+ "limitations_ja": [
+  "触覚ストリームがないデータではグリッパ開閉をイベントの代替プロキシとしているため、押す・拭くなどの非把持操作や、把持幅が変わらない滑り落ちの検出には限界がある。",
+  "光学式触覚センサの変形検出は照明変化やノイズフロアの影響を受けやすく、センサ種ごとの個別キャリブレーションや閾値調整を必要とする。",
+  "評価の多くがシミュレーション環境（LIBERO, UniVTAC）または固定された動画ベンチマークであり、実世界の実機におけるリアルタイムオンライン強化学習ループでの検証は今後の課題として残されている。"
+ ],
+ "keywords": [
+  "Robotic Reward Models",
+  "Tactile Bridge Encoder",
+  "Physical Interaction Events",
+  "Multimodal LLM",
+  "Visuo-Tactile Manipulation"
+ ],
+ "id": "2612.17163",
+ "title": "TouchMeter: Grounding Robotic Reward Models in Physical Interaction Events",
+ "authors": [
+  "Zijian Wu",
+  "Mazeyu Ji",
+  "Yuelei Li",
+  "Xinglei Yu",
+  "Qiming Qiu",
+  "Zhongyuan Bao",
+  "Shengzhe Gan",
+  "Haowen Gong",
+  "Xun Cao",
+  "Hao Zhu",
+  "Fangneng Zhan"
+ ],
+ "date": "2026-12-12",
+ "group": "focus",
+ "tags": [
+  "reinforcement-learning",
+  "manipulation",
+  "perception"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.17163",
+ "pdf_url": "https://arxiv.org/pdf/2612.17163",
+ "summary_ja": "視覚言語報酬モデルにおいて、従来手法が腕の動きとタスク進捗を混同しやすい課題を解決するため、物理的接触イベントにグラウンディングした進捗推定モデルを提案。384万件の操作記録を用いて接触の節目を明示的に認識するよう学習させ、強化学習の密な報酬付与やデモ軌道のフィルタリング精度を大幅に向上させた。",
+ "generated": "2026-12-13",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.17163"
+}
