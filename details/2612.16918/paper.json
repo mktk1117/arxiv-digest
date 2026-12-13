@@ -1,0 +1,158 @@
+{
+ "title_ja": "MiDiVLA: Web動画からマルチスケール分離潜在行動を用いて事前学習するVLAモデル",
+ "tldr_ja": "ラベルのないインターネット動画からロボットの「行動」をどう取り出すかという難題に対し、マルチスケール残差量子化の最も粗いスケールに行動情報を閉じ込める「MiDiVLA」を提案しました。外部の姿勢検出器などに頼らず見た目と行動ダイナミクスを分離し、実機ロボットマニピュレーションの成功率を大幅に向上させています。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "MiDiVLAと従来手法の比較です。従来の単一スケール潜在行動学習では、行動トークンに背景やテクスチャなどの見た目情報が混入（リーク）していました。MiDiVLAはマルチスケール量子化の最も粗いスケールに行動情報を集約し、細かいスケールには見た目の残差情報を受け持たせることで、見た目に左右されない頑健な行動表現を抽出できます。",
+  "caption": "Fig. 1: Comparison between MiDiVLA and previous work. Internet videos provide abundant transition examples, but single-scale latent-action pretraining tends to entangle action with appearance. MiDiVLA instead learns multi-scale decoupled representations, using the coarsest tokens as compact latent action supervision while retaining appearance and context at finer scales. MiDiVLA achieves consistent improvements across LARY, SimplerEnv, and real-world manipulation evaluations.",
+  "image": "details/2612.16918/F1.jpg"
+ },
+ "overview_ja": "ロボットを賢く動かすVision-Language-Action（VLA）モデルが注目されていますが、その学習には人間が実機を遠隔操作した膨大な動作データが必要です。しかし、実機データの収集には途方もないコストがかかり、特定のロボットアームの構造に縛られてしまう問題がありました。そこで近年、Web上に無数にある人間やロボットの作業動画から、ラベルなしで「潜在行動（明示的な数値ではなく、状態遷移を表す潜在トークン）」を取り出して事前学習に使うアプローチが盛んに研究されています。\n\nしかし、動画の次フレームを予測して行動を逆算する従来手法には大きな落とし穴がありました。動画内では手の動きと同時に、背景、照明、物体のテクスチャ、カメラの揺れなどが常に変化します。ピクセル単位の再構成誤差を最小化しようとすると、モデルは「見た目の変化」を行動と勘違いしてしまい、純粋な物理的遷移をうまく抽出できなかったのです。外部の姿勢推定器やオプティカルフロー（画素の動きベクトル）を導入する手もありますが、オクルージョン（遮蔽）やドメインの変化に弱いという弱点がありました。\n\nそこで著者らは、解像度の異なる多段階で特徴を圧縮する「マルチスケール残差量子化」に着目しました。多段階のどのスケールに行動情報が存在しているかを詳細に調べたところ、「最も粗い第1スケール」に制約をかけると、情報が上流へ漏れることなく行動だけを綺麗に局所化できるという非対称性を突き止めました。この発見をもとに開発されたのが「MiDiVLA」です。最も粗いスケールが壊れたら静止画に戻るように学習させる「縮退制約」と、時間的に連続する2つの遷移を足し合わせられる「時間合成ブランチ」を組み合わせることで、見た目と行動を構造的に分離しました。実機Frankaアームでの実験では、従来手法の成功率38.7%を61.7%へと大きく塗り替えています。",
+ "contributions_ja": [
+  "マルチスケール量子化されたダイナミクスモデルにおいて、行動情報の偏りにはスケール間で非対称性があり、最も粗い第1スケールこそが情報の漏れを防ぐ最適なボトルネックになることを実験的に突き止めました。",
+  "第1スケールにノイズが入った際に静止（初期状態）へと回帰させる「縮退制約」を導入し、追加の外部センサーや推定器なしで行動と見た目の特徴を分離するMiDiVLAを提案しました。",
+  "連続する2ステップの行動トークンを足し算で合成して2ステップ先の予測を行わせる「時間合成ブランチ」を導入し、フレーム固有のノイズではない再利用可能なダイナミクス表現を獲得させました。",
+  "潜在行動ベンチマークLARY、シミュレータSimplerEnv、そして実機Frankaアームを用いた4種類の実世界タスクにおいて、既存の潜在行動抽出手法を一貫して大きく上回る性能を実証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "インターネット動画から「行動」だけをどう抜き出すか",
+   "summary_ja": "VLAモデルの学習には高価な実機遠隔操作データが必要ですが、ネット動画から潜在行動を自己教師あり学習する試みが進んでいます。しかし従来の再構成学習では見た目の変化と行動が混ざり合ってしまうため、本論文ではマルチスケール残差量子化を用いて構造的に行動と見た目を分離する手法を提案します。",
+   "details_ja": "近年、画像とテキストを理解してロボットの行動を出力するVLA（Vision-Language-Action）モデルが脚光を浴びています。しかし、実機での遠隔操作データは収集が極めて高コストで、多様性にも限界があります。現代の大規模言語・画像モデル（VLM）がネット上の膨大なデータを喰って賢くなったように、ロボットもWeb上の作業動画から行動を学べないでしょうか。\n\nそこで注目されているのが、動画のフレーム間変化から「潜在行動トークン」を逆算し、それをVLAの事前学習に使うアプローチです。ところが、ここに大きな壁が立ちはだかります。Web動画には、背景の映り込み、照明変化、物体の質感、カメラのブレなど、ロボットの動作とは無関係な視覚的変化が山のように含まれています。モデルはピクセルを綺麗に再構成しようとするあまり、これらの「見た目のショートカット」を行動情報としてエンコードしてしまうのです。\n\nこの見た目の混入（外見リーク）を防ぐため、著者らはマルチスケール残差量子化に着目しました。粗いスケールは表現容量が小さく大まかな変化しか保持できず、細かいスケールは残差として詳細なテクスチャを保持します。この構造を利用して「粗いスケールに行動情報を閉じ込め、細かいスケールに見た目を逃がす」というアイデアが生まれました。しかし、普通に学習させるだけでは情報は勝手に分かれてくれません。どうすれば行動情報を特定のスケールに誘導できるのか、その探求から研究がスタートしました。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "MiDiVLAの全体像と従来研究との比較です。従来の単一スケールでは行動と見た目が混ざり合っていましたが、MiDiVLAはマルチスケール量子化の最も粗いスケール（Scale 1）を行動ボトルネックとし、細かいスケール（Scale 2, 3）に残差の見た目を持たせることで、高精度なVLA事前学習を実現しています。",
+     "caption": "Fig. 1: Comparison between MiDiVLA and previous work. Internet videos provide abundant transition examples, but single-scale latent-action pretraining tends to entangle action with appearance. MiDiVLA instead learns multi-scale decoupled representations, using the coarsest tokens as compact latent action supervision while retaining appearance and context at finer scales. MiDiVLA achieves consistent improvements across LARY, SimplerEnv, and real-world manipulation evaluations.",
+     "image": "details/2612.16918/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "VLAの進化と動画からの行動抽出が抱える根本課題",
+   "summary_ja": "VLAモデルは急速に発展していますが、依然として実機データへの依存がボトルネックです。ネット動画からの行動抽出手法も提案されていますが、見た目の混入を防ぐために外部推定器に頼るか、モデルの自然な分離能力に甘んじるかのどちらかであり、構造的な解決策が求められていました。",
+   "details_ja": "### II-A Vision-Language-Action Models\nロボット操作に事前学習済みVLMを応用するVLAモデルは、Open X-Embodimentなどの大規模データセットの登場によって大きく進展しました。アクションの出力形式も、言語語彙に基づく離散トークン予測からDiffusion（拡散モデル）やFlow Matchingを用いた連続値生成まで多岐にわたります。しかし、どれほどアーキテクチャを工夫しても、遠隔操作データ自体の収集コストという根本的な問題は解決していません。\n\n### II-B Action Supervision from Internet Video\nそこで、ラベルのない動画から表現を学ぶ自己教師あり学習の知見を活かし、逆ダイナミクスモデル（IDM: 2枚の画像からその間の行動を予測するモデル）を用いて潜在行動トークンを抽出する研究（Genie、LAPA、UniVLAなど）が登場しました。\n\nしかし、これらはピクセルレベルの予測誤差を最小化するため、背景や物体の見た目変化を行動トークンに詰め込んでしまう「外見リーク（Appearance Leakage）」に悩まされていました。手の関節位置（キーポイント）やオプティカルフローなどの外部ツールを使って動きを抽出する試みもありますが、オクルージョンに弱く、マニピュレーション特有の接触や状態変化を捉えきれない問題がありました。MiDiVLAは外部ツールに頼らず、学習目標の構造的制約だけでこの分離を達成する点が大きく異なります。",
+   "figures": []
+  },
+  {
+   "heading": "III Empirical Analysis",
+   "heading_ja": "潜在行動はどこに潜んでいるのか？摂動実験でわかったこと",
+   "summary_ja": "マルチスケール量子化モデルの各スケールにノイズを注入して予測結果への影響を調べたところ、通常学習では中間スケールが最も敏感であるものの行動情報は全スケールに分散していました。さらに制約をかける実験から、最も粗い第1スケールに制約を配置したときだけ、上流への情報漏れを防いで行動を完全に局所化できることが判明しました。",
+   "details_ja": "### III-A 分析の枠組みと摂動プロトコル\n動画から2つのフレーム $(\\mathbf{S}_x, \\mathbf{S}_{x+t})$ を取り出し、その間の遷移をマルチスケール量子化（MSRQ）によって $n$ 段階の潜在トークン $\\mathbf{L}_{x,t} = \\{\\mathbf{r}^{(1)}, \\dots, \\mathbf{r}^{(n)}\\}$ に変換し、未来フレームを再構成するモデルを用意しました。ここで、特定のスケール $k$ の量子化前特徴にガウスノイズを注入し、予測画像が初期状態 $\\mathbf{S}_x$ にどれだけ巻き戻るかを構造的類似度（SSIM）で定量化する「行動感度」を定義しました。\n\n### III-B 発見1: 敏感だが排他的ではない（Sensitivity without Exclusivity）\n通常の再構成学習を行ったモデルで実験したところ、中間スケールを壊したときに最も予測画像が初期状態に戻り、手の動作が消えることが分かりました（図F2）。しかし、他のスケールを壊しても部分的に動作が消えます。つまり、行動情報は中間スケールに強く現れるものの、そこだけに排他的に存在するわけではなく、全体に散らばって見た目と絡み合っていたのです。\n\n### III-C 発見2: ボトルネックの配置が情報の偏りを変える（Bottleneck Placement Reshapes Action Allocation）\n次に、特定のスケール $g$ を破壊した際に強制的に初期状態 $\\mathbf{S}_x$ へ戻るよう促す「縮退制約」を導入し、制約をかけるスケールを変えて感度を測定しました（図F3）。\nスケール2や3に制約をかけた場合、それより粗い上流スケール（スケール1など）を壊しても依然として予測が大きく変化してしまいました。ところが、最も粗い「スケール1」に制約をかけたときだけ、スケール2や3を壊しても予測画像はほとんど変化せず、行動情報の局所化が極めてクリアに達成されました。\n\n### III-D 著者らの洞察: 第1スケールこそが理想的なボトルネック\nなぜこのような非対称性が生じるのでしょうか。残差量子化は、粗いスケールから順に残差を計算して次のスケールに渡す構造になっています。スケール2に制約をかけても、手前にあるスケール1に残差として行動情報が逃げてしまう（バイパス経路が存在する）のです。これに対し、スケール1の手前には何もありません。つまり、スケール1に行動ボトルネックを置くことで初めて、情報の抜け道を完全に塞ぎ、見た目情報だけを下流のスケール2や3へと押し流すことができるわけです。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "摂動実験によるピクセルレベルの可視化です。各スケールに注入するノイズ比率を0%から99%まで増やしたとき、中間スケール（Scale 2）を壊すと操作動作が失われて初期画像へと巻き戻りますが、他のスケールを壊してもテクスチャや大まかな構造に影響が出ており、行動情報が分散していることが分かります。",
+     "caption": "Fig. 2: Pixel-level visualization of the disruption experiment. Gaussian noise is injected into the pre-quantized feature of one scale at a time while the others are kept intact, with the noise ratio increasing from $0\\%$ to $99\\%$ (columns). Corrupting the middle scale progressively erases the manipulation motion and the prediction regresses toward $\\mathbf{S}_{x}$ , whereas corrupting the high (finest) or low (coarsest) scale primarily affects texture or coarse structure, respectively.",
+     "image": "details/2612.16918/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "縮退制約の配置場所による行動情報の局所化の違いです。制約をScale 2や3に置いた場合（中央・右）、それより粗いスケールを壊しても感度（SSIM）が高く情報が漏れています。一方、Scale 1に制約を置いた場合（左）のみ、細かいスケールを壊しても感度が低く抑えられ、行動情報がScale 1に綺麗に集中しています。",
+     "caption": "Fig. 3: Bottleneck placement reshapes action allocation across scales. Each panel corresponds to a model trained with the degeneration constraint at scale $g\\in\\{1,2,3\\}$ . Curves report the SSIM between the perturbed prediction and $\\mathbf{S}_{x}$ as the noise ratio $\\lambda$ increases when corrupting scale $k$ ; higher values indicate stronger regression toward $\\mathbf{S}_{x}$ and thus greater transition sensitivity to that scale. The sensitivity $\\tilde{\\mathcal{A}}_{x,t}^{k\\mid g}$ averages each curve over the noise schedule. Solid curves denote the trained constraint ( $k=g$ ), dashed curves the off-diagonal responses, and shaded bands $\\pm 1$ std over evaluation clips. …",
+     "image": "details/2612.16918/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Our Approach",
+   "heading_ja": "MiDiVLAのアーキテクチャ: 縮退制約と時間合成による分離",
+   "summary_ja": "MiDiVLAは、最も粗い第1スケールを行動ボトルネックとし、初期画像へ回帰させる「縮退ブランチ」と、2つの連続した遷移を足し合わせて2ステップ先を予測する「時間合成ブランチ」を備えています。これにより抽出された第1スケールの離散トークンを擬似ラベルとしてVLAを自己回帰的に事前学習します。",
+   "details_ja": "### IV-A マルチスケール量子化ダイナミクスモデル\nMiDiVLAのダイナミクスモデルは、エンコーダ（IDM）とデコーダ（FDM）から構成されます。2枚のフレームから得られた連続遷移特徴 $\\mathbf{f}$ を、マルチスケール残差量子化（MSRQ）によって粗い順に量子化します。本手法ではスケール解像度として $(3\\times 3, 4\\times 4, 5\\times 5)$ を採用しており、第1スケールはわずか $3\\times 3=9$ 個のトークンで構成されます。\n\n### IV-B 縮退制約ブランチ（Degeneration Constraint Branch）\n第1スケールの潜在トークンを行動ボトルネック $\\mathbf{a}_{x,t} \\triangleq \\mathbf{r}_{x,t}^{(1)}$ 、それ以降のスケールを見た目や文脈を受け持つコンテキスト潜在変数 $\\mathbf{c}_{x,t}$ と定義します。縮退ブランチでは、第1スケールに意図的にガウスノイズを注入して量子化し、デコーダに「初期フレーム $\\mathbf{S}_x$」を再構成させます。つまり、「第1スケールが壊れたら、何も起きなかった（遷移ゼロ）とみなせ」という強いペナルティを与えることで、遷移に必要な最小限のダイナミクス情報をすべて第1スケールに集中させます。\n\n### IV-C 時間合成ブランチ（Temporal Composition Branch）\nしかし、これだけでは単一フレーム間の細かな差分ノイズまで学習してしまう恐れがあります。そこで、3つの連続フレーム $(\\mathbf{S}_x, \\mathbf{S}_{x+t}, \\mathbf{S}_{x+2t})$ を使い、1ステップ目の行動 $\\mathbf{a}_{x,t}$ と2ステップ目の行動 $\\mathbf{a}_{x+t,t}$ の潜在ベクトルを単純加算して、デコーダに2ステップ先の画像 $\\mathbf{S}_{x+2t}$ を直接予測させます。\nこのとき、コンテキストトークン $\\mathbf{c}_{x,t}$ は1ステップ目のものだけを使い、2ステップ目の見た目情報は一切与えません。第1スケールの容量は極めて小さいため見た目を保持できず、足し算で合成できるような「再利用可能で抽象的なダイナミクス」だけが生き残る仕組みです。\n\n### IV-D 学習の損失関数\n学習は、通常の未来予測再構成損失 $\\mathcal{L}_{\\mathrm{dynam}}$ 、縮退損失 $\\mathcal{L}_{\\mathrm{degen}}$ 、時間合成損失 $\\mathcal{L}_{\\mathrm{comp}}$ の3つの重み付き和でエンドツーエンドに最適化されます。\n\n### IV-E VLAモデルの事前学習と実機適応\n学習完了後、Web動画の全フレームペアに対してダイナミクスモデルを動かし、第1スケールの離散トークンインデックス（9個）のみを行動の「擬似ラベル」として抽出します。高スケールの見た目トークンはここで全て捨てます。\nVLAモデル（LWM-Chat-1Mバックボーン＋凍結VQGAN）に対し、画像トークン、指示文テキスト、そしてこの潜在行動トークンを1本のシーケンスとして入力し、行動トークンの位置のみを自己回帰的に予測させます。実機への適応時は、少量の実機操作データを用いて、潜在行動層の直後に低レベル関節指令を出力する行動ヘッドを取り付け、モデル全体をファインチューニングします。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "MiDiVLAのマルチスケールダイナミクスモデルの構成です。(a) 通常の未来再構成を行うメインブランチに加え、第1スケールを破壊して初期画像へ戻す縮退ブランチ（上）、連続する第1スケールトークンを加算して2ステップ先を予測する時間合成ブランチ（下）の3つを同時に学習させます。(b) デコーダ内部では時空間アテンションにより初期画像と潜在トークンを融合します。",
+     "caption": "Fig. 4: Degeneration-based multi-scale dynamics framework. (a) Multi-scale quantized dynamics model. The encoder $\\mathrm{I}$ quantizes the transition $\\mathbf{S}_{x}\\!\\to\\!\\mathbf{S}_{x+t}$ into multi-scale tokens $\\mathbf{L}_{x,t}$ , and a shared decoder $\\mathrm{F}_{\\boldsymbol{\\theta}}$ runs in three branches: the main branch reconstructs $\\mathbf{S}_{x+t}$ ( $\\mathcal{L}_{\\mathrm{dynam}}$ ); the degeneration branch corrupts the first scale and regresses toward $\\mathbf{S}_{x}$ ( $\\mathcal{L}_{\\mathrm{degen}}$ ), establishing the action bottleneck $\\mathbf{a}_{x,t}\\triangleq\\mathbf{r}_{x,t}^{(1)}$ ; the temporal composition branch composes adjacent first-scale tokens to predict $\\mathbf{ …",
+     "image": "details/2612.16918/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "MiDiVLAの学習パイプラインです。Step 1で学習済みダイナミクスモデルから第1スケールのトークンのみを擬似行動ラベルとして抽出します。Step 2で画像と指示文からこの潜在行動を予測するようVLAを事前学習し、Step 3で少量の実機データを用いて実ロボットの関節指令へとファインチューニングします。",
+     "caption": "Fig. 5: MiDiVLA training pipeline with first-scale latent-action inference. Step 1: given Internet video frame pairs, the trained multi-scale dynamics model infers latent tokens, and only the first-scale action-bottleneck tokens are retained as pseudo action labels. Step 2: the VLA model is autoregressively pretrained to predict these latent action tokens from image and language inputs. Step 3: the pretrained VLA model is fine-tuned on a small set of real robot trajectories by attaching an executable action head that maps the learned latent-action representation to low-level robot commands.",
+     "image": "details/2612.16918/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Datasets and Benchmarks",
+   "heading_ja": "実験で用いたデータセットと評価ベンチマーク",
+   "summary_ja": "ダイナミクスモデルの事前学習にはSSv2、EgoDex、BridgeData V2の3つの動画データセットを使用しました。評価には潜在表現の質を測るLARYベンチマーク、シミュレータ環境SimplerEnv、そして実機Frankaアームによる4つの操作タスクを用いました。",
+   "details_ja": "### V-A 事前学習データセット\nモデルの汎用性を検証するため、視点の異なる3種類の動画データセットを用意しました。\n- Something-Something V2 (SSv2): 三者視点の人間による物体操作動画22万本。背景が比較的シンプルで、ダイナミクス学習に適しています。\n- EgoDex: 一人称視点（エゴセントリック）の器用な手操作動画829時間分。ロボットのエンドエフェクタ（手先）の動きに近い豊富な把持動作を含みます。\n- BridgeData V2: 実機WidowXロボットアームによる操作データ6万軌道以上。本研究では行動ラベルを使わず、動画フレームのみを事前学習に使用しました。\n\n### V-B 評価ベンチマーク\n評価は以下の3段階で徹底的に行いました。\n- LARY: 潜在行動表現そのものの品質を評価する統一ベンチマーク。151カテゴリの行動分類精度（意味的識別性）と、連続ロボット行動への回帰MSE（物理的実行可能性）の2軸で測ります。\n- SimplerEnv: 実世界マニピュレーションを高精度に再現したシミュレータ。Google RobotやWidowXの環境でポリシーの成功率を計測します。\n- 実世界マニピュレーション: 7自由度の実機Franka Research 3アームを使用。「ニンジンをお皿に乗せる」「箱を倒す」「カップを重ねる」「指定されたフルーツを拾う」の難関4タスクを評価しました。各タスク100本の遠隔操作軌道だけでファインチューニングを行っています。",
+   "figures": []
+  },
+  {
+   "heading": "VI Experiments",
+   "heading_ja": "表現の質からシミュレーション、実機Frankaでの検証まで",
+   "summary_ja": "LARY評価では外付けの巨大画像バックボーンを持たないにもかかわらず最高水準のスコアを達成しました。シミュレータおよび実機Frankaでのマニピュレーション実験でも、既存の潜在行動手法を一貫して大きく上回り、アブレーションにより第1スケールの重要性と各ブランチの相乗効果が実証されました。",
+   "details_ja": "### VI-A 実装の詳細\nマルチスケール量子化の解像度は $(3\\times 3, 4\\times 4, 5\\times 5)$ で、コードブックサイズは128です。縮退ノイズ比率は $\\lambda = 0.90$ に設定されています。VLA事前学習にはLWM-Chat-1Mバックボーンと8台のA800 GPUを使用しました。\n\n### VI-B 潜在行動表現の品質評価（Q1への回答）\nLARYベンチマークにおいて、MiDiVLAは意味分類精度で平均51.08%を記録し、既存のEmbodied LAM最強ベースラインであるvilla-X（23.85%）やLAPA（19.13%）を2倍以上引き離しました。特にロボット操作の複合タスクでは55.45%に達し、DINOv3などの巨大凍結バックボーンを用いた手法をも凌駕しました。物理的な行動回帰MSEでも平均0.58と最も優れた数値を達成しています。\nさらに、異なる動画同士で第1スケールの潜在行動トークンを入れ替える「クロスシーン転送実験（図F8）」を行ったところ、背景や物体の見た目は元のままで、エンドエフェクタの動作だけが綺麗に入れ替わる様子が確認され、見た目と行動が見事に分離されていることが質的にも示されました。\n\n### VI-C シミュレーション環境でのポリシー評価（Q2への回答）\nSimplerEnvでの評価では、EgoDexで事前学習した場合、従来手法のLAPAが52.1%、UniVLAが56.9%のところ、MiDiVLAは平均成功率64.6%を達成しました。BridgeData V2で事前学習した場合でも、ロボットの真の関節角度を入力に使って学習するvilla-X（58.3%）を上回る59.4%を記録しました。\n\n### VI-D 実機Frankaアームでのマニピュレーション評価（Q2への回答）\n実機Frankaでの4タスク評価において、MiDiVLAは平均成功率61.7%を達成し、LAPAの38.7%（+23.0ポイント）、UniVLAの49.3%（+12.4ポイント）を圧倒しました。特に「ニンジンをお皿に乗せる（73.3%）」「箱を倒す（82.7%）」で劇的な向上が見られました。接触精度がシビアな「カップを重ねる」タスクでも、従来手法を上回る36.0%を記録しています。\n\n### VI-E アブレーション研究（Q3への回答）\nアブレーション実験から、興味深い事実がいくつも判明しました。\n- スケール構成: $3\\times 3$ の単一スケールでは成功率50.0%でしたが、3スケール構成 $(3\\times 3, 4\\times 4, 5\\times 5)$ にすると60.4%まで向上しました。しかしスケールを4段階に増やすと55.2%に低下し、余剰な表現容量はノイズになることが分かりました。\n- 補助ブランチの効果: 追加ブランチなし（51.0%）に対し、縮退ブランチのみで57.3%へ向上。両方のブランチを組み合わせることで最高性能の60.4%に達しました。縮退制約でボトルネックを綺麗にして初めて、時間合成が真価を発揮します。\n- トークンの選択: VLAの擬似ラベルに全スケール（50トークン）を使うと54.2%に留まりましたが、第1スケール（9トークン）のみに絞ると60.4%へと跳ね上がりました。シーケンス長を82%削減しつつ性能が上がるという、極めて実用的な結果です。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "異なるシーン間で第1スケールの潜在行動トークンをスワップ（交換）した結果です。見た目の異なる2つのシーン（Pair 1, Pair 2）において、コンテキストトークン $\\mathbf{c}$ を保持したまま行動トークン $\\mathbf{a}$ だけを交換すると、背景やキッチンの外観を一切変えずに、ロボットアームの軌道だけが相手シーンの動作へと置き換わっています。",
+     "caption": "Fig. 8: Cross-scene first-scale latent action transfer. Each pair of rows contains two visually distinct scenes. Pred $\\mathbf{S}_{x+t}$ uses the scene’s own $\\mathbf{a}_{x,t}$ . Swapped $\\mathbf{a}_{x,t}$ uses the first-scale latent from the paired scene while retaining the original higher-scale context $\\mathbf{c}_{x,t}$ . The transferred latent produces a consistent end-effector motion in the new visual context, providing qualitative evidence of appearance-robust transition encoding.",
+     "image": "details/2612.16918/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VII Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "マルチスケール量子化の最も粗いスケールに行動情報を集約するというシンプルな構造的工夫により、ネット動画から高品質な潜在行動を抽出できることを示しました。今後はより多様な動画分布や、様々な形態のロボットへの拡張が期待されます。",
+   "details_ja": "本研究は、マルチスケール量子化における情報配置の非対称性を突き止め、最も粗いスケールを行動ボトルネックとして活用するMiDiVLAを提案しました。縮退制約と時間合成という2つの工夫により、外部の姿勢検出器やロボットの関節ラベルに依存することなく、純粋なWeb動画から極めて高品質な行動表現を獲得できることを証明しました。\n\n一方で、現在の検証は固定された3段階の量子化構造と特定のロボットアームタスクに限られています。今後は、さらに多様で非構造化されたインターネット動画へのスケールアップや、双腕ロボット・人型ロボットなど多様なエンボディメントへの一般化を検証していくことが重要な課題となります。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "動画からの潜在行動学習において最大の敵である「見た目の混入（外見リーク）」は、マルチスケール残差量子化の構造的非対称性を利用することで、外部検出器なしに抑制できます。",
+  "残差構造を持つモデルでは、制約を下流に置いても上流に情報が漏れてしまいます。バイパス経路が一切存在しない「最も粗い第1スケール」に制約をかけるのが決定打になります。",
+  "VLAの事前学習には、再構成用の高解像度トークンをすべて渡すのではなく、見た目を削ぎ落とした第1スケールのコンパクトなトークン（本研究ではわずか9トークン）だけを渡す方が、計算コストを激減させつつ制御性能を大幅に引き上げられます。"
+ ],
+ "limitations_ja": [
+  "「カップを重ねる」のようなミリ単位の接触精度が要求されるタスクでは依然として成功率が36.0%と低く、現在の時間ストライド（サンプリング間隔）やトークン解像度では限界がある点が挙げられます。",
+  "対象物選択タスク（Pick Any Fruits）において、言語指示と物体の対応付け（セマンティック・グラウンディング）の失敗が目立っており、言語バックボーン側の理解力に依存する課題が残っています。",
+  "検証された量子化の階層構造（3段階固定）や実験環境が限定的であり、より大規模かつ野生のWeb動画や人型ロボットなどの複雑な形態で同様の分離が維持できるかは今後の検証が必要です。"
+ ],
+ "keywords": [
+  "Vision-Language-Action Models",
+  "Latent Actions",
+  "Multi-Scale Quantization",
+  "Video Pretraining",
+  "Embodied AI",
+  "Robotic Manipulation"
+ ],
+ "id": "2612.16918",
+ "title": "MiDiVLA: Pretraining Vision-Language-Action Models with Multi-Scale Decoupled Latent Actions from Internet Videos",
+ "authors": [
+  "Weiyu Zhao",
+  "Haozhe Xie",
+  "Shuo Yang",
+  "Sizhe Zhao",
+  "Huan Wang",
+  "Shuigen Wang",
+  "Qinglin Liu",
+  "Chenyang Wang",
+  "Shengping Zhang",
+  "Xiangyang Ji"
+ ],
+ "date": "2026-12-12",
+ "group": "general",
+ "tags": [
+  "vision-language-action",
+  "imitation-learning",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.CV",
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.16918",
+ "pdf_url": "https://arxiv.org/pdf/2612.16918",
+ "summary_ja": "ロボットの遠隔操作データ不足を解消するため、ラベルのないWeb動画からマルチスケールに分離された潜在行動を自己教師ありで学習するVLA事前学習フレームワークを提案。行動情報が複数スケールに分散することに着目し、最も粗いスケールで明確な位置特定を行うことで、下流のマニピュレーションタスクにおける汎化性能と成功率を向上させた。",
+ "generated": "2026-12-13",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.16918"
+}
