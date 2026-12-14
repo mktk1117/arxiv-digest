@@ -1,6 +1,311 @@
 {
  "entries": [
   {
+   "date": "2026-12-13",
+   "rank": 0,
+   "id": "2612.18505",
+   "group": "focus",
+   "title": "SHADOW: Steering Generalist Humanoid Control through Terrain and Contact Gradients",
+   "title_ja": "SHADOW: 地形および接触勾配を用いた汎用ヒューマノイド制御",
+   "summary_ja": "平地での参照動作から不整地適応を可能にするヒューマノイド制御器SHADOWを提案。微分可能ワールドモデルを用い、階段の端を避ける足場勾配や接触報酬から過去の行動へ遡るリンク勾配を計算して制御器を学習する。これにより不整地でも安定した接地位置と歩行タイミングの調整を実現した。",
+   "summary_en": "The authors propose SHADOW, a humanoid controller that adapts flat-ground reference motions to uneven terrain. Trained via a terrain-grounded differentiable world model, it utilizes planar foothold gradients and contact-to-action link gradients to adjust foot placement and gait timing, achieving robust whole-body locomotion over diverse terrains.",
+   "authors": [
+    "Haitong He",
+    "Hairuo Wei",
+    "Xinrong Yang",
+    "Zikang Zhu",
+    "Yangsheng Ye",
+    "Qun Wang",
+    "Kecheng Qin",
+    "Zike Yan",
+    "Zhongyu Li"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "control",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.18505",
+   "image": "figures/2026-12-13/2612.18505.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 1,
+   "id": "2612.18220",
+   "group": "focus",
+   "title": "Kin-$\\Pi$: Physics-Normalized Policies for Zero-Shot Humanoid Control",
+   "title_ja": "Kin-Π: ゼロショット・ヒューマノイド制御のための物理正規化方策",
+   "summary_ja": "未知のヒューマノイドへのゼロショット動作追従を実現する方策Kin-Πを提案。骨盤の自動再ルート化やBuckingham-Π無次元化、関節軸符号の対称化など4つの物理正規化を導入した。3.25MパラメータのTransformerモデルを単一のRTX 4070で6時間未満学習させ、未知の機体へのファインチューニング不要な適応を実証した。",
+   "summary_en": "This paper presents Kin-Π, a policy enabling zero-shot motion tracking across unseen humanoids. It incorporates four physical normalizations including Buckingham-Π scaling and automatic pelvis re-rooting. A 3.25M-parameter Transformer trained on parametric humans and six robots in under 6 hours on a single RTX 4070 successfully transfers to new humanoids without fine-tuning.",
+   "authors": [
+    "Mohamed Adjel"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.18220",
+   "image": "figures/2026-12-13/2612.18220.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 2,
+   "id": "2612.18778",
+   "group": "focus",
+   "title": "Dynamic Whole-Body Optimization for Humanoid Heavy Lifting: Real-Time Control and Dynamic Retargeting",
+   "title_ja": "ヒューマノイドの重量物持ち上げに向けた動的全身最適化：実時間制御と動的リターゲティング",
+   "summary_ja": "ヒューマノイドが大きな慣性を持つ物体を持ち上げるための全身モデル予測制御（Whole-Body MPC）を提案。物体をロボットの付加質量として扱うのではなく、結合された第2の剛体として明示的にモデル化することで高精度な重心と接触の計算を可能にした。GPUによる高次微分の並列計算を活用し、実時間での動的最適化を達成している。",
+   "summary_en": "This paper presents a payload-aware whole-body model predictive control (MPC) pipeline for humanoid heavy lifting. By explicitly representing the heavy object as a coupled second rigid body rather than a lumped mass, the system accurately computes center of mass and contact dynamics. Leveraging GPU-accelerated dynamics derivatives, it achieves real-time whole-body dynamic optimization.",
+   "authors": [
+    "Nicholas Adrian",
+    "Charles Khazoom",
+    "Shubham Singh",
+    "Steven Jens Jorgensen",
+    "Patrick M Wensing"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.18778",
+   "image": "figures/2026-12-13/2612.18778.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 3,
+   "id": "2612.18951",
+   "group": "focus",
+   "title": "PINE: Learning Humanoid State Estimation from Collocation Points under Physical Constraints",
+   "title_ja": "PINE: 物理制約下の選定点から学習するヒューマノイド状態推定",
+   "summary_ja": "実機動作データや正解軌道ラベルを必要とせず、物理制約から学習するヒューマノイド状態推定器PINEを提案。ロボットモデルから生成した選定点において、IMUの運動学的整合性と物理的接触制約を課すことで状態補正量を学習する。推論時は運動学とIMUを統合し、長時間の動作でもドリフトの少ない推定を達成した。",
+   "summary_en": "The authors propose PINE, a humanoid state estimation framework trained purely from physical constraints without requiring motion trajectory datasets. By enforcing IMU kinematic consistency and contact constraints on independent collocation points, PINE learns state corrections that effectively mitigate drift during long-horizon dynamic locomotion.",
+   "authors": [
+    "Seokju Lee",
+    "Jeongtae Lee",
+    "Jeonghyeok Lim",
+    "Dongil Park",
+    "Kyung-Soo Kim"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.18951",
+   "image": "figures/2026-12-13/2612.18951.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 4,
+   "id": "2612.18550",
+   "group": "focus",
+   "title": "EmbodiChain: Generative Simulation and Model Learning for Physical AI",
+   "title_ja": "EmbodiChain: Physical AIのための生成シミュレーションとモデル学習基盤",
+   "summary_ja": "Physical AIに向けた生成シミュレーションとニューラル方策・ダイナミクスモデル学習を統合する基盤EmbodiChainを提案。Real2SimとGen2Simを統一して資産やシーン、ロボット動作を自動バリエーション展開し、DexSimエンジンにより高速なマルチフィジックス並列シミュレーションを提供する。",
+   "summary_en": "This paper introduces EmbodiChain, a unified platform connecting generative simulation with policy and dynamics model learning for Physical AI. By combining Real2Sim and Gen2Sim to generate diverse scenes and robot motions, and utilizing DexSim for high-performance multiphysics simulation, it facilitates scalable training of generalist embodied agents.",
+   "authors": [
+    "Yueci Deng",
+    "Junhui Chen",
+    "Yulong Wu",
+    "Menghong Xie",
+    "Yang Ju",
+    "Tao Wang",
+    "Siyuan Chen",
+    "Chen Ma",
+    "Keqi Ye",
+    "Zihao Yang",
+    "LiZhe Chen",
+    "Jian Chen",
+    "Jietao Chen",
+    "Lihao Zheng",
+    "Yunxin Tai",
+    "Yanjun Wei",
+    "Sheng Xu",
+    "Muzi Wang",
+    "Jiadong Lin",
+    "Wenda Shi",
+    "Xudong Han",
+    "Chen Yang",
+    "Chunhui Wen",
+    "Ruiyi Zhao",
+    "Ruixiang Wang",
+    "Zhen Yang",
+    "Ruixin Wu",
+    "Fengkai Liu",
+    "Chengkun Li",
+    "Kecheng Li",
+    "Ruixin Jin",
+    "Guiliang Liu",
+    "Kui Jia"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "simulation",
+    "reinforcement-learning",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.18550",
+   "image": "figures/2026-12-13/2612.18550.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 5,
+   "id": "2612.18062",
+   "group": "general",
+   "title": "DexGS: Learning Dynamic Dexterous Grasping via Large-Scale Reverse Trajectory Pre-Training",
+   "title_ja": "DexGS: 大規模逆軌道事前学習による動的多指巧緻把持の学習",
+   "summary_ja": "多指ハンドによる動的把持データ生成手法Reverse Trajectory Strategy（RTS）を提案。検証済みの高品質な静的把持状態から逆向きに計画することで、物理的に妥当な接近軌道を合成する。これを用いて500万件の大規模軌道データセットDexGSを構築し、シミュレーションから実機への高い転移性を確認した。",
+   "summary_en": "The authors propose the Reverse Trajectory Strategy (RTS), which generates physically plausible hand-arm trajectories by planning backward from verified static grasps. Using RTS, they construct DexGS, a large-scale synthetic dataset of 5 million dynamic multi-fingered grasp trajectories, enabling effective sim-to-real transfer for dexterous manipulation.",
+   "authors": [
+    "Fuqiang Zhao",
+    "Wenjun Zhu",
+    "Qian Liu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "grasping",
+    "manipulation",
+    "dataset",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.18062",
+   "image": "figures/2026-12-13/2612.18062.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 6,
+   "id": "2612.17733",
+   "group": "general",
+   "title": "BodyFutures: Predictive Interoception for Preserving Future Action Capacity Under Self-Induced Degradation",
+   "title_ja": "BodyFutures: 自己起因の劣化下で将来の行動能力を維持する予測的内受容感覚",
+   "summary_ja": "モーターの発熱や蓄積疲労による自機の性能低下を予測する概念「予測的内受容感覚（Predictive Interoception）」を提案。将来の残存行動能力を正規化スカラー値FACとしてモデル化し、自己劣化下で能力を温存しつつタスクを遂行するベンチマークBodyFutures-Benchを構築して評価を行った。",
+   "summary_en": "This paper introduces predictive interoception, enabling robots to predict how self-induced degradation such as motor heating alters future capability. The authors propose Future Action Capacity (FAC) as a normalized metric for remaining capability and develop the BodyFutures-Bench benchmark to evaluate degradation-aware planning that preserves action capacity.",
+   "authors": [
+    "Rahath Malladi",
+    "Rajesh K. Gupta",
+    "Tauhidur Rahman"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.LG"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "world-model",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17733",
+   "image": "figures/2026-12-13/2612.17733.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 7,
+   "id": "2612.17806",
+   "group": "general",
+   "title": "Sim-to-Real Policy Repair using Weight-Space Programming",
+   "title_ja": "重み空間プログラミングを用いたSim-to-Real方策修復",
+   "summary_ja": "実機展開時に失敗する強化学習方策を再学習なしで修復する手法を提案。シミュレーションと実機のログからLLMがsim-to-realギャップを推論し、ニューラルネットワークの重みを直接局所修正する。物理パラメータの再調整や実機での危険な追加学習を回避し、少ない展開データから安全な修復を実現した。",
+   "summary_en": "This paper proposes a sim-to-real policy repair framework using weight-space programming. Leveraging a few logged rollouts, an LLM infers the systematic reality gap and directly edits localized network weights. This circumvents manual physics re-tuning and hazardous real-world fine-tuning, successfully restoring policy success on physical robots.",
+   "authors": [
+    "Minahil Raza",
+    "Yunsen Xing",
+    "Muhammed Gohar Javed",
+    "Joni Pajarinen"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "sim-to-real",
+    "reinforcement-learning",
+    "llm-agent"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.17806",
+   "image": "figures/2026-12-13/2612.17806.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 8,
+   "id": "2612.18391",
+   "group": "general",
+   "title": "Sound2Place: Learning Gentle and Stable Robotic Placement from Contact Audio Rewards",
+   "title_ja": "Sound2Place: 接触音響報酬による優しく安定したロボット配置動作の学習",
+   "summary_ja": "物体配置時の衝撃低減とリバウンド抑制のため、接触音響を報酬として用いるSound2Placeを提案。衝突音の音量や振動エネルギーから安定性を評価する。シミュレーション内でも音響を再現する生成器ReCAudioを開発し、シミュレーションと実機の間で一貫した音響報酬による強化学習を可能にした。",
+   "summary_en": "The authors present Sound2Place, a framework utilizing contact audio as a shared reward interface to learn gentle and stable robotic placement. It assesses placement stability via impact loudness and acoustic decay. The accompanying ReCAudio simulator generates consistent contact audio, enabling effective RL training across simulation and real hardware.",
+   "authors": [
+    "Chenyu Wang",
+    "Yidi Li",
+    "Liang Qin",
+    "Yi Shi",
+    "Yanwen Guo",
+    "Dimitrios Kanoulas",
+    "Weiwei Wan",
+    "Kensuke Harada"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "reinforcement-learning",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.18391",
+   "image": "figures/2026-12-13/2612.18391.jpg"
+  },
+  {
+   "date": "2026-12-13",
+   "rank": 9,
+   "id": "2612.18343",
+   "group": "general",
+   "title": "RISC-3D: Reconstructing Interactive 3D Scenes from Real-World Captures",
+   "title_ja": "RISC-3D: 実世界キャプチャからのインタラクティブ3Dシーン再構成",
+   "summary_ja": "3Dガウススプラッティング（3DGS）による実環境の点群・画像表現を、物理演算可能なシミュレーション環境へ変換するRISC-3Dを提案。エージェント型パーサーにより物体を剛体、関節体、固定背景に自動分類・再構成し、ロボット学習に利用可能な実寸大のマルチブルーム対話環境を提供する。",
+   "summary_en": "This paper introduces RISC-3D, a framework that converts metric-scale 3D Gaussian Splatting captures into interactive simulation scenes. By employing an agentic parser that segments objects and assigns rigid, articulated, or background roles, it generates photorealistic and physically interactive environments suitable for robot policy training.",
+   "authors": [
+    "Fengyi Chen",
+    "Zhitao Wang",
+    "Ziheng Ji",
+    "Feng Qiu",
+    "Wenguo Hou",
+    "Xiaoran Wang",
+    "Ming Yang",
+    "Tong Qin"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation",
+    "perception",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.18343",
+   "image": "figures/2026-12-13/2612.18343.jpg"
+  },
+  {
    "date": "2026-12-12",
    "rank": 0,
    "id": "2612.17195",
