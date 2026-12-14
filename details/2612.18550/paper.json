@@ -1,0 +1,167 @@
+{
+ "title_ja": "EmbodiChain: Physical AIのための生成シミュレーションとモデル学習基盤",
+ "tldr_ja": "現実の再構成（Real2Sim）と指示からの自動生成（Gen2Sim）を統合し、高精度なマルチフィジックスシミュレータ上で多様なロボット経験の生成から方策・ダイナミクスモデルの学習までを一貫して行える基盤「EmbodiChain」を提案した論文です。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "DexSimの全体アーキテクチャです。剛体・多体系・変形体・流体を扱うDexUniソルバと、ラスタライズ・レイトレーシング・3D Gaussian Splatting（3DGS）を統合した描画パイプラインが並列シミュレーション環境を支え、マルチモーダルセンサを介して学習基盤へと接続されています。",
+  "caption": "Figure 2 : DexSim architecture. Asset import and scene construction feed parallel simulation environments. Rendering supports rasterization, ray tracing, and Gaussian representations for visualization and batched observations. The DexUni Solver provides Composed and CHA backends and connects to Newton through a backend adapter. Synchronized state and data interfaces connect rendering and physics to multimodal sensors, task execution, and model learning. Solid arrows show data or execution flow; dashed arrows show dependencies.",
+  "image": "details/2612.18550/F2.jpg"
+ },
+ "overview_ja": "物理世界で自律的に行動する「物理AI（Physical AI）」の実現には、環境の変化を先読みするダイナミクスモデルと、目的を達成するための制御方策の双方が欠かせません。しかし、実機ロボットだけを使って多様な接触や外乱を含むデータを大規模に集めることには物理的な限界があります。既存のGPU並列シミュレータも急速に進化していますが、剛体と布や流体のような複雑な材料の連成、高忠実度なセンサ描画、さらにはタスクや環境の自動生成と学習基盤のシームレスな結合という点では依然として分断が存在していました。\n\nそこで著者らは、生成型シミュレーション（Generative Simulation）とニューラル方策・ダイナミクスモデル学習を一体化した統合基盤「EmbodiChain」を開発しました。実世界の計測から環境を作るReal2Simと、指示から多様なシーンを合成するGen2Simを統一し、タスクの物理的な目標を壊さずに多様な展開データを自動生成します。その足回りとなるDexSimは、MuJoCoベースの機構学とVBD/MPM/SPHを組み合わせた連成ソルバと、再照明可能な3DGSを含むマルチモーダル描画エンジンを備えています。\n\n検証実験では、布の折りたたみやケーブル挿入といった複雑な操作、人型・四足歩行ロボットの移動、オンライン模倣学習やモデルベース制御まで多角的に評価しました。Isaac Lab等の既存プラットフォームと比較して物理計算やレンダリングで高いスループットを達成しつつ、合成データのみで学習した方策が追加のファインチューニングなしで実機ロボットへ転移できることを実証しています。",
+ "contributions_ja": [
+  "Real2Sim（現実の再構築）とGen2Sim（自動生成）を統一し、タスク仕様の整合性を保ったままアセット・配置・動作の大規模な拡張を可能にする生成型シミュレーション基盤を構築したこと。",
+  "剛体・多関節体・布・変形体・流体を統一的に扱い、GPU並列実行が可能な高精度マルチフィジックスソルバ「DexUni」を開発したこと。",
+  "微分可能3D Gaussian Splatting（3DGS）やメッシュとのハイブリッドレイトレーシング、触覚・LiDARを含む14種のセンサを統合した描画・知覚システムを実現したこと。",
+  "宣言的なタスク記述から再利用可能な動作を組み立てるタスク実行層と、模倣学習・強化学習・世界モデル学習をストリーミング対応で結ぶ学習基盤を一体化したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "物理AIのデータ不足を「生成型シミュレーション」でどう打破するか",
+   "summary_ja": "ロボットが物理世界に適応するには環境予測と意思決定の両輪が必要ですが、実機によるデータ収集には強い制約があります。本論文は、多様な環境の自動生成からマルチフィジックス並列シミュレーション、モデル学習までを一つにつなぐ統合プラットフォーム「EmbodiChain」を提案します。",
+   "details_ja": "物理世界で働く知能（Physical AI）を育てるには、ロボットが「行動すると世界がどう変化するか」を予測するダイナミクスモデルと、「目標を達成するためにどう動くべきか」を決める方策（ポリシー）をともに学ぶ必要があります。これらをスケールさせる最大の障壁は、接触や外乱を伴う多様な物理経験の収集コストです。実機データセット（Open X-Embodimentなど）は貴重ですが、実際に試した軌跡しか記録に残らないため、異なる行動を取った場合の反実仮想を検証できません。\n\nIsaac LabやManiSkill3、MuJoCo PlaygroundといったGPU並列シミュレータの登場で剛体のシミュレーションは大幅に加速されました。しかし、布やケーブル、液体などの柔軟物を扱う操作では、接触計算や数値積分の負荷が跳ね上がります。また、視覚に基づく学習には、カメラ視点の変化、材質、照明、遮蔽を高精度かつ超並列に描画する技術が不可欠です。\n\nさらに大きな問題が「タスク記述の再利用性」です。ロボットの機体や部屋の配置が変わるたびにタスクを作り直していては、真の大規模化は望めません。そこでEmbodiChainは、実世界の観測からシーンを作る「Real2Sim」と生成モデルからシーンを起こす「Gen2Sim」を統合し、タスクの意図した物理的効果を保ったまま自動で環境と動作を拡張できる枠組みを目指しました。",
+   "figures": []
+  },
+  {
+   "heading": "2 System Architecture",
+   "heading_ja": "環境構築・タスク実行・学習を滑らかにつなぐ全体アーキテクチャ",
+   "summary_ja": "EmbodiChainは、世界構築、タスク実行、経験インターフェース、方策・ダイナミクス学習、そして実機からのフィードバックループという一連の流れを共有インターフェースで接続しています。これにより、シミュレーションと学習モデルが互いに進化し合うサイクルを回せます。",
+   "details_ja": "システム全体は、大きく5つの段階がシームレスに循環するように設計されています。\n\n- **世界の構築と経験の拡張**: Real2Sim（観察データからの復元）とGen2Sim（指示文や画像からの生成）を通じて、シミュレーション実行可能なシーンとタスク仕様を用意します。形状や配置が変わっても、実行可能性チェックと動作計画を自動更新することで同一タスクを再利用できます。\n- **具現化されたインタラクションとタスク実行**: 実行ホストがタスク内の各役割（把持対象、受け渡しアームなど）をロボットや物体に割り当て、DexSim上で制御を実行します。環境IDとタイムスタンプにより、制御入力・物理状態遷移・センサ観測が厳密に同期されます。\n- **経験インターフェース**: 記録された試行データは、模倣学習用の「観測と正解行動のペア」、ダイナミクス学習用の「制御入力に対する状態遷移」、強化学習用の「報酬・終了判定付き軌跡」として整理されます。オフラインデータセットだけでなく、オンラインデータストリーミング（ODS）による学習中のリアルタイム供給も可能です。\n- **方策とダイナミクスモデルの学習**: モデルベースの経路では、学習済みまたは既知の遷移モデルを通して予測リターンを逆伝播し、方策勾配（APG）を計算できます。後述するGS-Worldにより、実行用物理エンジンと勾配計算用予測モデルを柔軟に差し替えることができます。\n- **実機ループの完結**: 学習した方策をシミュレータで評価するだけでなく、実機デプロイ時に生じた予測乖離や失敗を手がかりに、シミュレーションの環境再構成や物理パラメータ、生成シナリオを更新するサイクルを想定しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Core Components",
+   "heading_ja": "4つのコアコンポーネント：物理・描画・スキル・学習基盤の全貌",
+   "summary_ja": "EmbodiChainを支える4本柱（DexSim、具現化タスク実行、生成型シミュレーション、学習インフラ）の技術詳細を解説します。独自のDexUniマルチフィジックスソルバや微分可能3DGS、再利用可能なAtomic Skillsなど、柔軟性と計算効率を両立する工夫が満載です。",
+   "details_ja": "### 3.1 シミュレーション基盤（DexSim）\nDexSimは、高度なマルチフィジックス計算とバッチ描画を担うSDKです。物理ソルバの「DexUni」には2つのバックエンドが用意されています。\n- **Composedバックエンド**: 多関節ロボット（MuJoCoのGPU実装）、変形体・布・ケーブル（Vertex Block Descent: VBD）、粒子・粉体（物質点法: MPM）、非圧縮性流体（DFSPH）といった特化型ソルバを組み合わせ、双方向の連成を行います。\n- **CHA（Coupled High Accuracy）バックエンド**: 剛体のアフィン座標と粒子位置を単一のベクトルにまとめ、暗黙的オイラー法に基づく巨大な連立方程式を一括して陰的に解くことで、剛体・弾性体・流体の厳密な相互作用を安定して計算します。\n\n描画部では、ラスタライズやレイトレーシングに加え、3D Gaussian Splatting（3DGS）の微分可能レンダリングをサポートしています。メッシュの深度でスプラットをクリップして影や反射を計算するハイブリッド描画や、法線を用いたLambertian再照明にも対応しています。さらに、カメラ、LiDAR、関節エンコーダ、接触力グリッド、そしてゲル状触覚センサ（GelSight Mini風の押し込み量とせん断力推定）など14系統のセンサ出力を完全に同期してバッチ取得できます。\n\n### 3.2 具現化インタラクションとタスク実行\nロボットが物体を扱う処理は、「Atomic Skills（基本スキル）」とそれを統括する「Task Programs」に分離されています。物体の幾何形状から対向面を探すレイキャスト法で把持姿勢を自動生成し、幾何学的IKやニューラルモーション生成器（NMG）を用いて干渉のない軌道を生成します。「持ち上げる」「引き出しを開ける」「手渡す」といったAtomic Skillsは論理的な役割として定義されており、ロボットの機種が変わっても同じタスクプログラムをそのまま適用できます。また、実行中の接触センサや視覚情報から失敗（落下など）を検知し、自律的に復旧動作を挟む機構も備えています。\n\n### 3.3 生成型シミュレーション（Gen2Sim & Real2Sim）\n実世界の動画や点群からオブジェクトをセグメンテーション（SAM 3等）して関節構造を推定（Articraft等）するReal2Simと、大規模言語モデル・VLMを用いて指示文からシーン配置やタスクを構築するGen2Simを統合しています。配置のランダム化だけでなく、意味的な制約を保ったままレイアウトを何通りも自動生成する「構造的経験拡張」が可能です。\n\n### 3.4 学習インフラとGS-World\n収集された経験は、模倣学習（ACTやDiffusion Policy）、強化学習（PPO）、解析的方策勾配（APG）、ダイナミクスモデル学習に送られます。特筆すべきは「GS-World」というモジュール構造で、物理シミュレーションによる順伝播実行と、ニューラルモデルによる勾配逆伝播経路を切り離して接続できます。例えば、目標画像との差分（画像損失）を微分可能3DGSレンダラーとダイナミクスモデルを介してロボットの行動パラメータまで逆伝播させ、直接最適化することが可能です。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "DexSimによる多彩な物理シミュレーションの例です。上段は液体と粉体の注ぎ込み、下段はパンの切断、布の持ち上げと折りたたみ、柔軟パッケージの取り扱い、ケーブル付きプラグの挿入を示しており、剛体以外の複雑な物理現象を滑らかに連成計算できます。",
+     "caption": "Figure 4 : Rendering and physical interaction examples in DexSim. The upper panels show liquid and granular pouring. The lower panels show cutting before, during, and after separation; cloth lifting and folding; deformable-package handling; and cable-connected plug insertion. Frames within each sequence are ordered from left to right or from top to bottom.",
+     "image": "details/2612.18550/F4.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "DexSimが提供するマルチモーダルな幾何・視覚観測です。(a) 物流ピッキングタスクでのRGB、対数目盛の深度、インスタンスID、法線マップ。(b) 四足ロボットGo2の周辺地形スキャンと標高マップ。(c) 台車ロボットのLiDAR点群出力です。",
+     "caption": "Figure 7 : Visual and geometric observations. (a) W1 Pro parcel induction with aligned RGB, log-scaled axial depth, instance labels, and camera-frame normals. (b) Go2 terrain probes and the resulting elevation map. (c) RidgeBack LiDAR returns and the corresponding plan-view point cloud. Figures S1 and S2 show additional camera views, terrain profiles, and angular range measurements.",
+     "image": "details/2612.18550/F7.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "接触・触覚センサの出力例です。(a) 四足ロボットが階段を上る際の各足先における接地パルスと力積分布。(b) ゲル状触覚センサ（GelSight Mini）上に六角ナットを押し当てたときの幾何学的へこみ深さ、モデル化された垂直力、せん断力のベクトル場です。",
+     "caption": "Figure 8 : Contact and tactile observations. (a) Go2 poses and normal impulse maps in the body frame at instants 1 and 3. Figure S4 shows the force traces and the other two instants. (b) Nut contact on a simulated GelSight Mini, with geometric indentation, modeled normal force, and shear arrows (reference arrow: $0.5\\,\\mathrm{mN}$ ).",
+     "image": "details/2612.18550/F8.jpg"
+    },
+    {
+     "key": "F11",
+     "caption_ja": "具現化インタラクションを支えるAtomic Skillsの実行例です。(a, b) ピック＆プレース、(c, d) 直動（引き出し）および回転（扉）ジョイントの操作、(e, f) 双腕による協調持ち上げとロボット間手渡しを示しています。",
+     "caption": "Figure 11 : Atomic Skills for (a,b) pickup and placement, (c,d) prismatic and revolute joint motion, and (e,f) coordinated pickup and handover. Each triplet shows three frames in temporal order from one demonstration. Frame spacing varies by clip.",
+     "image": "details/2612.18550/F11.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Evaluation and Case Studies",
+   "heading_ja": "実験とケーススタディ：性能、スケーラビリティ、実機転移の検証",
+   "summary_ja": "物理計算と描画のベンチマーク、タスク生成能力、歩行やマニピュレーションの方策学習、そして実機転移まで包括的に検証しました。Isaac Lab等と比較して高速かつ高精度な結果を示し、合成データのみから学習した方策が実機ロボットでも高い成功率を収めています。",
+   "details_ja": "### 4.1 エンジン性能と忠実度\n- **初期化と描画**: RTX 5090 D v2を用いた測定において、DexSim FastRTはIsaac Lab（Omniverse RTX）よりも短時間で最初のRGB画像を出力しました。640×480解像度・256カメラのバッチ描画では、FastRTが2,842±41 frames/sを記録し、OVRTXの1,275±4 frames/sに対して2倍以上のスループットを達成しています。\n- **3DGSと再照明**: Mip-NeRF 360 Gardenデータセットの未知視点レンダリングにおいて、DexSimは本家gsplatと同等のPSNR/SSIMを達成しました。さらに、環境光の変化に応じてガウシアン表現の背景に正しく影を落とすLambertian再照明を実現しています。\n- **マルチフィジックス**: 布の持ち上げ・折りたたみタスクにおいて、Isaac Labと比較して大幅なステップ時間短縮（布配置で5.16倍高速）を記録しました。また、2層の布の重心誤差20mm以内という厳格な基準において、Isaac Labが0/5回だったのに対しEmbodiChainは5/5回合格しました。32セグメントのケーブルたわみ計算でも理論参照値（8.190mm）に対して8.247mmと極めて高い精度を示しています。\n\n### 4.2 動作生成とクロスエンボディメント\nGPU並列IKソルバ「FEP」は、Franka FR3アームにおいてcuRobo V2を上回るスループットを叩き出しました。また、同じ「液体を注ぐ」タスクプログラムを用いて、CobotMagic、W1（二足ヒューマノイド）、Marvin（移動マニピュレータ）という全く異なる3種のロボットで、液体のこぼれなく注ぎ分けに成功しました。\n\n### 4.3 生成シミュレーションの効率\n実機動画からシミュレーション環境を構築するReal2Simの所要時間を比較したところ、GPT-6.2 Astraを用いたベースラインが数十分〜数時間を要したのに対し、EmbodiChainはQwen3.8やSAM 3を組み合わせたパイプラインにより、アロハ双腕タスクなどをわずか数分（例えばALOHAドライバー手渡しで145秒）で完了させました。\n\n### 4.4 方策・モデル学習\n- **オンライン模倣学習（ODS & DAgger）**: キューブの積み上げタスク等において、固定デモデータのみよりも、シミュレータから継続的にデータを流し込みながらDAggerによる専門家介入を加えることで、方策の成功率が顕著に向上しました。\n- **歩行・全身制御**: Unitree G1ヒューマノイドにおいて、階段や傾斜地、不整地の踏破方策をPPOで学習し、実時間0.5 m/sの速度追従を達成しました。また、131秒に及ぶ激しいダンス動作のトラッキングにも成功しています。\n- **モデルベース制御（NMG & RWM）**: ニューラルモーション生成器（NMG）の学習では、解析的方策勾配（APG）を用いることでPPO（成功率0.54%）を圧倒する86.7%の成功率を記録しました。また、学習型世界モデル（RWM）を通じた微分可能ロールアウトにより、G1の全身動作追従を効率よく学習できることを示しました。\n\n### 4.5 実機ロボットへの転移（Sim-to-Real）\nEmbodiChainで生成された合成デモのみを用いて学習したVLA（Vision-Language-Action）モデルを双腕ロボットCobotMagicにデプロイしたところ、タスク固有の実機ファインチューニングなしで動作しました。積み木タスクで23/25、パンのトースト配置で20/25など高い実機成功率を達成し、シミュレータ内で生成した多様な経験がSim-to-Realギャップを埋めるのに有効であることを実証しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "大規模な並列マニピュレーション環境の様子です。(a) タスクごとにグループ化された膨大な作業セル群。(b〜d) 各セルで独立して動くロボットと対象物です。これらすべてが単一のシミュレーションプロセス内で高度に並列実行されます。",
+     "caption": "Figure 3 : Parallel manipulation environments. The array (a) groups workcells by task. Views (b–d) show the robots and objects at individual stations. All four frames come from one simulation recording.",
+     "image": "details/2612.18550/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Discussion and Future Work",
+   "heading_ja": "シミュレーションと実世界が相互に進化する「Real2Sim2Real」の未来",
+   "summary_ja": "シミュレータと実機の間にある「視覚」「動作」「物理」の3つのギャップを診断し、実機の失敗経験をシミュレータに戻して重点的に追体験・学習させる継続学習サイクル（Real2Sim2Real）の重要性と今後の課題について議論しています。",
+   "details_ja": "本研究の究極のビジョンは、シミュレーションと実世界の知能が互いを高め合う「Real2Sim2Real」の循環です。\n\n- **Sim-to-Realギャップの3つの要因**: 実機とシミュレータの不一致は、見え方の違いによる「視覚ギャップ（Visual gap）」、遅延やアクチュエータ特性による「動作ギャップ（Motion gap）」、摩擦や接触変形のズレによる「物理ギャップ（Physics gap）」に分解できます。どの段階で最初に乖離が生じたかを特定することが、モデル修正の第一歩となります。\n- **実機フィードバックによる的確な経験拡張**: 実機でロボットが失敗した際、その状況をReal2Simでシミュレータ内に再現し、タスクの意図を保ったまま周囲のパラメータを少しずつ揺らして（構造的経験拡張）「失敗を克服するためのリカバリー動作」をシミュレータ上で集中的に生成・学習させることが可能です。\n- **数値シミュレーションとニューラルモデルの共存**: 接触が激しい部分は物理法則に基づく厳密なソルバで解き、勾配が必要な軌道最適化には学習型世界モデルを使うなど、適材適所のハイブリッド構成（GS-World）が今後の鍵を握ります。\n- **継続学習における可塑性の維持**: 長期間にわたって実世界のストリームから学び続ける場合、ディープラーニングモデルが過去の知識を忘れたり適応力を失ったりする「可塑性の喪失（Loss of Plasticity）」にどう対処するかも重要な未解決課題として挙げられています。",
+   "figures": []
+  },
+  {
+   "heading": "6 Conclusion",
+   "heading_ja": "まとめ：物理AIのための統合エコシステムに向けて",
+   "summary_ja": "EmbodiChainは、マルチフィジックス並列シミュレーション、アセット・タスク生成、多様なモデル学習基盤を一体化させたプラットフォームです。シミュレーションと実世界データの相互作用を通じて、物理知識と汎用スキルを継続的に獲得する新たなパラダイムを切り拓きました。",
+   "details_ja": "EmbodiChainは、物理AIの発展を阻んできた「環境のバリエーション不足」「柔軟物や接触の計算負荷」「タスク記述の分断」という壁を打破するために作られました。高精度・高スループットなDexSimとDexUniソルバ、再利用可能なタスクプログラム、Real2Sim/Gen2Simによる経験生成パイプライン、そしてモデルベース学習基盤を結びつけることで、単一の静的なベンチマークを超えた動的な研究基盤を提供します。今後は、実機展開からの継続的なフィードバックを取り入れることで、ロボット知能が自律的に進化し続ける世界の実現を目指しています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "剛体・多関節体だけでなく、布・糸・変形体・流体を含む高精度な並列シミュレーション（DexUni）が実用的な速度で動作可能になったこと。",
+  "タスクの物理的目的を「Task Programs」と「Atomic Skills」として抽象化することで、ロボットの形態（ヒューマノイド、双腕、移動台車）やアセットが変わってもタスクを自動再利用・拡張できること。",
+  "微分可能3DGSレンダリングと世界モデル（GS-World）を組み合わせることで、画像目標に対する勾配ベースの行動最適化やダイナミクス学習が柔軟に行えること。",
+  "シミュレータ内で生成・拡張した高品質な合成デモデータのみで学習したVLAモデルが、追加のファインチューニングなしで実機ロボット（CobotMagic等）へゼロショット転移可能であること。"
+ ],
+ "limitations_ja": [
+  "Gen2Simにおいて、狭い隙間や細かな穴（コイン投入口や鍵穴など）の衝突ジオメトリ判定が難しく、精密嵌合タスクの自動生成には依然として失敗が生じる点。",
+  "ケーブルの長大な多分割モデルなど極端に自由度が高い柔軟物シミュレーションにおいて、バッチサイズが4,096環境を超えるとGPUメモリが枯渇するスケーラビリティの限界がある点。",
+  "実機フィードバックによるシミュレータ自動改変（Real2Sim2Real閉ループ）の構想は示されたものの、完全自動での長期的な継続学習サイクルは今後の課題として残されている点。"
+ ],
+ "keywords": [
+  "Physical AI",
+  "Generative Simulation",
+  "Real2Sim / Gen2Sim",
+  "Multiphysics Simulation",
+  "3D Gaussian Splatting",
+  "Robot Learning"
+ ],
+ "id": "2612.18550",
+ "title": "EmbodiChain: Generative Simulation and Model Learning for Physical AI",
+ "authors": [
+  "Yueci Deng",
+  "Junhui Chen",
+  "Yulong Wu",
+  "Menghong Xie",
+  "Yang Ju",
+  "Tao Wang",
+  "Siyuan Chen",
+  "Chen Ma",
+  "Keqi Ye",
+  "Zihao Yang",
+  "LiZhe Chen",
+  "Jian Chen",
+  "Jietao Chen",
+  "Lihao Zheng",
+  "Yunxin Tai",
+  "Yanjun Wei",
+  "Sheng Xu",
+  "Muzi Wang",
+  "Jiadong Lin",
+  "Wenda Shi",
+  "Xudong Han",
+  "Chen Yang",
+  "Chunhui Wen",
+  "Ruiyi Zhao",
+  "Ruixiang Wang",
+  "Zhen Yang",
+  "Ruixin Wu",
+  "Fengkai Liu",
+  "Chengkun Li",
+  "Kecheng Li",
+  "Ruixin Jin",
+  "Guiliang Liu",
+  "Kui Jia"
+ ],
+ "date": "2026-12-13",
+ "group": "focus",
+ "tags": [
+  "simulation",
+  "reinforcement-learning",
+  "world-model"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.18550",
+ "pdf_url": "https://arxiv.org/pdf/2612.18550",
+ "summary_ja": "Physical AIに向けた生成シミュレーションとニューラル方策・ダイナミクスモデル学習を統合する基盤EmbodiChainを提案。Real2SimとGen2Simを統一して資産やシーン、ロボット動作を自動バリエーション展開し、DexSimエンジンにより高速なマルチフィジックス並列シミュレーションを提供する。",
+ "generated": "2026-12-14",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.18550"
+}
