@@ -1,0 +1,123 @@
+{
+ "title_ja": "DexGS: 大規模逆軌道事前学習による動的多指巧緻把持の学習",
+ "tldr_ja": "検証済みの静的把持姿勢から逆に「手を離して後退する」軌道を強化学習で生成し、時間を反転させることで、500万件ものリアルで破綻のない動的アプローチ軌道データセット「DexGS」を構築しました。このデータで事前学習したモデルは、実世界の人間デモがわずか25%でも、ゼロから100%のデモで学習した従来手法を上回る性能を示し、目標把持姿勢を与えない実機での机上把持や手渡し動作にも成功しています。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "従来の順方向アプローチと提案する逆軌道戦略（RTS）の比較です。自由空間から手探りで接近する順方向では終端で不自然な関節破壊や失敗が起きやすいのに対し、RTSはあらかじめ物理検証された高品質な静的把持から後退し、時間を逆再生することで、常に確実な把持で終わる滑らかな軌道を合成できます。",
+  "caption": "Fig. 1: Comparison of our proposed reverse strategy and the conventional forward approach. While forward synthesis struggles to guarantee a valid terminal grasp, our strategy initializes from a verified, high-quality grasp pose and synthesizes the approach trajectory in reverse, preserving a valid terminal grasp by construction.",
+  "image": "details/2612.18062/F1.jpg"
+ },
+ "overview_ja": "多関節のロボットハンドで物体を動的に掴む動作は、腕と指を合わせた自由度が極めて高いため、軌道計画や強化学習における大きな難関でした。既存の静的な把持姿勢データセット（DexGraspNetなど）は何百万件も存在しますが、そこに至るまでの「アプローチ軌道（動きの流れ）」の情報がありません。かといって、人間の遠隔操作データを大量に集めるのはコストがかかりすぎます。さらに、シミュレータ内で順方向（接近から把持へ）の強化学習を行おうとすると、高次元探索の難しさと報酬の疎さから、エージェントがシミュレータの隙を突いて指が異常方向に曲がった奇怪な姿勢を学習してしまい、実機で動かせないという問題がありました。\n\nそこで著者らは、「安全に離脱できる軌道は、安全に接近する軌道と幾何学的・衝突回避的に対称である」という性質に着目しました。すでに安定性が保証されている高品質な静的把持姿勢をスタート地点とし、そこから安全に離れていく後退軌道を強化学習で生成して、それを時間軸で反転させる「逆軌道戦略（Reverse Trajectory Strategy: RTS）」を考案したのです。この賢いアプローチにより、終端が必ず物理的に破綻しない成功把持で終わる500万件の動的軌道データセット「DexGS」を合成することに成功しました。\n\n検証実験では、DexGSで事前学習したモデル（MotionNetベース）を使うことで、実世界の人間のデモンストレーションデータがわずか25%しかなくても、ゼロから100%の実データで学んだモデルを上回る安全成功率を達成しました。さらに、目標把持姿勢を事前に指定しないゴールフリーな手法へと拡張し、実機のUR10eアームと24自由度Shadow Handに導入したところ、多様な物体に対する机上把持（成功率83.3%）や、動く人間からの手渡し把持（成功率75.9%）をスムーズに実現できることを証明しました。",
+ "contributions_ja": [
+  "検証済みの静的把持姿勢から後退軌道を解き、時間反転させることで、探索の困難と不自然な関節挙動を回避する「逆軌道戦略（RTS）」を提案しました。",
+  "RTSを用いて、5,355種類の物体に対する500万件もの物理的に実行可能な多指把持アプローチ軌道を含む大規模合成データセット「DexGS」を構築・公開しました。",
+  "DexGSによる動的運動プライアの事前学習により、実世界の人間デモデータを25%に減らしてもスクラッチ学習以上の性能が出せる高いデータ効率を実証しました。",
+  "目標把持姿勢の指定を必要としないゴールフリー構造へと発展させ、実機ロボットハンドによる机上把持および人間からの動的手渡し把持を実証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "なぜ多指ハンドのダイナミック把持は難しいのか？",
+   "summary_ja": "多指ハンドによる動的把持は、自由度が高すぎるため軌道計画やデータ収集が困難でした。シミュレーションによる順方向の強化学習も不自然な姿勢に陥りやすいため、成功把持から逆再生する新発想のデータ合成戦略を提案しています。",
+   "details_ja": "多指ハンドを用いたロボットマニピュレーションは、腕と指の自由度（DoF）が非常に高いため、モーションプランニングの計算負荷が極めて高く、動的な軌道データの不足が深刻なボトルネックとなっていました。\n\n従来の静的把持の研究では、深層生成モデルなどを用いて多様な最終把持姿勢を予測できるようになりましたが、そこへ到達するにはCuRoboやMoveItといった外部の探索型モーションプランナーに依存していました。しかし高自由度の空間では、逆運動学（IK）の計算破綻や目標不一致、探索にかかる膨大なレイテンシが頻発し、静的な姿勢予測を連続的で動的な把持シーケンスへそのまま拡張することは困難でした。\n\nこの課題を解決するため、軌道を直接予測するデータ駆動型のシーケンスモデルが登場していますが、これには大規模で高品質な連続軌道データセットが欠かせません。実世界の遠隔操作データは収集コストが非常に高く、一方でシミュレーションによる順方向の強化学習（接近から把持を目指す探索）を行うと、次元の呪いやスパース報酬（結果が出るまで報酬が得られない問題）に直面します。その結果、エージェントはシミュレータの物理エンジンの抜け穴を突き、関節が逆方向に曲がるような奇怪で実機では実行不可能な姿勢をとってしまいます。\n\nそこで本研究は「逆軌道戦略（Reverse Trajectory Strategy: RTS）」を提案しました。検証済みの安定した把持姿勢を開始点として後退動作を物理シミュレートし、それを時間反転させることで、終端が必ず安定把持となる物理的に妥当な軌道を効率的に合成します。これによって作られたのが、500万件もの動的軌道を含む「DexGS」データセットです。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "提案手法（左）と従来の順方向手法（右）のアプローチの違いです。順方向では終端把持の品質が保証されず関節の異常が生じますが、逆軌道戦略では検証済みの高品質な把持から後退し、それを反転させるため、構造的に正しい把持で終わる軌道を安定して生成できます。",
+     "caption": "Fig. 1: Comparison of our proposed reverse strategy and the conventional forward approach. While forward synthesis struggles to guarantee a valid terminal grasp, our strategy initializes from a verified, high-quality grasp pose and synthesizes the approach trajectory in reverse, preserving a valid terminal grasp by construction.",
+     "image": "details/2612.18062/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Reverse Trajectory Synthesis",
+   "heading_ja": "成功した把持から「巻き戻す」逆軌道合成のしくみ",
+   "summary_ja": "検証済みの静的把持から安全に物体を離れる「後退ポリシー（RSPolicy）」を強化学習で訓練します。2段階の目標設定や接触力制限、緻密な報酬設計と厳密な事後フィルタリングにより、500万件の高品質な軌道を抽出しました。",
+   "details_ja": "### II-A 環境セットアップ（Environment Setup）\nRTSの根底にあるのは、「安全に接近すること」と「安全に離脱すること」の間にある幾何学的・衝突回避的な可逆性です。すでに物理検証されたDexGraspNetの静的把持姿勢を初期状態（$t=0$）とし、シミュレータ内でロボットハンドを後退させるポリシー「RSPolicy」を動作させます。環境には2つの目標位置を設定する「デュアルターゲット構成」を採用しました。第1目標（$\\mathbf{p}^{1}_{g}$）は手先から0.1〜0.4m離れた接近軸上に置き、球状ノイズ（最大45度）を加えて直線離脱を促します。第2目標（$\\mathbf{p}^{2}_{g}$）は物体中心から半径1mの球面から一様にサンプリングし、局所的な形状から安全に抜け出した後に広い自由空間へ大きく退避するマクロな軌道を作らせます。\n\n### II-B 成功判定と強制終了条件（Success and Termination Criteria）\nハンドが第2目標の2cm以内に到達し、手を開いた静止姿勢を10ステップ維持できたら成功と判定します。一方、物体や自己との衝突力が10.0Nを超えた場合、または関節角速度が10.0 rad/sを超えた瞬間にエピソードを即座に強制終了（打ち切り）し、ペナルティ報酬（-1）を与えます。これにより、衝撃的な挙動や非物理的でガタつく動きを徹底的に排除しています。\n\n### II-C 緻密な報酬関数設計（Reward Function）\n安全ペナルティ、運動学的タスク誘導、動作の滑らかさの3要素からなる密な報酬を設計しました。有界な報酬に変換するため $\\mathcal{K}(x,c)=1-\\tanh(c \\cdot x)$ などの関数を活用しています。衝突力や関節可動域オーバーを罰するだけでなく、物体から離れること（$r_{\\text{away}}$）、目標地点へ向かうこと（$r_{\\text{goal}}$）、手のひらの向きを揃えること（$r_{\\text{dir}}$）、手を開くこと（$r_{\\text{open}}$）、急激な関節動作を抑えること（$r_{\\text{action}}$）を重み付けして合算します。衝突が起きている間はタスク報酬を一時的にゼロにして、安全確保を最優先させます。\n\n### II-D・E 観測空間と実装の詳細（Observation Space & Implementation Details）\n観測空間は279次元で構成され、固有受容感覚（関節位置・速度・目標位置）、手と物体の幾何関係（相対ベクトルや距離）、接触ダイナミクス（リンクごとの衝突力など）を含みます。アルゴリズムにはPPOを採用し、SAPIEN物理エンジン駆動のManiSkill3上で1,024並列環境を用いて学習しました。ポイントは割引率をあえて $\\gamma=0.8$ という非常に低い（近視眼的な）値に設定した点です。これにより、遠くの報酬よりも「目先の衝突回避や関節制約の厳守」を優先させることができます。\n\n### II-F ポスト合成フィルタリング（Post-Synthesis Filtering）\n学習済みのRSPolicyを用い、DexGraspNetの132万個の静的把持それぞれから4回ずつランダム目標でロールアウトを行い、528万本の生軌道を生成しました。ここから「接触力10N超えや未到達の失敗エピソードの除外」「物体から1.0m以上離れた無意味なフレームの切り捨て」「系列長の外れ値（上位・下位0.1%）の除外」という3つのフィルタリングを施し、最終的に約500万件の純度の高い「DexGS」データセットを完成させました。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "逆軌道合成フレームワーク（RTS）の全体構造です。(a) 第1目標で物体からの安全な離脱を、第2目標で自由空間への退避を促すデュアルターゲット設定。(b) 279次元の観測と衝突力ペナルティを取り入れたPPOによるRSPolicyの学習構成。(c) 力の制限や距離・系列長による厳格なフィルタリングを経てDexGSデータセットが構築されます。",
+     "caption": "Fig. 2: Overview of the proposed Reverse Trajectory Synthesis framework. (a) Environment setup featuring a dual-target configuration ( $\\mathbf{p}^{1}_{g}$ and $\\mathbf{p}^{2}_{g}$ ), initiating from a physically validated, high-quality static grasp. (b) The RSPolicy training architecture powered by PPO, guided by a densely shaped reward function that enforces strict safety constraints, precise kinematic alignment, and motion smoothness to guarantee physically plausible trajectories. (c) Large-scale sequence synthesis and filtering, where raw trajectories are refined under rigorous physical and temporal constraints to construct the final DexGS dataset.",
+     "image": "details/2612.18062/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "III Experiments",
+   "heading_ja": "500万軌道の事前学習がもたらす圧倒的なデータ効率と実機展開",
+   "summary_ja": "逆軌道ポリシーは従来の順方向強化学習と比べて学習速度が2倍以上速く、関節限界ギリギリの異常動作も大幅に抑制されました。DexGSでの事前学習により、実世界の人手デモが25%でもスクラッチ学習以上の安全成功率を達成し、実機での机上把持や動的手渡しも実現しました。",
+   "details_ja": "### III-A 順方向 vs 逆方向RL：合成効率と実行可能性\n同じネットワーク構造と安全制約のもとで、順方向に接近するForwardPolicyと提案手法のRSPolicyを比較しました。ForwardPolicyは高次元探索の難しさから学習が極めて不安定で、RTX 4090 1枚で12.4時間回しても収束しませんでした。一方、RSPolicyはわずか5.3時間で安定して収束しました。未学習の物体に対する有効軌道保持率（Valid Retention Rate）も、ForwardPolicyの68.1%に対し、RSPolicyは89.2%に達しました。さらに関節限界付近（可動域の端5%以内）で無理に動作している割合を示す指標EJPRにおいて、ForwardPolicyが67.9%と関節の過伸展を頻発させていたのに対し、RSPolicyは23.3%と約3分の1に抑えられ、実機で実行可能な自然な動きが得られました。\n\n### III-B DexGSの時空間的な多様性\nDexGSの初期アプローチ姿勢のばらつきを、実機デモ集のRealDexや最適化ベースのGraspXLと比較しました。SO(3)回転および接近方向の球面上での広がりを評価したところ、RealDexは全体の73.4%が他のサンプルから5度以内に密集しているのに対し、DexGSは17.8%にとどまり、一様分布基準に極めて近い広いカバレッジを示しました。偏りのない多様な進入角度が含まれていることが確認できます。\n\n### III-C 実世界データ削減効果と事前学習アブレーション\n軌道生成モデルMotionNetを用い、DexGSの約25万軌道で事前学習した後にRealDexでファインチューニングする実験を行いました。6方向の重力に耐えつつ貫通が1cm未満である厳格な指標「安全成功率（SSR）」において、RealDexの100%データを使ってゼロから学んだベースライン（Scratch）はわずか5.02%でした。これに対し、DexGSで事前学習したモデルは、RealDexデータをわずか25%使っただけで7.83%、50%で10.80%、100%では12.75%と、スクラッチの2.5倍以上の安全成功率を達成しました。DexGSが優れた動的プライア（運動の基礎）を提供し、実データへの依存度を大幅に下げられることが証明されました。\n\n### III-D 実機ロボットへの展開（机上把持と手渡し）\n実機（UR10eアーム＋24自由度Shadow Hand）での検証のため、目標把持姿勢を入力せず、潜在変数から多様なアプローチをサンプリングする「ゴールフリーCVAE」構造へ適応させました。物体姿勢推定にはFoundationPoseを用いています。実機把持で生じがちな「触れるだけで持ち上げる内向きの力が足りない」問題に対しては、手先姿勢が安定した終盤に腕を固定し、直前の関節角速度から8ステップ分だけ指をわずかに余分に閉じる開ループの外挿制御を導入しました。\n机上把持実験では、6種類のYCB物体に対して25/30（成功率83.3%）を達成しました。さらに人間からロボットへの手渡し把持では、リアルタイムに接近軌道を生成し、物体の動きに追従しながら9種類の物体で82/108（成功率75.9%）という高い成功率を記録しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "ForwardPolicyとRSPolicyの比較結果です。(a) RSPolicyの方がはるかに速く安定して高い成功率へ収束しています。(b) ForwardPolicyでは、エージェントがシミュレータの隙を突いた結果、赤丸で示されるように指関節の逆曲がりや過伸展といった機械的に危険な異常姿勢が頻発しました。",
+     "caption": "Fig. 3: Comparison of the ForwardPolicy and our RSPolicy. (a) Mean success rates over five random seeds; shaded bands are bootstrap 95% CIs; curves and bands are smoothed with a 0.8 exponential moving average. RSPolicy converges faster and more stably. (b) Kinematic anomalies of the ForwardPolicy. The ForwardPolicy frequently exploits simulation loopholes to reach the object, resulting in unnatural hand configurations and joint hyper-extensions (red circles) that are hazardous to physical hardware.",
+     "image": "details/2612.18062/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "実機ロボット（UR10e + Shadow Hand）による机上物体の把持実験です。左側は接近軌道のスナップショット、右側は安定して持ち上げた最終状態を示しています。目標把持姿勢を外部から与えなくても、自然なアプローチで多様な物体を持ち上げることに成功しています。",
+     "caption": "Fig. 4: Real-world tabletop execution. Left: approaching trajectories subsampled to 6 frames; right: final lifting poses. Annotations show success counts per object.",
+     "image": "details/2612.18062/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "人間からロボットへの動的な手渡し把持実験です。上段は人間がマグカップを動かした際にリアルタイムで追従して把持する様子、下段は同じ物体が異なる向きで差し出された場合でも、姿勢に合わせて適応的に掴み方を変えている様子を示しています。",
+     "caption": "Fig. 5: Real-world human-to-robot handover experiments. The top row demonstrates dynamic tracking as the object moves. The bottom row shows adaptive grasps for the same object in three orientations.",
+     "image": "details/2612.18062/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Conclusion and Future Work",
+   "heading_ja": "まとめとこれからの課題",
+   "summary_ja": "逆軌道戦略によって500万件の大規模把持データセットDexGSを構築し、動的把持の事前学習に成功しました。今後は完全なメッシュ依存からの脱却や、触覚センサを用いた力制御の導入が期待されます。",
+   "details_ja": "本研究では、時間の矢印を反転させるという逆転の発想「逆軌道戦略（RTS）」を通じて、大規模かつ多様な動的把持データセット「DexGS」を構築しました。シミュレーションで合成されたこの動的プライアを活用することで、高価な人間デモデータへの依存を大幅に削減し、目標姿勢をあらかじめ指示しなくても実機で机上把持や人間からの手渡しを実行できることを示しました。\n\n一方で、いくつかの課題も残されています。第一に、シミュレーション合成だけでは、人間のような接触直前の自然な減速や柔軟なコンプライアンス（押し当てに対する適応）を完全に再現しきれず、実機では指の速度外挿という開ループ制御で補う必要がありました。今後は接触を考慮した速度制御を合成段階に組み込むことや、触覚センサによるインピーダンス・力制御への置き換えが求められます。第二に、現在の実機システムは物体の完全なメッシュと6D姿勢推定に依存しているため、未知の形状をその場で掴むには限界があります。単一カメラの不完全な点群や直接のRGB画像を入力とするエンドツーエンドなモデルへと進化させることで、より開放的で未知の環境への展開が可能になると展望されています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「ゴール（成功した把持姿勢）から逆算して後退し、時間を巻き戻す」という逆転の発想が、高自由度ロボットの探索の難しさとシミュレーション抜け穴による姿勢崩壊を一挙に解決しました。",
+  "大規模な静的把持姿勢データをシードとして動的軌道を大量合成した「DexGS（500万件）」は、モーションモデルの強力な事前学習リソースとして機能します。",
+  "シミュレーション軌道で事前学習を行うことで、実世界の人手デモが25%しかなくても、100%の実データで学習したスクラッチモデルを凌駕するデータ効率を実現できます。",
+  "終端の目標把持姿勢を外部から指定せず、現在状態から直接軌道をサンプリングするゴールフリー構造により、動的な手渡し動作などへの追従が容易になります。"
+ ],
+ "limitations_ja": [
+  "接触直前の繊細な減速や力加減はシミュレーションのみでは再現しきれず、実機では指の速度を一定量押し込む開ループ外挿で補う必要がありました。",
+  "実機での動作にはFoundationPoseによる正確な物体メッシュの6D姿勢推定が必要であり、既知のCADモデルが存在しない未知物体への即座の適用はまだ困難です。",
+  "触覚センシングが統合されていないため、把持した後の外乱やすべりに対する閉ループの力制御・適応制御までは行われていません。"
+ ],
+ "keywords": [
+  "Dexterous Grasping",
+  "Reverse Trajectory Strategy",
+  "Sim-to-Real Transfer",
+  "Pre-Training",
+  "Reinforcement Learning"
+ ],
+ "id": "2612.18062",
+ "title": "DexGS: Learning Dynamic Dexterous Grasping via Large-Scale Reverse Trajectory Pre-Training",
+ "authors": [
+  "Fuqiang Zhao",
+  "Wenjun Zhu",
+  "Qian Liu"
+ ],
+ "date": "2026-12-13",
+ "group": "general",
+ "tags": [
+  "grasping",
+  "manipulation",
+  "dataset",
+  "simulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.18062",
+ "pdf_url": "https://arxiv.org/pdf/2612.18062",
+ "summary_ja": "多指ハンドによる動的把持データ生成手法Reverse Trajectory Strategy（RTS）を提案。検証済みの高品質な静的把持状態から逆向きに計画することで、物理的に妥当な接近軌道を合成する。これを用いて500万件の大規模軌道データセットDexGSを構築し、シミュレーションから実機への高い転移性を確認した。",
+ "generated": "2026-12-14",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.18062"
+}
