@@ -1,0 +1,152 @@
+{
+ "title_ja": "フローティングベース蒸留：ヒューマノイド全身制御器上の強化学習スキル訓練の高速化",
+ "tldr_ja": "ヒューマノイドの上半身操作スキルの強化学習において、シミュレーション計算のボトルネックである脚部をまるごと省略し、下半身の挙動を模倣する仮想制御器（Mimic FBC）を導入することで、実機転送可能な性能を保ったまま学習シミュレーションを最大4倍以上高速化しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "提案手法の全体パイプラインです。(1) 事前収集した全身制御器（WBC）の軌道に一致するよう、脚のない浮動ベースモデル上でMimic FBCを強化学習で事前訓練します。(2) 各スキル方針は脚をシミュレートしない軽量環境で高速に学習します。(3) 学習済みスキルは再学習なしでそのままWBCと全身モデルに適用できます。",
+  "caption": "Fig. 2: Overview. (1) The Mimic FBC is trained by trajectory alignment to imitate the WBC. Both are driven by the same commands, dynamics randomization (DR) state $\\phi$ , and end-effector forces. The Mimic FBC is trained with PPO, with a reward for matching the WBC’s upper-body trajectories. (2) Skill controllers are trained on the floating-base model, which has no legs. They use either the Direct FBC or the Mimic FBC to drive the arm motors and the simulation-only forces and torques that move the torso. (3) The trained skill controllers are deployed on the WBC and the whole-body model without retraining.",
+  "image": "details/2612.19425/F2.jpg"
+ },
+ "overview_ja": "ヒューマノイドロボットで物を運んだり棚に置いたりする複合動作（ロコマニピュレーション）を学習させる際、下半身のバランス制御を担う全身制御器（WBC: Whole-Body Controller）を固定し、その上に腕関節指令と胴体の移動指令を出す上位の「スキル方針」を強化学習で訓練する階層的アプローチが主流です。しかし、上位方針自身は脚を直接操作しないにもかかわらず、シミュレーションでは毎回、自由度が高く地面との接触計算が重い「脚」を律儀に計算し続けており、これが学習の大幅な遅延を招いていました。\n\nそこで著者らは思い切って、「スキル学習中は脚のシミュレーションを完全に切り捨ててしまえばいいのでは？」と考えました。脚を省いた浮動ベース（Floating-Base）モデルを採用し、胴体を空間上の仮想的な力とトルクで支える仕組みです。単に指令通りに胴体を理想的に動かすだけ（Direct FBC）だと、重い箱を持った際によろめくといったWBC特有の「癖」を再現できず、立位タスクなどで転移に失敗します。そこで、WBCの上半身軌道を忠実に再現する模倣制御器「Mimic FBC」を強化学習で構築しました。このとき、ドメインランダム化（DR）の全分布で訓練すること、そして荷物の重みを模擬する手先への外乱力を加えることが、転移成功の決定的な鍵となりました。\n\n実機転送実績のあるDigit V3ヒューマノイドのシミュレータ環境で4つの箱操作タスクを検証したところ、歩行移動タスクでは単純なDirect FBCでも十分成功し、足踏みが許されないシビアな立位タスクでもMimic FBCを使うことで全身モデル直接学習と同等の低い失敗率（約9%）を達成しました。シミュレーション速度はCPUで1.7〜2.7倍、GPUでは並列環境数も倍増して4倍以上の高速化を叩き出しています。",
+ "contributions_ja": [
+  "脚部シミュレーションを排除した浮動ベースモデル上で、WBCの動特性を軌道一致強化学習によって再現する「Mimic FBC」の提案。",
+  "全身のドメインランダム化（DR）分布全体での学習と、未知の把持負荷をカバーする手先外乱力付与が、浮動ベースから全身へのスキル転移に不可欠であることの解明。",
+  "Digit V3ヒューマノイドを用いた4つの箱操作タスクにおいて、立位・歩行の双方で全身学習に匹敵するタスク成功率を実証。",
+  "脚の計算を省くことで、シミュレーションステップあたりの計算時間をCPUで1.7〜2.7倍、GPUで4倍以上短縮し、学習スループットを大幅に向上。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "なぜヒューマノイドの上半身スキル学習に脚をシミュレートする必要があるのか？",
+   "summary_ja": "ヒューマノイドのスキル学習では下半身制御をWBCに任せる階層制御が一般的ですが、シミュレーション計算の大半はスキル方針が直接触らない脚の接触計算に消費されています。本論文では、脚を完全に削除した浮動ベースモデル上で動特性を再現する制御器「Mimic FBC」を提案し、高速かつ破綻のないスキル学習を実現します。",
+   "details_ja": "ヒューマノイドのロコマニピュレーションでは、上位のスキル方針（腕関節目標や胴体の速度・姿勢指令を出力）と、下位の全身制御器（WBC: モーターのPD目標値を生成してバランスを保持）を組み合わせる階層構造が一般的です。この分業により、上位スキルは接地接触や転倒防止といった泥臭い全身協調制御を気にせず、低次元なアクション空間で学習に専念できます。\n\nしかし、ここに大きな計算の無駄が存在します。スキル方針自身は脚を直接操作しないのに、シミュレータは多数の関節や閉リンク機構、頻繁な地面接触を伴う脚部をフル計算し続けているのです。物理エンジン（MuJoCoやIsaac Simなど）の計算負荷の大半はこの脚部シミュレーションに奪われています。\n\n「それなら、スキル学習中は脚を完全に消去した浮動ベースモデルを使えばよいのではないか？」というのが本研究の出発点です。脚のない胴体に仮想的な力・トルクを加えて支える浮動ベース制御器（FBC: Floating-Base Controller）を導入します。最も単純な「Direct FBC」は指令通りに胴体を理想的に飛ばすものですが、これだとWBCが持つ追従遅延や、重い荷物を持ったときの「よろめき」を体験できないため、立位維持タスクなどで実機・全身モデルに戻した際に失敗してしまいます。\n\nそこで著者らは、WBCの上半身の動きをそっくり模倣する「Mimic FBC」を開発しました。WBCと同じ指令、同じドメインランダム化（DR: シミュレーション物理パラメータの無作為化）パラメータ、そして手先の外力負荷を与えたときの軌道に一致するよう学習させます。これにより、スキル方針は脚の計算コストを払うことなく、本物のヒューマノイドと格闘しているかのようなリアルな挙動の中で効率的に訓練できるようになります。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "左が脚を含む全身モデル上のWBC、右が提案手法の浮動ベースモデル上のMimic FBCです。右側のモデルには脚部リンクや接触ジオメトリが一切なく、仮想的な力とトルクによって胴体が空中に浮いて支持されています。",
+     "caption": "Fig. 1: Digit V3 holding a box on the whole-body model under the WBC (left) and on the floating-base model under the Mimic FBC (right). The floating-base model has no legs, and simulation-only forces and torques support the torso.",
+     "image": "details/2612.19425/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "全身制御、階層型強化学習、そしてシミュレータ接地技術の交差点",
+   "summary_ja": "本研究は、低レベル全身制御器の共通インターフェース化、シミュレーション内での階層的スキル学習、そしてシミュレータのギャップを埋めるグラウンディング（接地）技術という3つの研究潮流の上に成り立っています。モデルを意図的に単純化しつつ模倣でギャップを埋める点が独自の位置づけです。",
+   "details_ja": "本論文の背景には、近年のヒューマノイドロボティクスにおける重要な研究の流れがいくつかあります。\n\n### 全身ヒューマノイド制御（WBC）\n近年、ジョイスティックによる移動指令や上半身姿勢など、抽象度の異なる指令を受け付けられる汎用WBC（MHC、HOVER、SaW、HOMIEなど）が次々と提案されています。これらは便利な「浮動ベースインターフェース」を提供してくれますが、これらの上でスキルを学ぶ先行研究は例外なく全身モデルをそのままシミュレートしており、脚部の重い計算コストを毎ステップ支払い続けていました。\n\n### 階層的ロコマニピュレーション\n事前学習されたWBCの上にタスク固有の方針を載せる研究（VIRALやHumanoid Hanoiなど）では、強化学習の反復計算に膨大なGPUリソースが費やされています。これらも本質的に浮動ベースインターフェースを介しているため、本研究のFBCアプローチを適用すれば、そのまま学習の大幅な高速化の恩恵を受けることができます。\n\n### シミュレータ・グラウンディング（Simulator Grounding）\nMimic FBCの学習は、簡易なシミュレータの挙動をターゲットシステムに近づける「シミュレータ・グラウンディング」の一種です。特にハードウェアの記録軌道をシミュレータで再現して差分を埋めるASAPなどの手法と近い構成をとっています。ただし本研究がユニークなのは、対象が実機ではなく「シミュレーション内の全身WBCモデル」である点、そして手先の外乱力やDRパラメータに条件付けして汎用的なロバスト性を獲得させている点です。",
+   "figures": []
+  },
+  {
+   "heading": "III Problem Formulation",
+   "heading_ja": "脚を消しても等価な環境を作れるか？問題の定式化",
+   "summary_ja": "スキル学習を固定された低レベル制御器を環境の一部とみなす階層型RLとして定式化します。スキル方針が観察・出力する変数が上半身に限られていることに着目し、全身モデルでの動特性分布と浮動ベースモデルでの動特性分布を一致させる条件を導きます。",
+   "details_ja": "スキル学習を、固定（フリーズ）された低レベル制御器とロボットモデルを合わせた「環境」に対するマルコフ決定プロセスとして定式化します。\n\n### III-A 全身モデルでのスキル学習\n全身モデル $\\mathcal{M}_{\\mathit{WB}}$ の状態は上半身 $\\mathbf{x}^{\\mathit{UB}}$ と下半身 $\\mathbf{x}^{\\mathit{LB}}$ に分かれます。WBC（$\\pi_{\\mathit{WBC}}$）は腕目標 $\\mathbf{q}^{\\mathit{arm}}$ と6次元のルート指令 $\\mathbf{u}^{\\mathit{root}}$（前後・左右速度、旋回速度、ロール・ピッチ、胴体高さ）からなる指令 $\\mathbf{c}$ を受け取り、モーターPD目標値を出力します。スキル方針 $\\pi_{\\mathit{skill}}$ が観測するのは上半身の固有受容感覚とタスク変数（箱の位置など）のみであり、下半身状態やDRパラメータ $\\phi$、手先外力 $\\mathbf{f}^{\\mathit{ee}}$ は直接見ません。\n\n### III-B 浮動ベースモデルでのスキル学習\nスキル方針が上半身しか見ず、指令 $\\mathbf{c}$ しか出さないのであれば、学習環境に必要なのは「指令 $\\mathbf{c}$ に対してWBCと同じように応答する上半身状態 $\\mathbf{x}^{\\mathit{UB}}$ のダイナミクス」だけです。そこで脚部を削ぎ落とした浮動ベースモデル $\\mathcal{M}_{\\mathit{FB}}$ を定義します。浮動ベース制御器（FBC）は指令 $\\mathbf{c}$ を受け取り、腕のPD目標と、胴体を直接空間上で動かすための仮想的なPD目標 $\\tilde{\\mathbf{u}}^{\\mathit{root}}$ を出力します。\n\n### III-C 浮動ベース動特性の整合\nスキル方針を $\\mathcal{M}_{\\mathit{FB}}$ 上で学習させ、そのまま $\\mathcal{M}_{\\mathit{WB}}$ 上のWBCへ転移させるためには、両者が生成する上半身軌道の分布 $p_{\\mathit{FB}}$ と $p_{\\mathit{WB}}$ が一致していなければなりません。理想的な追従を目指すのではなく、「WBC特有の遅れやよろめきといった不完全さ」を含めて忠実に再現することが求められます。",
+   "figures": []
+  },
+  {
+   "heading": "IV Background: the Masked Humanoid Controller",
+   "heading_ja": "ベースラインとなる全身制御器「MHC」の仕様",
+   "summary_ja": "実験対象とするWBCとして、二足歩行ロボットDigit V3向けに学習されたLSTMベースのMasked Humanoid Controller（MHC）を採用しています。200以上の物理パラメータをランダム化する広範なDR環境下で訓練された実績ある制御器です。",
+   "details_ja": "本研究でターゲットとするWBCは、Digit V3ヒューマノイド用に開発されたMasked Humanoid Controller（MHC）です。MHCはLSTM構造を持つ方針ネットワークで、全身模倣からジョイスティックによる移動指示まで、マスクされた多様な運動指令を受け付けることができます。本研究では、腕関節角度と胴体の6次元ルート指令がすべてアクティブになったモードを利用します。\n\nMHCは、ランダムな腕動作とランダムな移動指令を組み合わせた膨大なライブラリ上で、事前の強化学習によって訓練されています。特筆すべきはそのドメインランダム化（DR）の広さです。リンクの慣性、重心位置、関節ダンピング、地面の傾斜や摩擦、エンコーダノイズ、トルク遅延、外乱など、200種類を超える物理パラメータがエピソードごとにランダム化されます。このDR下で訓練されたスキルは実機ヒューマノイドへの転移（Sim-to-Real）に成功しているため、このシミュレーション環境での成功が実機動作の信頼できる指標となります。",
+   "figures": []
+  },
+  {
+   "heading": "V Floating-Base Controllers",
+   "heading_ja": "脚を省いて動特性を再現する：Direct FBCとMimic FBCの設計",
+   "summary_ja": "指令値をそのまま仮想PD目標に変換する軽量な「Direct FBC」と、WBCの上半身挙動を強化学習で模倣する「Mimic FBC」の2種類を構築しました。Mimic FBCでは、全身DRの潜在表現条件付けと、手先へのランダム外乱力付与が精度向上の決定打となっています。",
+   "details_ja": "浮動ベースモデル $\\mathcal{M}_{\\mathit{FB}}$ では、脚部リンクやジョイント、地面接触ジオメトリを完全に削除し、胴体を空間上の仮想力・トルクで駆動するPDコントローラを配置します。\n\n### V-B Direct FBC（単純ベースライン）\nルート指令を固定の関数 $g$ によって位置・姿勢オフセットに変換し、浮動ベースPDに入力します。ニューラルネットの推論が不要で最も高速ですが、WBCの追従遅延や、重い荷物を持った際のよろめきは一切再現されません。\n\n### V-C & V-D Mimic FBCの構造と軌道アライメント学習\nMimic FBCはWBCと同じくLSTMを用いた学習型コントローラです。WBCにあらかじめ多様な指令やDRパラメータ、手先外乱力を与えて走行させた参照軌道（4,096エピソード）を収集します。浮動ベースモデル上でその初期状態からリプレイし、各時刻の上半身状態（腕関節角度・速度、胴体位置姿勢・速度）の誤差をペナルティとする報酬関数を用いてPPOで学習させます。行動ラベルが存在しないため、教師あり学習ではなく強化学習による軌道アライメントを採用しています。\n\n### V-E 全身DR分布の引き継ぎ\n名目値のパラメータだけでMimic FBCを訓練してしまうと、DRによるWBCの挙動変化を再現できません。そこで200次元超のDRパラメータ $\\phi$ をMLPエンコーダで32次元の潜在ベクトルに圧縮し、Mimic FBCに入力として与えます。これにより、スキル方針側にはDRパラメータを一切見せることなく、WBCと同等の動特性のばらつきを体験させることができます。\n\n### V-F 指令からの乖離を網羅する：手先外乱力の導入\nここが極めて重要な工夫です。元のWBCは「空手中での腕振り」で学習されており、重い箱を持ったときのデータを含んでいません。そのため手先に下向きの荷重がかかると、WBCは前方に傾いて踏みとどまる回復ステップを踏みます。この荷重データをMimic FBCの学習時に含めておかないと、「立位指令なのに勝手に前進してしまう」といった推論エラーを起こします。そこで、ターゲット軌道収集時に手先へランダムな下向き外乱力 $\\mathbf{f}^{\\mathit{ee}}$ を加え、Mimic FBCの観測量にも外乱力を含めました。特定のタスクデータに依存しないタスク非依存な外乱力としたことで、一度学習したMimic FBCをあらゆる箱操作タスクで使い回すことが可能になっています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "静止状態から1 m/sの前進歩行指令を与えた際の胴体前進速度の応答です。WBC（黒線）やMimic FBC各バリアントは人間らしい緩やかな立ち上がりを示すのに対し、Direct FBC（黄色破線）は即座に目標速度に到達してしまい、過度に理想的な挙動を示していることがわかります。",
+     "caption": "Fig. 3: Forward root velocity from rest under a 1 m/s forward-walk command, for the WBC, the Mimic FBC variants (Section VI-A ), and the Direct FBC. The Mimic FBC variants reproduce the WBC’s gradual ramp-up. The Direct FBC reaches the commanded speed almost immediately. Its slight steady-state shortfall reflects its hand-tuned mapping from root commands to root PD targets. Shaded regions: standard deviation over evaluations.",
+     "image": "details/2612.19425/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VI Experiments",
+   "heading_ja": "箱操作タスクでの検証：歩行ならDirectで十分、立位にはMimicが必須",
+   "summary_ja": "Digit V3を用いた4つの箱操作タスク（歩行2種、立位2種）で検証を行いました。歩行タスクではDirect FBCで十分な性能が出た一方、回復ステップが許されないシビアな立位タスクではMimic FBCが不可欠であり、計算速度もGPU上で4倍以上向上することを確認しました。",
+   "details_ja": "MuJoCoおよびGPU版のMuJoCo Warpを用い、Digit V3ロボットによる4つの箱操作スキル（箱の持ち上げ、箱の設置、目標地点への移動、箱の運搬）を評価しました。箱の重量は2〜10 kgでランダム化されています。立位タスクでは、足を踏み出したり転倒したりした時点でタスク失敗と判定されます。\n\n### VI-B タスク成功率の評価\n- **歩行タスク（Go to target, Carry box to target）**：すべての構成で失敗率は4.0%以下に収まりました。ロボットが自由に足を踏み出してバランスを取れるため、WBCの追従性が高く、Direct FBCのような理想化されたモデルでも問題なく転移できました。\n- **立位タスク（Pick up box, Put down box）**：Direct FBCで学習したスキルは、WBC上でそれぞれ48.8%、61.0%という極めて高い失敗率を記録しました。一方、提案手法であるDR考慮型Mimic FBCで学習したスキルは失敗率9.8%、9.2%にとどまり、最も高コストなWBC直接学習（7.8%、5.6%）に迫る極めて高い成功率を達成しました。\n- **DRと外乱のアブレーション**：DR情報を与えないDR-Blind版では失敗率が約1.5倍に悪化し、名目パラメータのみで学習したNo-DR版では失敗率が37.8%〜64.2%とDirect FBC並みに崩壊しました。全身のDR分布を網羅することが転移に必須であることが裏付けられました。\n- **手の追従誤差の分析**：箱持ち上げ時の目標軌道からの手のズレを分析すると、Mimic FBCで学習した方針はWBCと同様に「転倒を防ぐためにあえて手の位置精度を犠牲にする」賢い妥協を学んでいることが判明しました。\n\n### VI-C 学習コストとシミュレーション速度\nシミュレーションの計算時間を計測したところ、CPU（1環境/スレッド）ではMimic FBCで1.7〜2.0倍、Direct FBCで2.3〜2.7倍の高速化を達成しました。さらにGPU上では、脚を消したことでメモリ消費が抑えられ、並列環境数を約2倍に増やせた結果、4.2〜4.4倍という圧倒的な高速化を実現しました。Mimic FBC自体の事前訓練コストはスキル学習約1回分に過ぎないため、複数スキルの学習や報酬設計の試行錯誤を行う実際の研究開発現場では、即座に元が取れる計算になります。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "全身モデル＋WBC環境で評価した各スキルの失敗率です。青系の歩行タスクではどの制御器でも極めて低い失敗率ですが、赤系の立位タスクではDirect FBCやNo-DR Mimic FBCが大きく破綻し、DR-Aware Mimic FBCのみがWBCベースラインに迫る高い成功率を示しています。",
+     "caption": "Fig. 4: Failure rate (mean $\\pm$ s.e.m. over evaluation episodes) of skill controllers evaluated on the whole-body model under the WBC with DR, grouped by the low-level controller used during training. Warm colors: standing tasks, where any step counts as failure; cool colors: stepping tasks.",
+     "image": "details/2612.19425/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "箱持ち上げタスクにおける手先位置のリファレンス軌道からの誤差推移です。WBCやMimic FBCで学習した方針は、バランスを維持するために後半にかけて手先精度を犠牲にする挙動を獲得していますが、Direct FBCは不要な高精度追従を維持しようとして転倒につながっています。",
+     "caption": "Fig. 5: Pick up box: hand position error from the hand-coded reference trajectory the skill controller is rewarded for tracking, evaluated under the WBC with DR. Larger error indicates the skill controller sacrificing hand accuracy for balance. Shaded regions: standard deviation over evaluations. The No-DR Mimic FBC’s high early error reflects its difficulty grasping the box under DR.",
+     "image": "details/2612.19425/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "各ハードウェアにおけるシミュレーション速度の向上倍率です。CPU環境で約2倍、GPU環境では並列環境数の倍増効果も相まって、WBC直接シミュレーションに対して4倍以上の高速化を達成しています。",
+     "caption": "Fig. 6: Speedup in simulation time per policy step of the Mimic FBC and the Direct FBC over the WBC on the same machine, for two CPUs (one environment per thread) and two GPUs. On the GPUs, the floating-base model also fits about twice as many parallel environments (listed as WBC / Mimic FBC / Direct FBC). Only simulation is measured, since sampling dominates training time and optimization can run in parallel with it. Full measurements are in Table I .",
+     "image": "details/2612.19425/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VII Limitations and Future Work",
+   "heading_ja": "浮動ベース蒸留の限界と今後の拡張性",
+   "summary_ja": "本手法は脚の精密な制御が必要なタスクには適用できず、上半身の観測履歴から予測できない下半身固有のよろめきへの対応には限界があります。また、手先の外乱力は現在鉛直下向きのみに限定されています。",
+   "details_ja": "本研究の限界と今後の課題として、以下の点が挙げられています。\n\n- **脚部制御が必要なタスクへの非対応**：足元の精密なステップ配置が求められるタスクや、サッカーのように脚で物体を操作するタスクには原理的に適用できません。\n- **下半身状態の隠蔽による限界**：Mimic FBCは上半身の履歴からWBCの挙動を予測して模倣しますが、「左右どちらの足が接地しているか」といった詳細な足元状態に依存するよろめきまでは完全には再現しきれません。\n- **外乱力の方向**：現在の外乱力生成は鉛直下向きの力のみに限定されています。これを3次元の任意の接触力へと拡張することで、箱を押す・投げるといった、より動的で多彩な接触インタラクションに対応できるようになると考えられます。\n- **シミュレーション内での検証**：評価は実機転移の実績があるシミュレータ環境で行われていますが、FBC経由で学習した方針自体の直接的な実機ハードウェア検証は今後の課題とされています。",
+   "figures": []
+  },
+  {
+   "heading": "VIII Conclusion",
+   "heading_ja": "まとめ：ロボットを賢く単純化し、差分を模倣で埋めるという処方箋",
+   "summary_ja": "ヒューマノイドの上位スキル学習において、脚部を省略した浮動ベースモデルと挙動模倣コントローラを用いることで、転移性能を落とさずに大幅な計算高速化が達成できることを示しました。抽象インターフェースを持つ高コストなロボット制御全般に通じる汎用的なアプローチです。",
+   "details_ja": "本論文では、ヒューマノイドのロコマニピュレーションスキルの強化学習において、脚部シミュレーションを省略する「Floating-Base Distillation」を提案しました。\n\n移動を伴うタスクであれば単純なDirect FBCで十分であり、バランスがシビアな立位タスクでは、全身DRと手先外乱力を組み込んだMimic FBCを用いることで、全身シミュレーション直接学習と同等のロバスト性を維持できることが実証されました。これにより、シミュレーション時間をCPUで約2倍、GPUで4倍以上削減することに成功しています。\n\n筆者らが強調しているのは、このアプローチが単なるヒューマノイドの時短テクニックにとどまらないという点です。「計算コストの高い低レベルシステムから上位方針が粗いインターフェースで分離されている場合、下位モデルを大胆に単純化し、足りない動特性の差分だけを模倣学習で補う」という設計思想は、四足歩行ロボットのアーム操作や、他の複雑なロボットシステムの強化学習全般にも広く応用可能な強力な指針となります。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "ヒューマノイドの上位スキル強化学習では、計算のボトルネックである脚部シミュレーションを完全に省略しても、適切な浮動ベース制御器を使えば実機転移可能なポリシーを学習できる。",
+  "歩行移動タスクのようにロボットが足を踏み出して姿勢を修正できる状況では、胴体を理想的に飛ばす単純なDirect FBCで十分に転移可能。",
+  "立位での重量物操作のように足踏みが許されないシビアなタスクでは、WBCの全身DR分布と荷物重量による手先外乱力を模倣したMimic FBCが不可欠。",
+  "脚の計算を排斥することでGPU上の並列環境数が2倍になり、トータルで4倍以上の強化学習スループット向上を実現できる。"
+ ],
+ "limitations_ja": [
+  "上半身の履歴情報だけからは予測できない、足の接地位相（左右どちらの足で支えているかなど）に依存したよろめき挙動は完全には再現できない。",
+  "手先外乱力が鉛直下向きのみでモデル化されているため、箱を押す・投げるといった水平方向の大きな接触力が生じるタスクは現時点で対象外となっている。",
+  "検証は実機転移性の高いシミュレータ上（Sim-to-Sim）で行われており、本手法で学習したポリシーの実機ハードウェアへの直接デプロイ検証自体は今後の課題とされている。"
+ ],
+ "keywords": [
+  "Humanoid Loco-Manipulation",
+  "Floating-Base Controller",
+  "Reinforcement Learning",
+  "Whole-Body Control",
+  "Simulation Acceleration",
+  "Dynamics Randomization"
+ ],
+ "id": "2612.19425",
+ "title": "Floating-Base Distillation: Accelerating RL Skill Training over Humanoid Whole-Body Controllers",
+ "authors": [
+  "Devin Crowley",
+  "Aayam Shrestha",
+  "Alan Fern"
+ ],
+ "date": "2026-12-15",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "control",
+  "reinforcement-learning",
+  "simulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.19425",
+ "pdf_url": "https://arxiv.org/pdf/2612.19425",
+ "summary_ja": "ヒューマノイド全身制御器（WBC）上のスキル強化学習では脚部シミュレーションがボトルネックとなる。本研究は脚部を省いた浮遊ベースモデルと仮想力を用いるFBC上でスキルを高速学習し、全身モデルへ蒸留する枠組みを提案。シミュレーション負荷を大幅に削減しつつ、WBCとの適合性を保った方策獲得を可能にする。",
+ "generated": "2026-12-15",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.19425"
+}
