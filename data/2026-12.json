@@ -1,6 +1,309 @@
 {
  "entries": [
   {
+   "date": "2026-12-15",
+   "rank": 0,
+   "id": "2612.19425",
+   "group": "focus",
+   "title": "Floating-Base Distillation: Accelerating RL Skill Training over Humanoid Whole-Body Controllers",
+   "title_ja": "フローティングベース蒸留：ヒューマノイド全身制御器上の強化学習スキル訓練の高速化",
+   "summary_ja": "ヒューマノイド全身制御器（WBC）上のスキル強化学習では脚部シミュレーションがボトルネックとなる。本研究は脚部を省いた浮遊ベースモデルと仮想力を用いるFBC上でスキルを高速学習し、全身モデルへ蒸留する枠組みを提案。シミュレーション負荷を大幅に削減しつつ、WBCとの適合性を保った方策獲得を可能にする。",
+   "summary_en": "Humanoid skill RL over whole-body controllers is often bottlenecked by computationally expensive leg simulation. The authors propose training skills on a legless floating-base model driven by a substitute controller with virtual forces, followed by distillation to the full robot. This drastically accelerates training while preserving compatibility with full-body dynamics.",
+   "authors": [
+    "Devin Crowley",
+    "Aayam Shrestha",
+    "Alan Fern"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.19425",
+   "image": "figures/2026-12-15/2612.19425.jpg"
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 1,
+   "id": "2612.22298",
+   "group": "focus",
+   "title": "DynaFlow+: Unifying Humanoid Motion Tracking and Generation via Dynamics-Embedded Flow Matching",
+   "title_ja": "DynaFlow+：ダイナミクス埋め込みフローマッチングによるヒューマノイドの動作追従と生成の統合",
+   "summary_ja": "ヒューマノイドの全身制御において、動作追従と疎な指示からの動作生成は従来マルチステージで別個に学習されていた。DynaFlow+は微分可能ダイナミクスをフローマッチングに直接組み込むことで、追従と生成の同時学習を実現。計画と実行の乖離や蒸留ロスを排除し、滑らかで物理的に実行可能な全身運動を生成する。",
+   "summary_en": "Traditional humanoid whole-body control relies on fragmented pipelines separating motion tracking from generative behavior synthesis. DynaFlow+ unifies both capabilities from scratch by embedding differentiable dynamics into flow matching. This eliminates planning-execution gaps and distillation overhead, synthesizing smooth, physically viable whole-body motions.",
+   "authors": [
+    "Dongyun Kang",
+    "Sowoo Lee",
+    "Ahmed Hamza Dahioui",
+    "Seungbin Oh",
+    "Sehoon Ha",
+    "Hae-Won Park"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.22298",
+   "image": "figures/2026-12-15/2612.22298.jpg"
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 2,
+   "id": "2612.22624",
+   "group": "focus",
+   "title": "Unbiased First-Order Randomized Smoothing for Differentiable Simulators",
+   "title_ja": "微分可能シミュレータのための不偏1次ランダム平滑化",
+   "summary_ja": "剛体接触や衝突などの非平滑現象を扱う微分可能シミュレータでは、標準的なランダム平滑化の1次推定量に不連続性に起因するバイアスが生じる。本研究はそのバイアス要因を定式化し、不連続構造を考慮した厳密な不偏1次勾配推定量「UFORS」を導出。衝突判定等の勾配計算を正確化し、物理ベース最適化の安定性を向上させた。",
+   "summary_en": "Standard first-order randomized smoothing estimators suffer from bias when applied to nonsmooth physical interactions like rigid contact. The authors pinpoint that this bias stems from neglected discontinuity boundaries and derive an exact, unbiased first-order gradient estimator. Demonstrated on differentiable collision detection, this method improves gradient quality and optimization stability in physical simulators.",
+   "authors": [
+    "Mathis Scheffler (WILLOW)",
+    "Wilson Jallet (CFM)",
+    "Cordelia Schmid (WILLOW)",
+    "Justin Carpentier (WILLOW)"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.22624",
+   "image": "figures/2026-12-15/2612.22624.jpg"
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 3,
+   "id": "2612.20633",
+   "group": "focus",
+   "title": "SeeBFM: Behavior Foundation Model That Sees",
+   "title_ja": "SeeBFM：視覚を備えたヒューマノイド全身制御のための行動基盤モデル",
+   "summary_ja": "平地歩行用プロンプトと同一の枠組みでヒューマノイドに階段を昇降させる行動基盤モデルSeeBFMを提案。局所的な高さスキャンを観測に加えることで歩容を環境に適応させ、BFM-Zeroが失敗した外乱下の階段登坂タスクにおいて48.1%の成功率をシミュレーション上のUnitree G1で達成。深度画像からの高さ推定時にも有効性を示した。",
+   "summary_en": "The authors present SeeBFM, a behavior foundation model for humanoid whole-body control that incorporates local height scans to adapt gaits across terrains. On a simulated Unitree G1 robot, SeeBFM achieves a 48.1% success rate on stair climbing under perturbations where prior baseline failed completely, demonstrating robust terrain-aware locomotion using depth perception.",
+   "authors": [
+    "Thanh Ly",
+    "Truong-Duy Dang",
+    "Hung Nguyen",
+    "Duy M. H. Nguyen",
+    "Vien Ngo",
+    "An T. Le"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.SY",
+    "eess.SY"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "control",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.20633",
+   "image": "figures/2026-12-15/2612.20633.jpg"
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 4,
+   "id": "2612.19342",
+   "group": "focus",
+   "title": "3D Value Maps from Human Demonstrations for Learning Scene-Aware Humanoid Locomotion",
+   "title_ja": "ヒューマノイドの環境認識歩行学習に向けた人間のデモからの3D価値マップ",
+   "summary_ja": "人間のデモンストレーションから環境認識型のヒューマノイド歩行を学習する際、体格差による幾何学的不整合が生じやすい。本研究は、人間の運動と環境形状から微分可能な3D価値マップ「SahlMap」を構築し、人間の意図を3次元空間内の目標として表現。姿勢の単純模倣に依存せず、体格差を越えた環境適応型の全身歩行動作の獲得を実現した。",
+   "summary_en": "Transferring human demonstrations to scene-aware humanoid locomotion often suffers from geometric mismatches due to morphological differences. The authors propose SahlMap, differentiable 3D value maps computed from human motions and scene geometry that encode demonstrator intent as spatial objectives. This allows humanoids of varying sizes to learn collision-free, scene-adapted locomotion without rigid posture retargeting.",
+   "authors": [
+    "Beichen Wang",
+    "Chujiang Wu",
+    "Yuen-Hei Yeung",
+    "Tong Xu",
+    "Xuesu Xiao"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.19342",
+   "image": "figures/2026-12-15/2612.19342.jpg"
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 5,
+   "id": "2612.21930",
+   "group": "general",
+   "title": "InSpatio-R2S2R: An Open-Source Real-to-Sim-to-Real System for Learning Robot Manipulation from Simulation",
+   "title_ja": "InSpatio-R2S2R：シミュレーションからのロボット操作学習のためのオープンソース実-仮-実システム",
+   "summary_ja": "実環境のワークセル twin 構築から物理シミュレーション生成、実機へのゼロショット展開までを一貫して行うオープンソース基盤を提案。アーム基底位置やカメラ外部パラメータの自動推定に加え、数枚の写真から物理特性付きの3D資産を生成。特権プランナで並列生成した教示データにより実機操作ポリシーの直接展開を可能にする。",
+   "summary_en": "The authors present InSpatio-R2S2R, an open-source real-to-sim-to-real framework for robot manipulation. It automatically reconstructs calibrated digital twins and physics-checked simulation assets from photos, enabling parallel data generation via privileged planners. Visuomotor policies trained on these simulated demonstrations achieve zero-shot transfer onto physical robots.",
+   "authors": [
+    "InSpatio Team",
+    "Bo Xu",
+    "Buqing Nie",
+    "Chupeng Liu",
+    "Guofeng Zhang",
+    "Haomin Liu",
+    "Haoyang Li",
+    "Haoyu Ji",
+    "Heng Zhang",
+    "Jialin Liu",
+    "Miaoyue Wang",
+    "Nan Wang",
+    "Qianfan Shen",
+    "Shuang Chen",
+    "Weijian Xie",
+    "Yantong Hao",
+    "Yicheng Zhu",
+    "Yifu Wang",
+    "Yinchen Tian",
+    "Yuhang Chen",
+    "Zihao Yuan"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "sim-to-real",
+    "simulation",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.21930",
+   "image": "figures/2026-12-15/2612.21930.jpg"
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 6,
+   "id": "2612.19314",
+   "group": "general",
+   "title": "Robotic Reward-R1: RL-Based Reward Model Training for World-Model-Driven VLA Policy",
+   "title_ja": "Robotic Reward-R1：世界モデル駆動型VLA方策のための強化学習ベース報酬モデル訓練",
+   "summary_ja": "世界モデルを用いたVLA方策の想像上での強化学習において、タスク固有の成功分類器を不要にする動画言語報酬モデルRobotic Reward-R1を提案。GRPOにより思考連鎖（CoT）推論と5段階の進捗スコアを出力するよう訓練され、未知のタスクスイートに対してもドメイン内追加学習なしで高精度な報酬信号を提供する。",
+   "summary_en": "The authors introduce Robotic Reward-R1, a video-language reward model that performs chain-of-thought reasoning before outputting progress scores for world-model-based VLA policy optimization. Trained with Group Relative Policy Optimization (GRPO), it eliminates the need for domain-specific success classifiers, providing generalizable reward signals across novel task suites without fine-tuning.",
+   "authors": [
+    "Ming Liu",
+    "Liwen Wang",
+    "Yunbei Zhang",
+    "Jingru Cheng",
+    "Huiyuan Chen",
+    "Wensheng Zhang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "vision-language-action",
+    "world-model",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.19314",
+   "image": "figures/2026-12-15/2612.19314.jpg"
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 7,
+   "id": "2612.22294",
+   "group": "general",
+   "title": "CoMaR: Collecting Contact Map Representation for Cross-Embodiment Dexterous Manipulation",
+   "title_ja": "CoMaR：異種ロボット間での器用な操作に向けた接触マップ表現の収集",
+   "summary_ja": "人手とロボットハンドの形態差による模倣の困難を解決するため、時空間的な接触位置・法線・力を head-camera 座標系で表す形態非依存の接触マップ表現（CoMaR）を提案。片手241箇所の触覚センサと21関節外骨格を統合したウェアラブル装置を開発し、同期計測された高品質な接触データを効率的に収集可能にした。",
+   "summary_en": "Addressing the morphological mismatch between human and robot hands, this paper proposes CoMaR, an embodiment-agnostic contact map representation capturing timed 3D contact points, normals, and forces. The authors developed a wearable system integrating a 21-DoF exoskeleton with 241 full-finger tactile sensors, enabling high-fidelity collection of contact dynamics for cross-embodiment dexterous manipulation.",
+   "authors": [
+    "Jia Zuo",
+    "Tianhao Long",
+    "Yuyang Cai",
+    "Shiqi Pan",
+    "Junyi Chen",
+    "Jitong Li",
+    "Bo Huang",
+    "Jiazheng Liao",
+    "Meiqiang Shi",
+    "Zhengpeng Zhai",
+    "Wenjun Chen",
+    "Wensheng Wang",
+    "Chuanyu Li",
+    "Shuyi Wu",
+    "Wenguang Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "grasping",
+    "hardware",
+    "dataset"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.22294",
+   "image": "figures/2026-12-15/2612.22294.jpg"
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 8,
+   "id": "2612.21150",
+   "group": "general",
+   "title": "Fast Jerk-Limited Time-Optimal Path Parameterization with Global Optimality Certificates",
+   "title_ja": "大域最適性証明を伴うジャーク制約付き時間最適経路パラメータ化の高速解法",
+   "summary_ja": "ジャーク制約付き時間最適経路パラメータ化（TOPP）は非凸問題であり計算負荷が高い。本研究は離散化制約が最大3点結合となる構造を利用し、1反復あたりO(Nm)の五重対角ニュートン系を解く実行可能主双対内点法を提案。さらに凸緩和の双対変数からO(Nm)で大域最適解の下界を計算し、最適性の保証と高速実行を両立した。",
+   "summary_en": "Jerk-limited time-optimal path parameterization (TOPP) is computationally challenging due to nonconvexity. Exploiting the sparse coupling of discretized constraints, the authors develop a feasible primal-dual interior-point method that solves pentadiagonal Newton systems in O(Nm) time per iteration. Additionally, a closed-form dual multiplier map provides an O(Nm) lower bound on the optimal time, delivering global optimality certificates.",
+   "authors": [
+    "Yongxue Chen",
+    "Ye Ding"
+   ],
+   "categories": [
+    "cs.RO",
+    "math.OC"
+   ],
+   "tags": [
+    "planning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.21150",
+   "image": null
+  },
+  {
+   "date": "2026-12-15",
+   "rank": 9,
+   "id": "2612.19475",
+   "group": "general",
+   "title": "Bri4Dge: Bridging Agent Reasoning with World Model Prediction through 4D Point Steering",
+   "title_ja": "Bri4Dge：4D点誘導によるエージェント推論と世界モデル予測の橋渡し",
+   "summary_ja": "ビデオ世界モデルの予測はピクセル空間では検査や修正が困難である。Bri4Dgeは予測未来を編集可能な4D点軌跡（時空間3D点）として出力する世界モデルを提案。VLMエージェントが軌跡の失敗を検知して点を幾何学的に編集すると、世界モデルが修正された動画と動作を再生成し、推論と物理予測を幾何学的に連動させる。",
+   "summary_en": "Video world models typically lack interpretable and editable interfaces. Bri4Dge addresses this by exposing future predictions as metric 4D point trajectories alongside video. A vision-language agent inspects these geometric paths, diagnoses anticipated task failures, and directly edits points, allowing the model to regenerate consistent video rollouts and decode actions from the edited plan.",
+   "authors": [
+    "Howard Ji",
+    "Yang Zheng",
+    "Chongkai Gao",
+    "Boyang Deng",
+    "Yining Hong",
+    "Gordon Wetzstein",
+    "Leonidas Guibas"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "world-model",
+    "vision-language-action",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.19475",
+   "image": "figures/2026-12-15/2612.19475.jpg"
+  },
+  {
    "date": "2026-12-13",
    "rank": 0,
    "id": "2612.18505",
