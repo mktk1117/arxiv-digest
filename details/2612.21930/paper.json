@@ -1,0 +1,156 @@
+{
+ "title_ja": "InSpatio-R2S2R：シミュレーションからのロボット操作学習のためのオープンソース実-仮-実システム",
+ "tldr_ja": "実機での教示データを一切使わずに、高精度なデジタルツインと物理検証済みアセットを用いてシミュレーション上で学習・検証したポリシーを、そのまま実双腕ロボットへゼロショット展開できるオープンソースシステムを提案しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "InSpatio-R2S2Rシステムの全体像です。実機ワークセルの高精度キャリブレーションと物体写真からのアセット生成（Real-to-Sim）を行い、シミュレータ内で特権的エキスパートによる高速なデータ生成とポリシー学習を実施し、実機デモなしで実双腕ロボットへそのままゼロショット展開（Sim-to-Real）します。",
+  "caption": "Figure 1 : InSpatio-R2S2R : real-robot manipulation without real-world demonstrations of the target task.",
+  "image": "details/2612.21930/F1.jpg"
+ },
+ "overview_ja": "ロボットマニピュレーションを大規模化する上で、実機での遠隔操作によるデータ収集は膨大な人的コストがかかる最大のボトルネックです。シミュレーションを活用すれば計算資源に応じて並列にデータをスケールできますが、これまでは「現実とシミュレータの見た目や物理特性の乖離（Sim-to-Realギャップ）」や、制御周期・アクションチャンキングといった低レベルな実装差異により、実機への安定した移行が極めて困難でした。\n\nそこで著者らは、実機の双腕ワークセルと数枚の物体写真から物理的妥当性を自動検証したシミュレーション環境を構築し、シミュレーション内のみでポリシーを開発・学習して実機へゼロショット展開する一気通貫システム「InSpatio-R2S2R」を開発しました。各パイプラインの境界で物理整合性の検査を挟むことで、実機での失敗原因を切り分けられる強固なワークフローを実現しています。\n\n検証では、AgileX PiPER双腕ロボットを用い、卓上のピック＆プレイス課題において「VLAモデル（$\\pi_{0.5}$）」「世界行動モデル（INTACT）」「コーディングエージェント生成コード（Code as Policies）」の3つの異なる制御パラダイムを評価しました。また、実機遠隔操作デモとの直接比較や、ドメインランダマイゼーションとエキスパート設計のアブレーションも行いました。\n\nその結果、実タスクのデモを一切実機で収集していないにもかかわらず、$\\pi_{0.5}$は学習済み物体で92.0%、未学習物体でも80.0%という高い実機成功率を達成しました。さらに、180エピソードの遠隔操作（約4人時）と同等の性能を、GPU 8枚・約45分のシミュレーション生成データ（1,200軌道）で再現できることを示しました。",
+ "contributions_ja": [
+  "各工程でポリシー非依存の物理検証を行い、展開設定を明示化したエンドツーエンドのオープンソースReal-to-Sim-to-Realシステムを構築したこと。",
+  "実デモなしで学習したVLA・世界行動モデル・コード生成制御の3手法を同一双腕実機で比較し、未学習物体や照明変化への頑健性を実証したこと。",
+  "遠隔操作データとシミュレーション生成データを同一物体・同一タスクで直接比較し、同等以上の性能を数分の一の時間と計算機スケールで達成できることを示したこと。",
+  "Toposで自動生成され物理検査（衝突・落下・把持）を通過した1,000点以上のスーパー商品シミュレーションアセット群と評価スイートを公開したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "実機教示の限界を破るシミュレーション主導のマニピュレーション",
+   "summary_ja": "ロボット学習における最大の壁は実機データ収集のスケーラビリティですが、シミュレータを用いれば計算リソース次第で安全かつ無制限にデータを増やせます。本論文では、実機デモを一切使わずにデジタルツイン構築からデータ生成、実機展開までを繋ぐオープンソースシステム「InSpatio-R2S2R」を提案します。",
+   "details_ja": "近年のロボットマニピュレーションはモデルとデータのスケールに大きく依存していますが、実機での遠隔操作は1エピソードごとに人間オペレータが必要です。例えば大規模データセットDROIDでは、50人のオペレータが12ヶ月かけて7.6万軌道を収集しており、スケールには莫大な労力と時間がかかります。\n\nシミュレーションはこの制約を取り払い、計算資源でスケールさせることができます。しかし、従来のSim-to-Real転移には3つの大きな壁がありました。第1に、質量や摩擦などの物理パラメータは画像から見えず、同定やランダマイゼーションが不十分だと挙動が破綻すること。第2に、制御周期やグリッパ初期開度、アクションチャンキング（複数ステップをまとめて予測・実行する仕組み）のスケジューリングといった低レベルな実行詳細が公開コードで軽視されがちなこと。第3に、キャリブレーションから実機展開までのツールが分断され、失敗原因の特定が困難なことです。\n\nInSpatio-R2S2Rは、これらの課題を各パイプラインの厳格な検証機構と共通基盤で解決しました。双腕ロボットセルにおいて、実機デモなしで学習または生成した3つのポリシー（VLAの$\\pi_{0.5}$、世界行動モデルINTACT、コーディングエージェントによるCode as Policies）を同一条件で実機評価し、高い汎化性能と実用性を示しています。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "先行研究との違い：徹底した物理検証と統合オープンパイプライン",
+   "summary_ja": "環境構築、データ拡張、ポリシー展開に関する先行研究を整理し、本手法の位置づけを明確にします。既存研究が実機軌道の再生や単一手法に依存していたのに対し、本システムは純粋なシミュレーション生成データから複数パラダイムのポリシーを実機展開できる統合基盤を提供します。",
+   "details_ja": "### シミュレーション世界の構築とデータ拡張\n実環境のデジタルツイン構築では、3Dガウススプラッティング（3DGS）などによる見た目のギャップ解消が進んでいます。また、大規模言語モデル（LLM）を用いてシーンやタスクを生成するアプローチも盛んです。しかし、ポリシーのタスク成功率だけでは環境の物理的な正確性を保証できません。InSpatio-R2S2Rでは、データを生成する前にアセット単体での衝突整合性、落下安定性、把持保持力をポリシー非依存で自動テストする点が大きな特徴です。\n\n### Sim-to-Real転移と各種ポリシー\nドメインランダマイゼーション（テクスチャや物理パラメータを乱数で変化させて学習させる手法）は長い歴史を持ち、近年はVLAの事前学習にも合成データが使われています。一方で、実際の展開時には推論遅延を補償するアクションチャンキングの同期問題など、実装レベルの差異が成否を分けます。本研究では、こうした実行パラメータを明確にバージョン管理し、実機デモなしで複数モデルの客観的比較を行っています。\n\n### Real-to-Sim-to-Realシステム\nReal2Worlds2RealやCléo、TwinScalerといった先駆的システムは、実機ログの再生による物理パラメータのチューニングや、初期の人間デモを必要としていました。InSpatio-R2S2Rは、事前の人間デモを必要とせず、写真から生成した物体アセットの質量などをランダマイズした特権的エキスパートプランナにより、純粋な合成データのみで完結するスケーラブルなパイプラインを実現しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "Real-to-Sim-to-Realを成立させる4つのステージと物理ゲート",
+   "summary_ja": "システムは「Real-to-Sim」「データ生成」「ポリシー開発」「実機展開」の4段階で構成されます。物理シミュレーションとレンダリングを分離し、各段階で厳密な受入検査を行うことで、高品質なデータ生成と確実な実機展開を両立させています。",
+   "details_ja": "### 3.1 システム概要と設計思想\n本システムは実ワークセル $W$ とタスク仕様を受け取り、実タスクデモなしでポリシー $\\pi$ を構築します。重要な設計判断は「見た目の前に物理を解く（Physics before appearance）」という点です。物理状態のシミュレーションとエキスパートの軌道生成をヘッドレス（描画なし）で先に行い、タスク成功が確認された軌道のみを後からPBR（物理ベースレンダリング）描画してデモデータセット $D$ を作ります。これにより、失敗した試行の描画コストをゼロに抑えられます。\n\n### 3.2 Real-to-Sim：ワークセルと物体の忠実な再現\n双腕アーム（AgileX PiPER）と3台のRealSenseカメラ（頭上・両手先）の位置関係を、ChArUcoボードを用いた最適化で高精度に同定します。物体については、独自エンジンToposにより写真から高品質なシミュレーションアセットを生成します。各アセットは、PhysXのレイキャストによる形状整合性、480 HzのMuJoCo上での傾斜落下テスト、把持テストをパスしたものだけがライブラリに登録されます。\n\n### 3.3 シミュレーション内データ収集\n特権的エキスパート $\\pi_E$ は、物体の真の位置姿勢や接触力を参照して動作計画を行います。左右アームの到達性を評価して最適なアームを選択し、把持・持ち上げ後の手先内姿勢のズレを計測して配置計画をリアルタイムに再計算します。テーブル面や壁、照明条件を変化させる外観ランダマイゼーション（70%のエピソードに適用）と物理ランダマイゼーションを組み合わせ、多様なデータを自動生成します。\n\n### 3.4 3つのポリシーパラダイム\n同一のシミュレーションデータを用いて、以下の3種類の制御器を開発します。\n- **$\\pi_{0.5}$ (StarVLA)**: 3.3Bパラメータの事前学習済みVLAをファインチューニング。RGB 3視点、関節状態、言語指示から30ステップのアクションチャンクを出力します。\n- **INTACT**: 約18Mパラメータの世界行動モデル（WAM）。潜在ダイナミクスを予測しながら32ステップの関節目標値を生成します。\n- **Code as Policies**: LLM（Qwen4-Max）がMuJoCo環境内で反復テストを行いながら直接作成した学習不要のPython制御スクリプトです。\n\n### 3.5 実機展開アーキテクチャ\n推論サーバ、ワークステーション実行基盤、ROS 2ハードウェアドライバを明確に3層分離しました。$\\pi_{0.5}$ではロスレスなCUDA Graph最適化を導入し、BF16の数値を1ビットも狂わせずに推論遅延を115.3 msから79.0 msへと高速化しています。また、チャンク境界でのカクつきを防ぐ線形ブレンディングや、関節速度制限、追従エラー時の非常停止などの安全機能をドライバ層に独立配備しています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "InSpatio-R2S2Rのワークフロー。(i) 実機キャリブレーションと写真からのアセット生成、(ii) ヘッドレス物理シミュレーションによるエキスパート軌道生成とPBR描画、(iii) 3種類のポリシー開発、(iv) 実機へのゼロショット展開という4段階の流れを示しています。",
+     "caption": "Figure 2 : Overview of InSpatio-R2S2R . (i) Real-to-Sim combines a calibrated twin of the real workcell $W$ with simulation assets reconstructed from object photographs to build a physics-checked simulated world $\\hat{W}$ . (ii) Data Engine rolls out a privileged expert $\\pi_{E}$ in a headless physics simulator and records states, actions, and success labels $(x,a,s)$ before physically based rendering (PBR). Only validated demonstrations enter $D$ . (iii) Policies include $\\pi_{0.5}$ , a pretrained VLA fine-tuned on $D$ , and INTACT, a world action model (WAM) trained on $D$ . A coding agent writes and tests a training-free controller in a MuJoCo counterpart of $\\hat{W}$ . …",
+     "image": "details/2612.21930/F2.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "頭上カメラから見た外観ランダマイゼーションの様子。左端のキャリブレーション基準画像（Clean）に対し、右側のランダムモードではテーブルや壁のテクスチャ、カゴの色や材質、照明条件がエピソードごとに大きく変更されます。",
+     "caption": "Figure 5 : Appearance randomization, seen from the head camera. Clean: the calibrated appearance of the workcell. Randomized: episodes rendered in the randomized visual mode, with different objects and layouts; the tabletop and wall materials, the basket’s color or material, and the lighting change from episode to episode. All frames are taken from the six-object simulated training set (Sec. 4.5 ).",
+     "image": "details/2612.21930/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実双腕ロボットによる検証：未知物体への汎化と遠隔操作との比較",
+   "summary_ja": "卓上ピック＆プレイス課題において、実機デモなしで学習したポリシーを評価しました。$\\pi_{0.5}$は学習済み物体で92.0%、未学習物体で80.0%の成功率を達成し、人間による遠隔操作データで学習した場合と遜色ない性能を圧倒的に短い時間で獲得できることを確認しました。",
+   "details_ja": "### 4.1 実験設定\n日用品22種類の物体を対象に、シミュレーション内で各200軌道（計4,400軌道）のデモを生成しました。評価条件として、学習時と同一物体の標準環境（ID: 88試行）、ディスコライトで色付き照明を照射した環境変化（Env OOD: 44試行）、学習に含まれない未知の20物体（Obj OOD: 40試行）の3条件を実機でテストしました。\n\n### 4.3 定性的な実機挙動\n$\\pi_{0.5}$は物体の幾何形状に応じて適切に把持姿勢を変更できました。ボトルの胴体を把持してカゴに立てて入れるだけでなく、変形しやすいティッシュパックの押しつぶし把持、厚さ1.5 mmの極薄結束バンドのテーブル面ギリギリでのつまみ上げ、さらに暗所での回転カラー照明下でのオレンジの把持など、柔軟な適応挙動が確認されました。\n\n### 4.4 ポリシーパラダイム間の比較\n実機ID評価において、$\\pi_{0.5}$は92.0%、軽量モデルであるINTACTは80.7%、Code as Policiesは81.8%の成功率を示しました。特に照明変化（Env OOD）では差が開き、事前学習済みVLAである$\\pi_{0.5}$が88.6%と高い耐性を示したのに対し、ゼロから学習したINTACTは43.2%、コード制御は59.1%に低下しました。未学習物体（Obj OOD）でも$\\pi_{0.5}$は80.0%の成功率を維持し、事前学習モデルの表現力の高さが際立ちました。\n\n### 4.5 シミュレーション生成デモ vs 遠隔操作デモ\n6物体を対象とし、遠隔操作デモ180エピソード（収集に約4人時）とシミュレーションデモ1,200エピソード（GPU 8枚で約45分）で$\\pi_{0.5}$を学習させて直接比較しました。実機ID成功率は遠隔操作が98.3%（59/60）、シミュレーションが96.7%（58/60）とほぼ同等でした。さらに、1試行あたりの平均完了時間は遠隔操作データの19.5秒に対し、シミュレーションデータは12.0秒と約4割も高速にタスクを遂行しました。\n\n### 4.6 アブレーション研究\nドメインランダマイゼーションの有無を比較したところ、物理・外観のランダマイズを省いて配置変更のみにした場合、実機ID成功率は92.0%から56.8%へ、照明変化下では88.6%から40.9%へと激減しました。また、衝突チェックや手先内再計画を備えた洗練版エキスパートを導入したことで、未学習物体での成功率が47.5%から80.0%へと飛躍的に向上しました。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "評価環境の設定。左側はシミュレーション内の標準（Clean）およびランダム環境、右側は実機での標準環境と回転ディスコライトを用いた照明変化（環境OOD）環境を示しています。",
+     "caption": "Figure 6 : Evaluation settings in simulation and the real world. A clean episode renders the calibrated workcell without appearance or imaging randomization; a randomized episode samples both as in the training data. Table 12 lists the factors.",
+     "image": "details/2612.21930/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "$\\pi_{0.5}$による実機ロールアウトの定性例。(a) 学習済み茶ボトル、(b) 柔軟なティッシュパック、(c) 厚さ1.5 mmの平らな結束バンド、(d) 暗所カラー照明下のオレンジ。物体形状に応じて把持アプローチを自動で切り替えています。",
+     "caption": "Figure 7 : Qualitative real-robot rollouts of $\\pi_{0.5}$ . After fine-tuning on 4,400 simulated trajectories across 22 rigid objects, $\\pi_{0.5}$ transfers zero-shot to the dual-arm AgileX PiPER workcell. Examples show (a) a training object, (b) a soft tissue pack, (c) a flat cable tie, and (d) an orange under rotating colored lights. Objects (b)–(d) were held out of task training. The inset magnifies the fingertip pinch during lift. Timestamps start at approach.",
+     "image": "details/2612.21930/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Discussion and Conclusions",
+   "heading_ja": "結論と今後の展望：実機エラーの自動修復ループへ",
+   "summary_ja": "InSpatio-R2S2Rは、シミュレーション主導で高品質なマニピュレーションポリシーを開発・実機展開できる強力なフレームワークであることを実証しました。今後は実機での失敗データをシミュレータにフィードバックし、モデルの自己修復を行うクローズドループ化を目指します。",
+   "details_ja": "### まとめ\n本研究は、実機タスクデモを1回も行わずに、高精度なデジタルツインと物理検証済みデータ生成によって実双腕ロボットを動かせることを示しました。特に、大規模シミュレーションデータが人間の遠隔操作データに匹敵する品質を持ち、かつ計算資源の投入によって遥かに短時間で生成できるという事実は、Embodied AIのデータ収集パラダイムを大きく転換するものです。\n\n### 本研究の制限事項\n第1世代（v1.0）の実装としては、単一物体の卓上ピック＆プレイスに限定されており、高密度な乱雑環境や接触リッチなタスク、他のロボットハードウェアへの適用は未検証です。また、接触剛性や摩擦係数などの一部パラメータは実機同定ではなくランダマイゼーションに頼っています。\n\n### 将来の展望\n実機で失敗した試行の関節軌道をシミュレータ上で再現し、モデリング誤差を特定したり、未遭遇状態からのリカバリ軌道を特権的エキスパートに再生成させて追加学習を行う「修復ループ」の構築を計画しています。また、描画部にInSpatio-Worldなどの生成型世界モデルを接続し、物理シミュレーションと連動したよりフォトリアルな画像生成の統合を進める予定です。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix Details",
+   "heading_ja": "付録：高精度キャリブレーションと厳密なアセット検証基準",
+   "summary_ja": "実機展開を成功させるためのキャリブレーション手法、アセットの物理検査プロトコル、および推論高速化の工学的工夫について詳述されています。手先カメラ位置の経路依存性や、ビット精度を保ったCUDA Graph化など、実用的な知見が網羅されています。",
+   "details_ja": "### キャリブレーションの実際（Appendix A）\n4枚のChArUcoボードを用い、各アーム60箇所の停止位置（45箇所を最適化用、15箇所を検証用）を巡回してベース姿勢と手先カメラのハンド・アイ変換を推定しました。検証の結果、同じ関節目標値へ異なる経路から到達すると手先カメラ位置が3〜3.5 mm変動することが判明し、機構のバックラッシュや弾性変形が実機誤差の主因であることが示唆されました。\n\n### アセットライブラリの受入検査（Appendix B）\n公開された1,000点以上のアセットは、PhysX環境で69,120本のレイキャストによるメッシュ検査を受け、さらにMuJoCo環境（480 Hz）において30 mmの高さから0度・7度・15度の傾きで落下させ、静止時のドリフトが1 mm未満であること、指定部位を8 Nおよび14 Nで把持して50 mm以上持ち上げても滑り落ちないこと、という厳しい基準をクリアしています。\n\n### ロスレス推論スタック（Appendix C.1）\n$\\pi_{0.5}$のリアルタイム制御のため、推論パイプラインをCUDA Graphで最適化しました。デノイジングループのアンロールや3カメラ画像の並行処理を行い、RTX 4090での推論遅延を115.3 msから79.0 msへと31.5%短縮しました。この際、10ステップのフローマッチングによる丸め誤差の蓄積を防ぐため、通常のEager実行と浮動小数点レベルで完全一致（ビット単位の一致）することを確認しています。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "リファレンスワークセルのキャリブレーション構成。(a) テーブル上に配置された4枚のChArUcoボードと頭上支柱カメラ、両手先カメラの実機写真。(b) ステーション座標系における各ボード、アーム基部、カメラの推定配置。",
+     "caption": "Figure 8 : Calibration setup of the reference workcell. (a) Photograph during calibration: four printed ChArUco boards (A–D) on the table, the head camera on the pillar, and a D435 on each wrist. (b) The calibrated board centers, arm bases, and head camera in the station frame, drawn to scale with the printed board patterns (A and C with their long side along the table edge, B and D across it); the origin lies midway between the arm bases.",
+     "image": "details/2612.21930/F8.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「物理シミュレーション」と「PBR描画」を分離することで、失敗軌道の描画コストをゼロにし、データ生成効率を劇的に高められる。",
+  "VLAのゼロショット実機転移においては、配置の多様性だけでなく、物理パラメータと外観テクスチャのランダマイゼーションが決定的な役割を果たす。",
+  "GPU 8枚・45分のシミュレーションデータが、人間オペレータ4時間の遠隔操作データと同等以上のタスク成功率とより速い動作速度を達成できる。",
+  "制御周期の統一、初期グリッパ開度、アクションチャンクの線形ブレンディングなど、低レベルな実装詳細の管理がSim-to-Real成功の隠れた鍵である。"
+ ],
+ "limitations_ja": [
+  "検証タスクが単一物体のピック＆プレイスに限定されており、高密度な乱雑環境や接触の多い複雑な組立タスクへの適用性は未検証である。",
+  "接触剛性や摩擦係数、バックラッシュなどの物理パラメータは実機同定されておらず、事前分布からのランダマイゼーションに依存している。",
+  "アーム同士の干渉回避や作業領域外への逸脱防止がランタイム層で完全自動化されておらず、現状では人間による監視運用が必要である。"
+ ],
+ "keywords": [
+  "Real-to-Sim-to-Real",
+  "Vision-Language-Action Models",
+  "World Action Models",
+  "Domain Randomization",
+  "Dual-Arm Manipulation",
+  "Open-Source Robotics"
+ ],
+ "id": "2612.21930",
+ "title": "InSpatio-R2S2R: An Open-Source Real-to-Sim-to-Real System for Learning Robot Manipulation from Simulation",
+ "authors": [
+  "InSpatio Team",
+  "Bo Xu",
+  "Buqing Nie",
+  "Chupeng Liu",
+  "Guofeng Zhang",
+  "Haomin Liu",
+  "Haoyang Li",
+  "Haoyu Ji",
+  "Heng Zhang",
+  "Jialin Liu",
+  "Miaoyue Wang",
+  "Nan Wang",
+  "Qianfan Shen",
+  "Shuang Chen",
+  "Weijian Xie",
+  "Yantong Hao",
+  "Yicheng Zhu",
+  "Yifu Wang",
+  "Yinchen Tian",
+  "Yuhang Chen",
+  "Zihao Yuan"
+ ],
+ "date": "2026-12-15",
+ "group": "general",
+ "tags": [
+  "manipulation",
+  "sim-to-real",
+  "simulation",
+  "imitation-learning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.21930",
+ "pdf_url": "https://arxiv.org/pdf/2612.21930",
+ "summary_ja": "実環境のワークセル twin 構築から物理シミュレーション生成、実機へのゼロショット展開までを一貫して行うオープンソース基盤を提案。アーム基底位置やカメラ外部パラメータの自動推定に加え、数枚の写真から物理特性付きの3D資産を生成。特権プランナで並列生成した教示データにより実機操作ポリシーの直接展開を可能にする。",
+ "generated": "2026-12-15",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.21930"
+}
