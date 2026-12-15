@@ -1,0 +1,147 @@
+{
+ "title_ja": "Bri4Dge：4D点誘導によるエージェント推論と世界モデル予測の橋渡し",
+ "tldr_ja": "ワールドモデルが予測する未来を「実寸大の4D点群軌道」として出力し、VLMエージェントがその幾何学プランを検査・修正して再生成させることで、実行前に失敗を防ぐロボット制御フレームワークです。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "Bri4Dgeの基本サイクルです。ワールドモデルが予測した4D点群軌道（手の動き）に対し、VLMエージェントが「電球から離れてしまう」と失敗を検知して軌道を修正します。モデルがその修正を反映して再生成し、ロボットは意図通りの電球把持を達成します。",
+  "caption": "Figure 1 : Steering a world model through its 4D points. (1) From the current observation, the world model generates the future video together with a metric 4D plan, shown as the tracks of points on the hand from $t_{0}$ to $t_{0}{+}32$ ; here the hand heads to the hood. (2) A VLM agent reads the generated video and points, finds that the hand moves away from the bulb it should grasp, and edits the tracks so that they lead over the bulb. (3) The world model regenerates the video and the tracks from the edited plan. (4) The robot executes the corrected plan and reaches the bulb.",
+  "image": "details/2612.19475/F1.jpg"
+ },
+ "overview_ja": "ロボット制御において、行動の結果を事前にシミュレーションする「ワールドモデル」が注目を集めています。しかし、従来の動画ベースのワールドモデルはピクセル空間で未来を予測するため、見た目がどれほどリアルでも「部品が穴に数ミリ届いていない」といった物理的・幾何学的な成否を正確に判断したり、直接修正したりすることが極めて困難でした。\n\nそこで著者らは、未来の予測をピクセル動画だけでなく、時間軸に沿った実寸大の3D点群軌道（4D点群）として明示的に出力するワールドモデル「Bri4Dge」を提案しました。点群の潜在変数は動画拡散トランスフォーマーのトークンと統合されており、ロボットの行動（アクション）はこの点群潜在変数からのみ直接デコードされます。これにより、VLMエージェントは予測された点群軌道を検査し、例えば「ターゲットから4.7mmズレている」といった幾何学的な失敗を事前に察知して、点群軌道自体を編集できます。\n\n編集された点群は部分的にノイズが付加され、ワールドモデルによって周囲の環境と調和するように再生成（リファイン）された後、正確な制御コマンドへと変換されます。家具組み立てタスク（FurnitureBench）や家庭内複合タスク（RoboCasa365）で検証したところ、エージェントによる幾何学的介入によって成功率が大幅に向上し、特に手前のミスの蓄積が致命的になる長周期タスクで絶大な効果を発揮することが実証されました。",
+ "contributions_ja": [
+  "動画と実寸大の4D点群軌道を同時に予測し、点群の潜在変数のみからロボットの行動を直接デコードする動画・点群統合ワールドモデルの構築",
+  "局所パッチ単位で幾何学情報を圧縮・復元し、部分的な編集が他を壊さない安定した4D点群オートエンコーダの設計",
+  "VLMエージェントが予測幾何プランを検査・修正し、モデルの拡散過程を通じて整合性のある未来を再生成・実行させるステアリング機構の確立",
+  "家具組み立てや家庭内複合タスクにおいて、事前予測の幾何修正によりタスク成功率を2倍〜3倍以上に引き上げられることの実証"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ動画だけではダメで「4D点群」が必要なのか",
+   "summary_ja": "動画ワールドモデルの予測は見た目がリアルでも物理的な正しさが保証されず、ピクセルから数ミリのズレを修正するのは困難です。本論文では、予測を実寸大の4D点群軌道として外部に露出させ、VLMエージェントが検査・編集できる幾何学インターフェースを導入します。",
+   "details_ja": "ロボットが行動を起こす前に結果を予測できれば、失敗を事前に察知して修正できます。例えば家具の組み立てでは、わずかな位置合わせのズレが部品のはまり損ねを引き起こし、その後の全工程を台無しにしてしまいます。\n\n近年、動画ワールドモデルを用いて未来の観測を生成し行動を導出するアプローチが盛んですが、ピクセル予測には大きな落とし穴があります。それは「見た目が自然だからといって、物理的に成功しているとは限らない」という点です。ピクセル画像からは部品と受け穴の正確な距離（ミリ単位のズレ）を測定しにくく、画像や行動コマンドを直接修正するのも直感的ではありません。\n\nそこで本研究は、観測されたシーンの各点が時間とともにどう動くかを表す「実寸大の4D点群軌道」を幾何学プランとして活用します。ロボットの手先や周囲の物体が世界座標系でどう動くかを明示することで、空間的な条件を満たしているかをVLMエージェントが定量的に評価できるようにしました。エージェントが問題のある点群軌道を編集すると、ワールドモデルがその修正を考慮して動画と点群全体を再生成し、最終的なロボットの関節コマンドへとデコードします。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "動画・幾何学ワールドモデルとエージェント推論の交差点",
+   "summary_ja": "これまでの研究は、動画ワールドモデル、点群や3Dフローを扱う幾何モデル、VLMによるプラン検証に分かれていました。Bri4Dgeはこれらを統合し、編集可能な実寸大点群を通じて予測・修正・制御を一気通貫で結びつけます。",
+   "details_ja": "本研究の立ち位置を理解するために、関連する3つの系統を整理してみましょう。\n\n### ロボット制御のための動画ワールドモデル\n動画予測によって行動候補を評価する手法や、生成された未来画像から行動を逆算する手法（Video-to-Action）、動画と行動を共同生成するWorld Action Modelなどが発展してきました。しかし、光学流（オプティカルフロー）や2Dトラックを含め、画像平面上の動きだけでは実世界の正確なメトリック空間（3次元の距離関係）を直接指定できません。\n\n### 幾何学ワールドモデル\n点群の剛体変換、3Dフロー、点群トラックを用いてロボットを誘導する手法も提案されています。PointActionやUniFlowWAMのように点群動態から行動をデコードする試みもありますが、本研究のように「エージェントが点群軌道を直接編集し、モデルがそれを補完して再生成する」という対話的・修正的な枠組みを備えたものはありませんでした。\n\n### エージェントによる検証と生成的プラン修正\nVLMを用いて候補行動をスコアリングしたり、言語指示で失敗から復帰させたりする研究が進んでいます。しかし、多くは既存の候補から選ぶ（Best-of-N）か、画像空間で修正を試みるものでした。Bri4Dgeは拡散モデルの部分的再ノイズ化・ノイズ除去（Inpainting）を活用し、エージェントの幾何学的修正を取り込みながら未来全体を滑らかに再生成する点で独自性があります。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "4D点群を編み込み、編集を未来へと反映させる仕組み",
+   "summary_ja": "実寸点群をパッチごとの剛体変換とPointNetで潜在トークン化し、事前学習済み動画拡散モデルWan2.2のチャネルに結合します。アクションは点群潜在変数のみから予測され、VLMによる点群編集が再生成を経てそのまま制御へ反映されます。",
+   "details_ja": "Bri4Dgeのアーキテクチャは、大きく「点群オートエンコーダ」「動画・点群の統合拡散モデル」「点群専用のアクションデコーダ」の3つから構成されています。\n\n### 3.1 & 3.2 実寸大4D点群の潜在表現\n点群を拡散モデルで扱いやすく、かつエージェントが編集しやすくするために、局所パッチ構造を採用しています。現在時刻 $t_0$ の点群を、グリッパー付近は細かく、離れた背景は粗くなるように $M$ 個のパッチに分割します。各パッチについて、未来ステップへの剛体変換 $T \\in SE(3)$ を解析的にフィッティングし、剛体変換で表現しきれない残差と局所形状をPointNetで抽出して128次元の生トークンにします。これを軽量MLPで正規化された潜在トークン $z$ に変換します。デコーダ側はこの逆を行い、各点の実寸3D座標を復元します。この設計のおかげで、ある物体を動かしても他のパッチに悪影響が及びません。\n\n### 3.3 動画・点群・行動の統合モデル\nベースモデルには事前学習済みの動画拡散トランスフォーマー「Wan2.2-TI2V-5B」を使用します。動画VAEが画像をパッチ分割したトークンに対し、同数の点群トークンをゼロ初期化された線形層を介してチャネル次元で加算します。学習にはFlow Matchingを用い、動画と点群それぞれに独立したノイズレベルを割り当てます。アクションデコーダは点群の潜在トークン系列だけを入力として受け取る小さなトランスフォーマーであり、点群プランの変更がそのままロボットの行動変更に直結します。\n\n### 3.4 予測とプラン補完の学習\n学習時、未来の点群フレームを完全にノイズから生成させる設定だけでなく、プレフィックスとして一部を与えたり（部分プランの継続）、全フレームをクリーンな状態で与えたり（完全プランに基づく動画生成）する比率を混ぜます。これにより、エージェントが修正した部分的な点群プランを滑らかに補完する能力を獲得させます。\n\n### 3.5 エージェントによるステアリング\nVLMエージェント（Claude Opus 5.5）は画像と予測点群を監視します。進捗の停滞や「部品をつかむ前に離してしまう」などの論理矛盾を検知すると、目的の点群をターゲット位置へとずらす編集を行います。編集された軌道は再び潜在変数へとエンコードされ、ノイズレベル $\\tau=0.5$ まで部分的にノイズを加えてから拡散モデルで再生成（デノイズ）されます。こうして修正がシーン全体の動きと馴染んだ形でアクションへと変換されます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "Bri4Dgeの全体パイプラインです。(a) 画像と点群をエンコードし、Wan2.2のトークンにチャネル加算して動画と点群を共同生成します。アクションは点群潜在変数からのみ導出されます。(b) 学習時は未来予測と幾何プラン補完の両方を学習させます。(c) 推論時はVLMエージェントがズレを検知して点群を修正し、再生成させて実行に移します。",
+     "caption": "Figure 2 : Overview. Camera images are encoded by the video VAE and the metric point trajectories by our point autoencoder ( Sec. 3.2 ). The point latent is added to the tokens of a pretrained video diffusion transformer, frame by frame ( Sec. 3.3 ). The model generates future video and point latents; the decoded points give metric 3D trajectories, and a point-only action decoder gives robot actions. During training, the future point latent is either generated or partly or fully given as a plan ( Sec. 3.4 ). At inference, an agent reads and edits the predicted points, and the model regenerates from the edited plan ( Sec. 3.5 ).",
+     "image": "details/2612.19475/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "点群オートエンコーダの詳細です。$t_0$ でパッチ分割された点群に対し、未来の剛体変換 $SE(3)$ のフィッティングと2つのPointNet（残差と形状）を組み合わせて128次元トークンを作ります。デコーダは初期点群を剛体移動させた上で学習残差を足し合わせ、実寸座標を出力します。",
+     "caption": "Figure 3 : Point autoencoder. Per patch, the motion is fitted in closed form as a rigid transform, and PointNets [ 52 ] encode the residual and the shape; a per-patch MLP maps this to the latent token. The decoder mirrors these steps.",
+     "image": "details/2612.19475/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "家具組み立てと家庭内タスクで検証：幾何修正がもたらす圧倒的効果",
+   "summary_ja": "FurnitureBenchで成功率が20.8%から47.5%へ、RoboCasa365の複合タスクで7.7%から27.4%へと大幅に向上しました。画像空間での修正や候補選択（Best-of-N）と比較しても、4D点群の編集と再生成の組み合わせが極めて優れていることが示されました。",
+   "details_ja": "シミュレーション上の家具組み立てベンチマーク「FurnitureBench」（4タスク）と家庭内作業「RoboCasa365」（単一スキル18タスク、複合16タスク）で評価を行いました。\n\n### 定量評価：ベースラインとの比較\nFurnitureBenchにおいて、エージェントによるステアリングを行わない状態の成功率は20.8%でしたが、ステアリングを導入すると47.5%へと倍増以上になりました。これは強力なベースラインである $\\pi_{0.5}$ の24.2%やLingBot-VAの5.0%を大きく引き離すスコアです。マイルストーン別の分析を見ると、最初の把持だけでなく、穴への挿入やネジ締めといった後段の精密なステップで明確な差がついており、手前での誤差蓄積が防がれていることが分かります。\n\nRoboCasa365でも同様に、単一タスクでは同等の性能を維持しつつ、複数のスキルを連続してこなす複合タスク（composite）で7.7%から27.4%へと跳ね上がり、リーダーボード上で最高性能を記録しました。\n\n### 定性評価：修正の様子\nFigure 5に示す丸テーブルの脚の取り付けタスクでは、初期予測では脚が穴から約30mmズレていました。エージェントが「脚を穴の中心へ運ぶ」という幾何編集を加えた結果、再生成された点群軌道ではズレが5mm未満に収まり、シミュレータ上で見事に組み立てを完遂できました。\n\n### アブレーション研究：なぜ4D点群＋再生成なのか？\nFigure 6の比較実験から、以下の重要な事実が浮き彫りになりました。\n- **画像空間での行動修正（Image space: 16.7%）**: 画像から直接修正量を推測させるアプローチは、点群編集に遠く及びません。\n- **候補からの選択（Best-of-10: 13.3〜16.7%）**: 10個の予測から最良のものを選ぶ手法も効果が限定的でした。エージェントが能動的に「修正」を加える自由度が不可欠です。\n- **再生成の有無（Edit, no regen: 30.0〜33.3% vs. Edit + regen: 40.0〜43.3%）**: 編集した点群をそのままアクションにするより、ワールドモデルで再生成（リファイン）させた方が成功率が10ポイント向上しました。局所修正をシーン全体の物理的整合性に馴染ませるプロセスが効いています。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "丸テーブルの脚の組み立てにおける修正プロセスです。上段：最初の予測では穴から30mm外れています。中段：エージェントが点群を穴の中心へ誘導する編集を行い、モデルが再生成した結果、ズレが5mmに縮まりました。下段：修正されたプラン通りに物理シミュレータで挿入が成功しています。",
+     "caption": "Figure 5 : Editing a predicted plan on the round_table task. Top: the initial video and point predictions misalign the leg with the socket. Middle: the world model regenerates the future conditioned on the agent’s point-plan edit, shown on the left. Bottom: the regenerated plan is physically accurate and can be executed through simulation.",
+     "image": "details/2612.19475/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "エージェント介入インターフェースのアブレーション結果です。画像空間での修正や10個の候補からの選択（Best-of-10）よりも点群編集が大幅に優れており、さらに編集後にワールドモデルで再生成（Edit + regen）することで最高の成功率を達成しています。",
+     "caption": "Figure 6 : Agent steering and ablation. Left: the agent reads the camera image and predicted 4D points, checks progress against substeps (S2 to S5) from demonstrations, and gives a high-level direction, which it turns into a metric point edit. Right: success rate over 30 trials per task. Image space: the agent sees only the predicted video and corrects the actions; Best-of-10: the agent selects among 10 generations; Edit, no regen.: the edited plan is decoded to actions without regeneration.",
+     "image": "details/2612.19475/F6.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "未知のテスト環境における未来予測例です。FurnitureBench、RoboCasa、そして実機双腕ロボットの掃除タスクにおいて、1枚の観測から動画と連動した正確な3D点群軌道（$t_0, t_0+16, t_0+32$）が共同生成されている様子が確認できます。",
+     "caption": "Figure 4 : Predictions on held-out FurnitureBench, RoboCasa, and real-world windows. From one observation, the model generates the future video and the metric 3D motion of every point; the gripper and moving parts are shown at $t_{0}$ , $t_{0}{+}16$ and $t_{0}{+}32$ . Real world: a held-out sweeping episode on a bimanual robot; the 3D points are seen from the side camera’s viewpoint.",
+     "image": "details/2612.19475/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：トリガー駆動による効率化と実機ロボットでの検証",
+   "summary_ja": "推論コストを抑えるため、エージェント自身が設計したトリガー条件に基づいて必要な時だけ介入する仕組みを導入しています。また、約32分の教示データで学習した実機双腕ロボットの自律動作でも高い成功率を確認しました。",
+   "details_ja": "本手法を実用化する上で鍵となる「推論効率化」と「実機展開」の詳細が付録で報告されています。\n\n### トリガーシステムによるVLM呼び出し削減\n推論ステップごとにClaude Opusを呼び出すとトークン代も計算時間も膨大になります。そこで、最初のステップでエージェント自身に「現在のサブステップの完了条件」や「物体から一定距離外れたら発火するトリガー条件」をコード形式で設計させます。軽量なチェックプログラムが幾何プランを監視し、トリガーが引かれた時だけエージェントが呼び出されます。これにより、1エピソードあたりの呼び出し回数を200回以上から30回未満へと激減させつつ、毎ステップ呼び出す場合と同等以上の性能を達成しました。\n\n### 実機双腕ロボットでの検証\n実世界のデータ（深度カメラとSAM 2による物体点群追跡）を用いた検証も行われています。32分程度（134エピソード）のテレオペデータから学習したモデルにより、チリトリへのブロック投入（Dustpan: 9/20成功）、マグカップ掛け（Hang mug: 12/20成功）、Tシャツ畳み（Cloth fold: 18/20成功）という複雑な双腕タスクをクローズドループで実行できることが示されました。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "点群オートエンコーダと動画トランスフォーマーの結合の詳細です。エンコーダは剛体フィッティングとPointNetで128次元の特徴を作り潜在変数 $z$ へ射出します。トランスフォーマー内では線形層を通じて動画トークンとチャネル次元で加算され、相互アテンションを通じて空間と画像が結びつきます。",
+     "caption": "Figure 8 : Point autoencoder and its integration with the world model. Encoder: for each patch and latent frame, a closed-form rigid fit at each of the four steps and two PointNets form the raw token, which an MLP and a normalization map to the latent $z$ . World model: a new linear layer maps $z$ to the transformer width and adds it to the video patch embedding of the same token; a second new linear layer reads it back out next to the video head. Decoder: mirrors the encoder and returns the metric positions of every point.",
+     "image": "details/2612.19475/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "幾何学プランが切り拓く、思考するロボットワールドモデル",
+   "summary_ja": "未来を「編集可能な4D点群」として表現することで、VLMの推論能力とワールドモデルの物理シミュレーション能力が美しく融合しました。事前の失敗修正という新たなパラダイムをロボティクスに提示しています。",
+   "details_ja": "本論文は、動画ワールドモデルに実寸大の4D点群軌道を組み込み、VLMエージェントの推論とロボット制御を強固に接続するフレームワーク「Bri4Dge」を提案しました。\n\nピクセルという「見て直すのが難しい」空間から、実寸大の点群という「直感的にズレが分かり、編集可能な」空間へとインターフェースを移したことが最大のブレークスルーです。エージェントが空間的な修正指示を出し、ワールドモデルがその修正を物理的ダイナミクスに沿って補完・再生成し、アクションデコーダが忠実なロボット動作へと落とし込む協調関係が実現しました。\n\n長時間の連続作業や精密な組み立てタスクにおいて、事前にミスを予見して軌道修正できるこの仕組みは、今後のロボット基盤モデルや自律エージェントの設計に大きな示唆を与えています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "動画ワールドモデルに実寸大の4D点群軌道を結合することで、ピクセル単体では困難だったミリ単位の幾何学的な成否判定と直接編集が可能になる",
+  "アクションデコーダの入力を点群潜在変数に限定することで、「点群プランの修正 ＝ ロボット行動の修正」という直接的な因果関係を保証できる",
+  "エージェントが編集した局所的な点群軌道をそのまま実行するのではなく、拡散モデルで再生成（リファイン）させて周囲の環境と調和させることが成功率向上の決定打となる",
+  "VLMを毎ステップ呼ぶのではなく、幾何条件に基づく「トリガーシステム」をエージェント自身に設計させることで、計算コストとレイテンシを現実的な範囲に抑えられる"
+ ],
+ "limitations_ja": [
+  "高精度なデプスカメラや事前点群、および安定した点追跡（トラッキング）が前提となっており、センサノイズや遮蔽の激しい実環境での頑健性には課題が残る",
+  "現時刻（$t_0$）で見えている点を追跡する表現形式のため、動作の途中で新しく見え始める物体の表面や隠れた裏側を陽に表現することが難しい",
+  "VLMの推論とワールドモデルの再生成ステップが挟まるため、ミリ秒単位の即応性が求められる動的なリアクティブ制御への適用には計算速度の限界がある"
+ ],
+ "keywords": [
+  "World Models",
+  "Diffusion Transformers",
+  "4D Point Trajectories",
+  "Vision-Language Agents",
+  "Robotic Manipulation"
+ ],
+ "id": "2612.19475",
+ "title": "Bri4Dge: Bridging Agent Reasoning with World Model Prediction through 4D Point Steering",
+ "authors": [
+  "Howard Ji",
+  "Yang Zheng",
+  "Chongkai Gao",
+  "Boyang Deng",
+  "Yining Hong",
+  "Gordon Wetzstein",
+  "Leonidas Guibas"
+ ],
+ "date": "2026-12-15",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "vision-language-action",
+  "planning"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.19475",
+ "pdf_url": "https://arxiv.org/pdf/2612.19475",
+ "summary_ja": "ビデオ世界モデルの予測はピクセル空間では検査や修正が困難である。Bri4Dgeは予測未来を編集可能な4D点軌跡（時空間3D点）として出力する世界モデルを提案。VLMエージェントが軌跡の失敗を検知して点を幾何学的に編集すると、世界モデルが修正された動画と動作を再生成し、推論と物理予測を幾何学的に連動させる。",
+ "generated": "2026-12-15",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.19475"
+}
