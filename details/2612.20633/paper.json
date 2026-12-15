@@ -1,0 +1,150 @@
+{
+ "title_ja": "SeeBFM：視覚を備えたヒューマノイド全身制御のための行動基盤モデル",
+ "tldr_ja": "平地用の歩行プロンプトをそのまま使って、ヒューマノイドに階段や段差を踏破させる視覚拡張型の行動基盤モデル「SeeBFM」を提案しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "SeeBFMの全体アーキテクチャです。事前学習済みモデルBFM-Zeroの重みを活かしつつ地形スキャン入力を追加してファインチューニングし、タスク指示（プロンプト）の生成器には地形を見せないことで、平地と同じ指示ベクトルのまま地形適応歩行を可能にしています。",
+  "caption": "Fig. 2: (1) We pair motions with terrain. (2) We continue training BFM-Zero. The actor combines the task score $F^{\\top}z$ with two critic estimates. $Q_{D}$ predicts rewards from the motion discriminator $D$ and $Q_{R}$ predicts auxiliary penalties $R_{\\rm aux}$ . Equation ( 9 ) gives the weights $c_{Q},\\lambda_{D},\\lambda_{R}$ and the rule for combining paired estimates. The inset shows the actor’s prompt branch. (3) We freeze the actor and train $f$ to predict the teacher’s scan $\\sigma$ and match its action $a^{*}$ . The student estimates $\\hat{\\sigma}$ from depth images $d$ and body observations $o$ . We show clean images. (4) A reward or goal gives one fixed prompt. …",
+  "image": "details/2612.20633/F2.jpg"
+ },
+ "overview_ja": "近年のロボティクスでは、事前に多様な動作を学習させた「行動基盤モデル（Behavior Foundation Model）」にプロンプトを与えることで、様々なタスクを実行させるアプローチが注目されています。しかし、平地で学習したモデルは足元の凹凸が見えないため、階段にさしかかると最初の段差につまずいて転倒してしまいます。かといって、タスクを指示するプロンプト自体に地形情報を混ぜてしまうと、「平地を歩く」「階段を登る」を別々に指示し直さなければならず、汎用的な行動基盤モデルとしての利便性が損なわれます。\n\nそこで著者らは、「何をしたいか（タスク指示）」と「足元をどう踏み出すか（地形適応）」をきれいに分離する設計を考えました。平地用モデルであるBFM-Zeroをベースに、足元の局所標高スキャンを追加して追加学習（ファインチューニング）を行いました。このとき、タスクを埋め込むネットワークにはロボット自身の身体状態だけを入力し、方策（アクター）と遷移予測ネットワークにのみ地形スキャンを入力する構成を採用しています。\n\nUnitree G1ヒューマノイドのシミュレーション環境で検証したところ、SeeBFMは平地用に計算された既存の歩行プロンプトをそのまま変えずに、階段の踏破率48.1%を達成しました（従来のBFM-Zeroは0%）。さらに、完全な標高スキャンの代わりに実機を想定した2台の深度カメラ画像から地形を推定する設定でも登攀に成功しています。ただし、後退歩行などの一部タスクでは段差の手前で立ち止まってしまうといった、行動基盤モデル特有の興味深い課題も明らかになりました。",
+ "contributions_ja": [
+  "平地用に事前学習された行動基盤モデル（BFM-Zero）に局所標高スキャンを追加し、既存のタスクプロンプトを変更することなく階段や段差に適応させる手法を確立しました。",
+  "Forward-Backward表現に基づき、タスクを符号化するBackwardネットワークには身体状態のみを与え、行動を決定するアクターと未来を予測するForwardネットワークにのみ地形情報を入力する分離構造を提案しました。",
+  "真の標高スキャンで学習した教師方策から、2台の深度カメラ画像を用いて標高を再構成する生徒方策へと知識蒸留し、部分観測下でも踏破可能であることを示しました。",
+  "ヒューマノイドの不整地歩行において、踏破率だけでなく転倒率や「進行方向の維持速度」を同時に評価することの重要性を定量的に示しました。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "平地用の「歩け」という指示だけで階段を登れるか？",
+   "summary_ja": "平地用の固有受容感覚（プロプリオセプション）だけで動くBFM-Zeroは階段の最初の段差で足が引っかかります。SeeBFMは局所標高スキャンを追加学習することで、同じタスクプロンプトを維持したまま足を高く上げる歩行へと適応させました。",
+   "details_ja": "平地歩行用に学習されたBFM-Zeroは、関節角度や角速度などの固有受容感覚（身体の内的な状態）のみを使ってUnitree G1を制御します。しかし、階段の最初の蹴上げ（立ち上がり面）に遭遇すると、足先のクリアランスの中央値は -1.0 cm となり、段差に衝突して転倒してしまいます。\n\n行動基盤モデルでは、目的とするタスクを「プロンプト」と呼ばれる潜在ベクトルとして表現します。もし新しい環境に適応させるために追加学習を行った場合、プロンプトの意味自体が変わってしまっては困ります。「平地を秒速0.7メートルで歩く」という指示ベクトルのまま、階段が現れたら勝手に足を高く上げて登ってほしいわけです。\n\nこれを実現するために、著者らはForward-Backward表現（FB表現：方策の将来状態遷移を内積空間で分解して表現する強化学習手法）に着目しました。タスクを定義するBackwardネットワークには身体状態のみを入力し、行動を決定する方策や遷移を予測するForwardネットワークにのみ局所標高スキャンを与えます。これにより、プロンプトの定義を変えずに、地形に応じた歩行への適応が可能になりました。追加学習後のSeeBFMでは、同じ指示ベクトルのまま段差クリアランスが +8.8 cm まで劇的に向上しました。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "先行研究との違い：プロンプトの固定と視覚の融合",
+   "summary_ja": "FB表現に基づく行動モデルや地形適応型コントローラの研究を整理し、事前学習済みの重みとプロンプト表現を維持しながら視覚情報を統合する本研究の立ち位置を明らかにします。",
+   "details_ja": "先行研究の系統とSeeBFMの位置づけは、大きく以下の3点に整理されます。\n\n- 報酬からプロンプトへの変換：FB表現（Forward-Backward Representation）を用いることで、多様な報酬関数や目標ポーズを潜在空間のベクトル（プロンプト）として統一的に扱えます。BFM-Zeroはこの枠組みで実機G1を動かしましたが、平地限定でした。\n- 地形をまたいだプロンプトの再利用：P-BFMなどの研究でもタスク指示と地形知覚の分離が試みられていますが、平地モーションからのスクラッチ学習であったり、歩行方向を維持するために追加の速度目標指令を必要としたりしていました。SeeBFMは大規模な事前学習済みモデルの追加学習によってこれを実現しています。\n- 事前学習モデルへの知覚の追加：既存のコントローラを固定してアダプターを追加する手法（ViBeやAda-BFMなど）もありますが、SeeBFMは新設したスキャン入力層と事前学習済みの重みの全体をエンドツーエンドで同時更新するアプローチを採っています。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "身体状態と地形知覚を切り離すネットワーク設計",
+   "summary_ja": "タスク指示を担うBackwardネットワークには身体状態のみを入力し、アクターとForwardネットワークに局所標高スキャンを入力します。事前学習済みの重みを崩さないようゼロ初期化の残差接続を使い、プロンプトのセンタリング処理を導入しました。",
+   "details_ja": "### III-A 身体状態と地形の分離\nタスク記述と地形適応を分離するため、モデルへの入力を明確に分けました。方策（アクター）が受け取る観測 $o$ は関節状態や履歴などのプロプリオセプションです。タスクを表現する身体状態 $s$ にはシミュレーション上のリンク位置姿勢なども含まれますが、地形そのものの情報は含めません。局所標高スキャン $\\sigma$ はアクターとForwardネットワーク $F$ にのみ渡されます。これにより、報酬ベクトル $u_r$ は地形に依存せず一度計算すれば再利用できます。\n\n### III-B 事前学習済みコントローラへのスキャン統合\nBFM-Zeroの既存ネットワークの最初の全結合層の後ろに、標高スキャンの埋め込みを射影行列 $W$ とバイアス $b$ を介して加算します。学習開始時に $W=0, b=0$ としておくことで、初期状態では事前学習済みの平地動作と完全に一致した出力が得られます。学習時にはアクター、Forwardネットワーク $F$、動作識別器 $D$、およびCriticの全パラメータを更新します。\n\n### III-C プロンプトの再計算とセンタリング\nタスク指示ベクトル $z$ を計算する際、リプレイバッファ全体から得られる埋め込みの平均ベクトル $\\bar{B}$ のノルムが大きいと、あらゆる報酬プロンプトが同じ方向に引っ張られてしまう問題が生じます。そこで、平均ベクトルを差し引いて球面上に再射影する「センタリング処理」を提案しました。これにより、左右への移動や低速歩行といった微細な指示ベクトルの識別性が大幅に改善されます。\n\n### III-D 深度カメラからの標高推定\n実行時にはアクターだけが標高スキャン $\\sigma$ を必要とします。そこで、シミュレータの真値スキャンを用いる教師アクターを学習させた後、頭部と胴体の2台の深度カメラ画像 $d$ と身体観測 $o$ から標高スキャンを再構成するリカレント推定器 $f(d, o)$ を学習させました（生徒モデル）。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "学習と推論のパイプライン。(1) モーションデータと地形のペアリング、(2) スキャン層を追加したBFM-Zeroのファインチューニング、(3) 深度カメラからスキャンを推定する生徒モデルの蒸留学習、(4) 身体状態のみから固定プロンプトを生成して地形適応歩行を行う推論フェーズです。",
+     "caption": "Fig. 2: (1) We pair motions with terrain. (2) We continue training BFM-Zero. The actor combines the task score $F^{\\top}z$ with two critic estimates. $Q_{D}$ predicts rewards from the motion discriminator $D$ and $Q_{R}$ predicts auxiliary penalties $R_{\\rm aux}$ . Equation ( 9 ) gives the weights $c_{Q},\\lambda_{D},\\lambda_{R}$ and the rule for combining paired estimates. The inset shows the actor’s prompt branch. (3) We freeze the actor and train $f$ to predict the teacher’s scan $\\sigma$ and match its action $a^{*}$ . The student estimates $\\hat{\\sigma}$ from depth images $d$ and body observations $o$ . We show clean images. (4) A reward or goal gives one fixed prompt. …",
+     "image": "details/2612.20633/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Evaluation",
+   "heading_ja": "評価環境：階段・不整地での踏破率と方向別速度の測定",
+   "summary_ja": "Isaac Lab環境で29自由度のUnitree G1を用い、階段やランダムなボックス地形でテストしました。段差手前での立ち止まりを検知するため、踏破率だけでなく「指示方向への実効速度」も計測します。",
+   "details_ja": "### IV-A 学習データとベースライン\n合計379.2時間の動作データ（うち77.7時間が地形付き）を使用し、Isaac Lab上でシミュレーション学習を行いました。比較対象として、元のBFM-Zero、テスト時にスキャン入力を平坦値に置き換えたアブレーション（Level scan）、および地形環境でスキャン入力なしで学習したモデル（Training without a scan）を用意しました。\n\n### IV-B 踏破と転倒の厳密な判定基準\nロボットは階段や高さの異なるボックスフィールド（段差10〜15cm）に囲まれた中央足場からスタートします。20秒の試行時間内に足場から2.3m以上離れ、かつ転倒しなかった場合を「踏破（Crossing）」と判定します。足以外のリンクが地面に5ステップ以上連続して接触した場合は「転倒（Fall）」と見なします。また、途中で立ち往生した試行はすべて「未到達（Stopped short）」として区別します。\n\n### IV-C 指示方向への進行速度の測定\nロボットが段差を嫌って横を向いたり立ち止まったりして転倒を免れるケースを防ぐため、前進（0.3および0.7 m/s）、後退（0.3 m/s）、左移動（0.3 m/s）、両腕を上げた前進歩行、旋回の各プロンプトに対して、指示方向への投影速度と平地速度との比率（速度保持率）を計測しました。",
+   "figures": []
+  },
+  {
+   "heading": "V Results",
+   "heading_ja": "実験結果：階段を登るSeeBFMと「立ち止まる」ロボット",
+   "summary_ja": "平地用プロンプトを固定したままでも、SeeBFMは階段登攀で48.1%の踏破率を達成しました。一方で、後退などの不慣れな指示では段差の手前で立ち止まる安全行動が現れることが分かりました。",
+   "details_ja": "### V-A 固定プロンプトおよび再計算プロンプトでの踏破性能\n平地用BFM-Zeroのプロンプトをそのまま与えた場合、BFM-Zeroは階段もボックス地形も踏破率0%（全試行で転倒）でしたが、SeeBFMは階段で48.1%、ボックス地形で26.4%の踏破率を記録しました。更新後のエンコーダでセンタリングしたプロンプトを用いると、SeeBFMの階段踏破率は最大60.6%、ボックス地形は最大49.6%まで向上しました。\n\n### V-B 局所標高スキャンの重要性\nスキャンなしで地形学習した比較モデルは、階段を一切登れませんでした（踏破率0%）。また、SeeBFMのテスト時にスキャンを平坦値に置き換えると、階段踏破率は54.4%から4.0%へと激減し、96.0%が転倒しました。SeeBFMが足元の局所的な段差形状を確かに見て脚を持ち上げていることが確認できます。\n\n### V-C 段差手前での停止行動（後退歩行の難しさ）\n外乱なしの環境下では、秒速0.7mの前進歩行は114回中114回すべてで階段を登り切りました。しかし秒速0.3mの低速前進では109回中80回が段差手前で立ち往生しました。さらにボックス地形での後退歩行では、スキャンなしモデルが段差を踏み外して100%転倒したのに対し、SeeBFMは段差のエッジ手前で安全に静止する様子が観察されました。後退動作の教師データ不足により、危険な段差に踏み込むよりも停止を選択していると考えられます。\n\n### V-D 深度カメラによる推定と視界の限界\n2台の深度カメラから標高を推定する生徒モデルは、階段登攀で45%の踏破率（真値スキャンの教師は47%）を維持しました。しかし、下り階段などロボットの背後や死角に地面がある状況では、真値教師に比べて転倒率が4%から28%へと増加し、視界の制約が踏破性に直結することが浮き彫りになりました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "ボックス地形での後退歩行テスト。上段のSeeBFMは足元の段差を認識してエッジ手前で安全に停止し転倒を防いでいます。一方、下段のスキャンなしモデルはそのまま後退を続けて段差から足を踏み外し、4.76秒時点で転倒判定となっています。",
+     "caption": "Fig. 5: Backward walking at a target speed of $0.3$ m/s from the same start on boxes (row $6$ ). SeeBFM stops at the edge (top). The controller trained without a scan steps off the edge (bottom). At $4.76$ s it meets the fall criterion of five consecutive steps of non-foot contact.",
+     "image": "details/2612.20633/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VI Discussion and limitations",
+   "heading_ja": "議論と課題：転倒回避と立ち往生のトレードオフ",
+   "summary_ja": "踏破率や速度の単独評価では「落ちて転倒するロボット」と「手前で安全に止まるロボット」を適切に区別できません。実機適用に向けたカメラのキャリブレーションや自己遮蔽の除去が今後の課題です。",
+   "details_ja": "実験から得られた重要な示唆は、ロボットの評価指標に関するものです。足を高く上げて段差を越えることと、段差の手前で立ち止まることは、どちらも「転倒を防ぐ」という点では共通しています。そのため、平均速度だけを測ると崖から落ちていくロボットのほうが高スコアになってしまい、踏破率だけを測ると安全停止したロボットが単なる失敗として片付けられてしまいます。踏破率、転倒率、指示方向への実効速度をセットで評価することが不可欠です。\n\nまた、本研究はシミュレーション環境で完結しています。実機のUnitree G1に展開するには、正確に校正されたカメラ系や、自らの脚部が深度画像に映り込む自己遮蔽（Self-occlusion）をマスク処理するパイプラインの実装が必要です。",
+   "figures": []
+  },
+  {
+   "heading": "VII Conclusion",
+   "heading_ja": "まとめ：見ることで広がる行動基盤モデルの可能性",
+   "summary_ja": "SeeBFMは、平地用のタスクプロンプトをそのまま活用して階段や不整地を歩行できることを実証しました。視覚知覚を行動基盤モデルに無理なく統合する指針を示した重要な一歩です。",
+   "details_ja": "本論文では、事前学習済みのヒューマノイド行動基盤モデルBFM-Zeroに視覚的な地形知覚を組み込んだSeeBFMを提案しました。身体状態に基づくタスク空間と、局所標高スキャンに基づく歩行適応を分離することで、平地で定義された報酬プロンプトをそのまま使いながら、階段や段差の踏破を実現しました。依然として低速歩行や後退時に段差手前で立ち止まってしまう課題は残るものの、汎用的な運動知能の獲得に向けた強固な基盤となる成果です。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：ネットワーク学習、センタリングの数理、視覚蒸留の詳細",
+   "summary_ja": "標高スキャン推定器の蒸留手法、プロンプトの平均成分を除去するセンタリング処理の数式分解、および深度カメラの死角が歩行に与える影響の追加検証について解説します。",
+   "details_ja": "### 標高推定器の蒸留学習（図 F6）\n生徒モデルの学習では、教師モデルのロールアウトデータから得られた関節姿勢 $p$ をもとに深度画像 $d$ をレンダリングし、観測ノイズを付加します。標高誤差に対するHuber損失 $\\mathcal{L}_\\sigma$ に加え、凍結したアクターが出力する行動値と教師行動値の一致度を測る行動損失 $\\lambda_a \\mathcal{L}_a$ を導入しました。これにより、歩行制御に重要な領域の形状精度が優先的に向上します。\n\n### プロンプトセンタリングの数理\n報酬プロンプト $z_r$ を計算する際、リプレイバッファの状態埋め込みの平均 $\\bar{B}$ が大きいと、どの報酬に対しても共通のバイアスベクトルが乗ってしまいます。数式上、未補正の和は共通成分 $\\bar{r}_w n \\bar{B}$ を含んでおり、コサイン類似度で0.86もの偏りが生じていました。平均ベクトルを減算して球面に再射影することで、この偏りを0.33まで抑え、意図した進行方向への忠実度を回復させています。\n\n### カメラの視野制限と死角（図 F11）\n頭部カメラ（RealSense D435i想定）と下部カメラ（ZED X Mini想定）による視野には構造的な死角が存在します。階段登攀時、頭部カメラのフレームドロップや胴体直下の見通し不能領域が発生しますが、リカレント推定器が過去フレームの情報を保持することで、直近の計測点から段差形状をある程度補間できることが示されています。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "深度画像から標高スキャンを再構成する生徒モデルの学習パイプライン。標高の再構成誤差だけでなく、凍結アクターに入力した際のアクション誤差（行動損失）も同時に最適化します。",
+     "caption": "Fig. 6: Training the scan estimator $f$ . Teacher examples $\\mathcal{D}$ supply observations $o$ , link poses $p$ , true scans $\\sigma$ , and noise-free actions $a^{*}$ . We render depth $d$ from $p$ . We show clean views of GRAIL stairs [ 28 ] and add noise during training. We first fit heights with loss $\\mathcal{L}_{\\sigma}$ . For frames with reward prompts $z$ , we then add the weighted action loss $\\lambda_{a}\\mathcal{L}_{a}$ . The frozen actor $\\mu$ uses the clipped scan to predict $\\hat{a}$ . We average the squared error over joints and reward-prompt frames.",
+     "image": "details/2612.20633/F6.jpg"
+    },
+    {
+     "key": "F11",
+     "caption_ja": "階段登攀中における深度画像と中心線上の標高推定結果。頭部・下部カメラの視野外やフレームドロップによる未計測領域（影付き部分）があっても、リカレントモデルにより段差形状が補間されている様子が分かります。",
+     "caption": "Fig. 11: Depth images and terrain along the centerline $1.14$ s into one ascent. After a dropped frame, the head camera repeats the previous image. White pixels have no return. Tan pixels mark the legs. The shaded region has no measurement in the displayed frames. The recurrent estimator can also use earlier views.",
+     "image": "details/2612.20633/F11.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "タスク指示（何をするか）と環境適応（どう足を踏み出すか）をFB表現のBackward/Forwardネットワークで分離することで、平地のプロンプトをそのまま不整地で再利用できる。",
+  "事前学習済みモデルに新しいセンサ入力を追加する際は、初期状態でゼロ射影となる残差結合を使うことで、既存の運動能力を壊さずに追加学習できる。",
+  "プロンプト埋め込み空間では平均ベクトルによる方向の偏り（バイアス）が生じやすいため、平均減算によるセンタリング処理が制御忠実度の向上に極めて有効である。",
+  "不整地歩行の評価では、単なる踏破率や平均速度だけでなく、「転倒」「手前での停止」「進行方向の実効速度」を多面的に計測する必要がある。"
+ ],
+ "limitations_ja": [
+  "検証がすべてシミュレーション（Isaac Lab / MJLab）上にとどまっており、実機ヒューマノイドでの視覚遅延や自己遮蔽への耐性は未検証である。",
+  "学習データに含まれる移動方向の偏り（前進が86%に対し後退は3.4%）の影響で、後退歩行や低速歩行時に段差前で立ちすくんでしまう頻度が高い。",
+  "前方を向いた2台の深度カメラでは背後や直下の視野が不足し、特に下り階段など後方・足元の確認が重要なシーンで転倒率が急増する。"
+ ],
+ "keywords": [
+  "Behavior Foundation Model",
+  "Humanoid Whole-Body Control",
+  "Forward-Backward Representation",
+  "Terrain Perception",
+  "Sim-to-Real Transfer"
+ ],
+ "id": "2612.20633",
+ "title": "SeeBFM: Behavior Foundation Model That Sees",
+ "authors": [
+  "Thanh Ly",
+  "Truong-Duy Dang",
+  "Hung Nguyen",
+  "Duy M. H. Nguyen",
+  "Vien Ngo",
+  "An T. Le"
+ ],
+ "date": "2026-12-15",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "locomotion",
+  "control",
+  "sim-to-real"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.SY",
+  "eess.SY"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.20633",
+ "pdf_url": "https://arxiv.org/pdf/2612.20633",
+ "summary_ja": "平地歩行用プロンプトと同一の枠組みでヒューマノイドに階段を昇降させる行動基盤モデルSeeBFMを提案。局所的な高さスキャンを観測に加えることで歩容を環境に適応させ、BFM-Zeroが失敗した外乱下の階段登坂タスクにおいて48.1%の成功率をシミュレーション上のUnitree G1で達成。深度画像からの高さ推定時にも有効性を示した。",
+ "generated": "2026-12-15",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.20633"
+}
