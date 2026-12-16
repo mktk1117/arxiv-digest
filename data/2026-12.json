@@ -1,6 +1,284 @@
 {
  "entries": [
   {
+   "date": "2026-12-16",
+   "rank": 0,
+   "id": "2612.23809",
+   "group": "focus",
+   "title": "Learning to Walk from CAD: PPO-Based Locomotion Control for the PaiByTwo Biped",
+   "title_ja": "CADから歩行を学習：PaiByTwo二足歩行ロボットのためのPPOに基づく移動制御",
+   "summary_ja": "二足歩行ロボットの単一STLファイルからリンク分割と関節軸推定を行い、MuJoCo MJXモデルを自動構築するパイプラインを提案。H100 GPU1枚上で8,192体を並列シミュレーションし、PPOにより50Hzで動作する速度追従歩行方策を学習した。",
+   "summary_en": "This paper presents a pipeline that automatically converts a mechanical CAD assembly into a simulation model for learning bipedal locomotion. Using MuJoCo MJX to simulate 8,192 robots in parallel on a single NVIDIA H100 GPU, a 50 Hz velocity-commanded walking policy is trained via PPO, eliminating manual URDF creation.",
+   "authors": [
+    "Dr Gaurav Bhardwaj"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "humanoid",
+    "reinforcement-learning",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.23809",
+   "image": "figures/2026-12-16/2612.23809.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 1,
+   "id": "2612.23701",
+   "group": "focus",
+   "title": "$\\Sigma_0$: From Human Interaction and Motion to Humanoid Loco-Manipulation",
+   "title_ja": "Σ0：人間のインタラクションと運動からヒューマノイドのロコマニピュレーションへ",
+   "summary_ja": "一人称視点動画から手先軌道によるインタラクション事前分布と、疎な骨格運動による全身協調事前分布を分離して学習し、ロボット制御時に結合するVLAフレームワーク「Σ0」を提案。同期全身遠隔操作データの不足を補い、ヒューマノイドのロコマニピュレーションを実現する。",
+   "summary_en": "The authors propose Σ0, a VLA framework that tackles humanoid loco-manipulation by decomposing human egocentric video into fine-grained hand interaction priors and coarse whole-body coordination priors. By coupling these learned priors during control, it bridges the gap in synchronized whole-body teleoperation data.",
+   "authors": [
+    "Zerong Guan",
+    "Xuhua Song",
+    "Duo Liu",
+    "Erxin Guo",
+    "Jiaxu Kang",
+    "Feifan Wen",
+    "Shuo Yang",
+    "Weili Guan"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "manipulation",
+    "vision-language-action"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.23701",
+   "image": "figures/2026-12-16/2612.23701.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 2,
+   "id": "2612.23821",
+   "group": "focus",
+   "title": "XRetarget: Cross-Robot Humanoid Motion Retargeting via Transfer of Link Orientations and Foot-Contact Timing",
+   "title_ja": "XRetarget：リンク姿勢と足部接触タイミングの転送による異種ヒューマノイド間動作リターゲティング",
+   "summary_ja": "骨格比率や運動学構造が異なるヒューマノイド間で動作を適応させるXRetargetを提案。従来のキーポイント位置スケーリングによる地表貫通や自己衝突を解決するため、姿勢基準としてリンク方位を転送しつつ、ターゲット機の幾何拘束と足部接触タイミングに基づいて全身姿勢を最適化する。",
+   "summary_en": "The authors present XRetarget, a cross-robot motion retargeting framework for humanoids with different kinematic structures. Instead of naive keypoint scaling that causes self-collisions or foot penetration, it transfers link orientations and foot-contact timings while strictly satisfying the target robot's geometric constraints.",
+   "authors": [
+    "Yu Du",
+    "Huaijin Pi",
+    "Peng Zhang",
+    "Renjiao Yi",
+    "Ruizhen Hu",
+    "Shanshan Li",
+    "Kai Xu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV",
+    "cs.GR"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.23821",
+   "image": "figures/2026-12-16/2612.23821.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 3,
+   "id": "2612.23185",
+   "group": "focus",
+   "title": "Human, Meta-Human, Humanoid: One Small Step Toward Scaling Whole-Body Dexterous Humanoid Data from Third-Person Videos",
+   "title_ja": "人間、メタヒューマン、ヒューマノイド：単眼動画からの全身器用ヒューマノイドデータ拡張",
+   "summary_ja": "単眼の三人称動画からヒューマノイドで物理的に実行可能な全身マニピュレーションデータを生成する3段階フレームワークを提案。マルチモーダルエージェントによる接触区間特定に基づく4D再構成、接触を保持するヒューマノイドへの運動学マッピング、全身軌道最適化を統合した。",
+   "summary_en": "This work presents a three-stage framework to turn monocular third-person videos of humans into executable whole-body humanoid manipulation demonstrations. It combines agent-guided 4D reconstruction using contact intervals, contact-preserving kinematic mapping to humanoids, and physically constrained trajectory optimization.",
+   "authors": [
+    "Weijie Shen",
+    "Yitian Liu",
+    "Zhixuan Liang",
+    "Yiming Meng",
+    "Yusen Qin",
+    "Yichao Yan",
+    "XiaoKang Yang",
+    "Feng Yang",
+    "Lei Xu",
+    "Xinping Guan",
+    "Yao Mu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "manipulation",
+    "dataset"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.23185",
+   "image": "figures/2026-12-16/2612.23185.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 4,
+   "id": "2612.23728",
+   "group": "focus",
+   "title": "Physics Dogma: Fast and High-Fidelity Multiphysics Simulation for Robotic Applications",
+   "title_ja": "Physics Dogma：ロボティクス応用のための高速・高忠実度マルチフィジックスシミュレーション",
+   "summary_ja": "変形ロボット、柔軟物、流体、粒状体、環境負荷を連成解析できるGPU並列マルチフィジックス物理エンジン「Physics Dogma」を開発。縮小次数モデルとGPU並列化により、ロボットの設計、計画、強化学習において高精度な相互作用ダイナミクスを高速にシミュレートできる。",
+   "summary_en": "The authors introduce Physics Dogma, a fast and high-fidelity multiphysics simulation framework capable of coupling deformable robots with flexible bodies, liquids, and granular media. Leveraging reduced-order modeling and GPU parallelization, it enables accurate contact dynamic predictions for robotic design, planning, and learning.",
+   "authors": [
+    "Jinu Jeong",
+    "Mingyo Seo"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.23728",
+   "image": "figures/2026-12-16/2612.23728.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 5,
+   "id": "2612.25144",
+   "group": "general",
+   "title": "PokeBot: Physics-Ready Digital Twins from a Phone and a Poke",
+   "title_ja": "PokeBot：スマートフォンと突く動作から構築する物理シミュレーション対応デジタルツイン",
+   "summary_ja": "20ドルの力覚プローブとLiDAR搭載スマートフォンで物体を突くだけで、摩擦係数や質量分布などの接触物理特性を備えたデジタルツインを自動構築するPokeBotを提案。基盤ビジョンモデルで幾何と運動を推定し、接触力と統合することで実機マニピュレーションのreal2sim2realを実現する。",
+   "summary_en": "PokeBot introduces an accessible framework to create interaction-ready digital twins using a single smartphone with LiDAR and a low-cost ($20) force probe. By tracking object motion via foundation vision models and measuring contact forces from human pokes, it identifies physics parameters like friction and mass for real2sim2real manipulation.",
+   "authors": [
+    "Yuze Cai",
+    "Zehao Wen",
+    "Justin Ely",
+    "Tuhin Basu",
+    "Yash Jangir",
+    "Homanga Bharadhwaj"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "sim-to-real",
+    "simulation",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.25144",
+   "image": "figures/2026-12-16/2612.25144.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 6,
+   "id": "2612.24864",
+   "group": "general",
+   "title": "Camera is All You Need: Teaching VLA Contact-rich Manipulation without Force Sensors",
+   "title_ja": "カメラだけで十分：力覚センサなしでVLAに接触リッチなマニピュレーションを教える",
+   "summary_ja": "柔軟なアームでは押し込み動作時に指令位置と実到達位置の間にオフセットが生じる点に着目し、高価な力覚センサを使わず接触力を考慮した制御を行う手法ExTraを提案。デモデータ内の接触オフセットから外力を推論し、挿入やプレスなどの接触リッチな作業を高精度に達成する。",
+   "summary_en": "The authors propose ExTra, a framework enabling vision-language-action (VLA) policies to perform contact-rich tasks like insertion and pressing without physical force/torque sensors. By leveraging small offsets between commanded and reached positions inherent in compliant arms from demonstrations, it infers external interaction dynamics purely from visual data.",
+   "authors": [
+    "Wenrui Xie",
+    "Ziyu Wan",
+    "Jialong Li",
+    "Davide Tateo",
+    "Maj Stenmark",
+    "Lin Zhao",
+    "Volker Krueger"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "vision-language-action",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.24864",
+   "image": "figures/2026-12-16/2612.24864.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 7,
+   "id": "2612.23116",
+   "group": "general",
+   "title": "AGCCD: Agentic Gripper and Controller Co-Design with Causal Failure Tracing",
+   "title_ja": "AGCCD：因果的失敗追跡を備えたエージェントによるグリッパと制御器の協調設計",
+   "summary_ja": "自然言語によるタスク指示から、単一アクチュエータ劣駆動グリッパの機構部品と閉ループ制御コードを同時に自動生成するAIエージェントフレームワークAGCCDを提案。28種の機構ライブラリ、CAD、物理シミュレーションを統合し、タスク失敗の因果関係を追跡して反復改善を行う。",
+   "summary_en": "AGCCD is an agentic framework that co-designs both an underactuated multi-part gripper and its closed-loop control code from natural language task specifications. Utilizing parametric mechanism libraries, CAD tools, and physics simulation, it traces failure causes during verification to iteratively refine hardware and controller designs.",
+   "authors": [
+    "Uksang Yoo",
+    "Anton Kourakin",
+    "Alvin Zhu",
+    "Kaiyuan Chen",
+    "Shuangyu Xie",
+    "Cael Magner",
+    "Ken Goldberg"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "hardware",
+    "manipulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.23116",
+   "image": "figures/2026-12-16/2612.23116.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 8,
+   "id": "2612.24553",
+   "group": "general",
+   "title": "Distillation-Based CTDE for Collaborative Transportation of Unknown Objects Across Team Sizes with Local Collision Avoidance",
+   "title_ja": "未知物体のチーム規模適応型協調搬送に向けた蒸留型集中学習・分散実行",
+   "summary_ja": "多様な形状・サイズの未知物体を任意の台数のロボットで協調運搬するTeacher-Student蒸留に基づくCTDE手法を提案。全系情報を持つ集中型Teacherをシミュレーションで訓練し、局所観測のみで環境障害物を回避しつつ協調できる分散型Student方策へと蒸留した。",
+   "summary_en": "This paper proposes a Centralized Training with Decentralized Execution (CTDE) framework using teacher-student distillation for collaborative object carrying across varying team sizes. A centralized teacher trained in simulation with full-state access is distilled into decentralized student policies that rely only on local sensing to avoid collisions.",
+   "authors": [
+    "Francesca Bray",
+    "Cesar Cadena",
+    "Marco Hutter"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "multi-robot",
+    "reinforcement-learning",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.24553",
+   "image": "figures/2026-12-16/2612.24553.jpg"
+  },
+  {
+   "date": "2026-12-16",
+   "rank": 9,
+   "id": "2612.23092",
+   "group": "general",
+   "title": "BitVLA on an Edge FPGA: Ternary Vision-Language-Action Inference End to End",
+   "title_ja": "エッジFPGA上のBitVLA：エンドツーエンドの三値Vision-Language-Action推論",
+   "summary_ja": "28.2億パラメータの三値（1.58ビット）重みVLAモデル「BitVLA」をAMD Kria KV260エッジボード上でエンドツーエンド動作させるシステムを実装。DDRから三値行列をストリーミングする4基のエンジンと自作整数アテンションユニットにより、GPU不要のオンボード推論を実現した。",
+   "summary_en": "This paper demonstrates end-to-end deployment of BitVLA, a 2.82-billion parameter ternary (1.58-bit) vision-language-action model, on an AMD Kria KV260 edge FPGA. By employing four custom fabric engines for streaming ternary weights and an integer attention unit, it achieves edge inference without requiring server-grade GPUs.",
+   "authors": [
+    "Sangram Rout"
+   ],
+   "categories": [
+    "cs.AR",
+    "cs.RO"
+   ],
+   "tags": [
+    "vision-language-action",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.23092",
+   "image": null
+  },
+  {
    "date": "2026-12-15",
    "rank": 0,
    "id": "2612.23596",
