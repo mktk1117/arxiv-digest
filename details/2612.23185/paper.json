@@ -1,0 +1,142 @@
+{
+ "title_ja": "人間、メタヒューマン、ヒューマノイド：単眼動画からの全身器用ヒューマノイドデータ拡張",
+ "tldr_ja": "日常を撮影した単眼の三人称動画から、接触判定を補助するマルチモーダルAIエージェント、身体形状差を埋める全身リターゲティング、そして接触・物体ダイナミクスを微分可能に組み込んだワールドモデル制御を組み合わせることで、シミュレータ上で物理的に破綻なく追従可能なヒューマノイドの全身操作デモを自動生成する手法を提案しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "本研究の全体像。単眼の三人称動画から、AIエージェントの助けを借りてロボット非依存の中間表現「Meta-Human」を4D再構成（A4R）し、全身リターゲティング（CWBR）でロボット目標軌道を生成、最後に微分可能ワールドモデル制御（DWMC）によって物理シミュレーション内で安定追従させます。",
+  "caption": "Figure 1 : Human, Meta-Human, Humanoid. A4R reconstructs a robot-independent Meta-Human and its surroundings from third-person video. CWBR maps this interaction to a whole-body reference for the AgiBot A3 Ultra. DWMC tracks the reference in MuJoCo by adjusting body and finger commands at $50\\,\\text{Hz}$ .",
+  "image": "details/2612.23185/F1.jpg"
+ },
+ "overview_ja": "人間が日常の作業（モップがけ、段ボールの運搬、ドアの開閉など）を行う様子は、安価な単眼カメラで手軽に三人称動画として記録できます。しかし、これをそのままヒューマノイドロボットの学習用デモデータに変換しようとすると、複数の壁にぶつかります。カメラから遠い手元は数ピクセルしかなく手ブレや遮蔽で接触タイミングが曖昧になる上、人間とロボットでは骨格比率や手の構造が大きく異なるため、単純に関節を合わせるだけでは接触を保てずバランスを崩して転倒してしまうのです。\n\nそこで著者らは、「伝達可能なインタラクション情報（物体の軌道や接触関係）」と「ロボット固有の身体運動」をきれいに分離する3段階のフレームワーク「Human, Meta-Human, Humanoid」を提案しました。まずマルチモーダルAIエージェントが接触区間を推定して共通シーン内で人間と物体の4D再構成を行い（Meta-Humanの生成）、次にロボットの五指ハンドやバランス制約（ZMP）を考慮して全身運動へとリターゲティングし、最後に接触と物体ダイナミクスを考慮した微分可能ワールドモデル制御によって、物理シミュレーション上で負荷に耐えるフィードバック制御器を学習させます。\n\n検証実験では、InterCapデータセットにおいて既存手法を大きく上回る接触推定F1スコア0.941を達成しました。さらに日常の6タスク（125本の動画）から85本の全身軌道を抽出し、MuJoCoシミュレータ上のランダム化環境で途中の物体ワープ（テレポートリセット）を一切行わずに76.7%の成功率で追従できることを確認しました。",
+ "contributions_ja": [
+  "接触の幾何的・時間的一貫性に着目し、マルチモーダルAIエージェントを活用して単眼三人称動画から高精度に人間・物体・環境の接触を復元する4D再構成手法（A4R）を提案した点",
+  "手掌の12パッチ接触転移とZMPバランス制約付き全身SQPを組み合わせ、人間と異なる五指ヒューマノイドの形態に破綻なく動きを写し取るリターゲティング手法（CWBR）を構築した点",
+  "接触判定と物体運動を同時に予測するワールドモデルを介して微分可能に方策を学習し、外乱や接触負荷の下でも転倒せずに追従する制御器（DWMC）を開発した点",
+  "実世界の6つの全身操作タスク（125本）から軌道を生成し、物理シミュレータ上で物体テレポートを用いない厳格な条件下で高い追従完遂率を実証した点"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "三人称動画からヒューマノイドを動かす：インタラクションと身体の分離",
+   "summary_ja": "単眼の三人称動画は安価に大量収集できますが、手元の解像度不足や遮蔽、ロボットとの身体形状差が原因で、物理的に実行可能なデモへの変換は困難でした。本論文は、物体軌道や接触関係という「伝達可能なインタラクション」を抽出し、ロボット側の制約に合わせて動作を最適化する3段階フレームワークを提案します。",
+   "details_ja": "ヒューマノイドロボットに全身操作（Loco-manipulation）を教え込む際、ロボットの遠隔操作（テレオペレーション）は機材の制約が大きく、大規模なデータ収集がボトルネックになります。一方、スマートフォンなどで日常風景を撮影した単眼三人称動画は手軽に手に入りますが、ロボットデータとして活用するには大きな課題がありました。\n\n最大の問題は、足元や周囲の環境全体を画角に収めようとすると、手元の解像度が極端に落ちてしまう点です。たとえばモップがけの最中、手が柄をしっかり握っているのか、滑らせているのか、離しているのかがブレや遮蔽で見分けられません。また、わずかな深度推定の狂いでモップが床から浮いたり床にめり込んだりしてしまいます。さらに、人間の関節軌道をそのままヒューマノイドに流し込んでも、手足の長さや五指のリンク構造が違うため、バランスを崩して転倒するか、物体を落としてしまいます。\n\nここでの核心となるアイデアは、「伝達可能なインタラクション情報」と「ロボット固有の身体運動」を切り離すことです。人間とロボットの姿勢を完全に一致させる必要はありません。重要なのは、物体がどう動き、手や環境とどのタイミングで接触していたかという関係性を保ちつつ、ロボットが自身の重心や関節可動域に合わせて足の踏み位置や姿勢を柔軟に変えられるようにすることです。\n\n本論文はこの着想を「Human, Meta-Human, Humanoid」という3段階のパイプラインとして具体化しました。まず動画からロボット非依存の4D表現「Meta-Human」を再構成し、次にヒューマノイド向けに全身リターゲティングを行い、最後に微分可能ワールドモデルによって物理シミュレーションで負荷に耐える制御器を訓練します。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "動画からの動作獲得、リターゲティング、そして物理模倣の交差点",
+   "summary_ja": "本研究は、三人称動画からの動作復元、ロボットへの全身リターゲティング、物理シミュレーションを用いた模倣学習の3分野を横断しています。単眼動画の接触タイミングを保持したまま、物理シミュレータ上で物体テレポートを行わずに閉ループ追従を達成する点が独自の位置づけです。",
+   "details_ja": "本研究の関連分野は主に3つに分かれます。\n\n- **動画からのヒューマノイドデモ生成**: ロボットデータの収集には遠隔操作や一人称（エゴセントリック）カメラがよく使われますが、周囲の障害物や全身のスタンスを捉えるには三人称視点が有利です。VideoMimicやHDMIなどの先行研究がありますが、本研究では抽出された物体軌道と接触タイミングをそのまま物理的な追従目標として厳格に利用する点が異なります。\n- **接触と幾何形状を考慮したリターゲティング**: 人手とロボットハンドの構造差を埋める研究（DexWeaveなど）や、環境メッシュの自動生成研究（EMBODYなど）が進んでいます。本研究では、同一の部屋で撮影された複数の動画から共通の部屋モデルを事前に同定・固定し、持ち手の空洞などを保ったまま正確なリターゲティングを行うパイプラインを構築しました。\n- **力学を考慮したフィードバック制御**: 運動学的にきれいな軌道を作っても、重い物体を持った瞬間に制御が破綻します。強化学習による模倣やSuperMimicのようなワールドモデル制御が提案されていますが、本手法は接触ラベルと速度変化を明示的に同時予測し、MuJoCoでの追従評価時に「途中で物体を目標位置にテレポートさせて復帰させる（reset）」チートを一切禁止したゼロ・テレポート基準で評価しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "A4R・CWBR・DWMC：動画から強固な全身制御器を仕立てる3つの仕組み",
+   "summary_ja": "手法は3段階で構成されます。マルチモーダルエージェントが接触と部屋形状を診断しながら4D復元するA4R、手掌12パッチとZMPでロボットの全身軌道を最適化するCWBR、そして接触と物体挙動を微分可能にシミュレートして追従方策を鍛えるDWMCです。",
+   "details_ja": "全体パイプラインは、不確定性の高い視覚推論を担うマルチモーダルAIエージェントと、ミリ単位の精度を担保する決定論的物理・幾何ソルバーを明確に分離したクローズドループ構造になっています。\n\n### 3.1 Agent-Guided 4D Reconstruction (A4R)\nA4Rは2つのフェーズで動作します。\n- **Phase I（共通シーン幾何）**: 同一の部屋で撮影された複数動画からカメラパラメータとメッシュを統合し、共通のスケールと座標系（床面を $z=0$ に設定）に統一します。物体の凸包分解（CoACD）では、スーツケースの持ち手などの空洞が埋まらないよう、エージェントが穴の存在を自動検査します。部屋のメッシュも衝突層と見た目層の2層構造で自動構築します。\n- **Phase II（動画ごとの運動と接触の復元）**: ブレやオクルージョンに対処するため、マルチモーダルエージェントが手のクロップ画像と動画全体を確認し、「接触区間」「どの指・手のひらが触れているか」を判定します。物体を安定して握っている区間（hold）では、物体に対する手首の相対姿勢 $G_I$ を固定する制約 $T_o(t)^{-1}T_h(t) \\approx G_I$ をかけます。これにより、遮蔽される前後のブレていないフレームの情報を使って、見えていない瞬間の手首位置を逆算して固定できます。\n\n### 3.2 Contact-Guided Whole-Body Retargeting (CWBR)\nA4Rで得た物体と手の関係を、5本指ヒューマノイド「AgiBot A3 Ultra」（能動51自由度、受動12自由度）へ写します。\n- **手掌パッチ接触転移**: 手のひらを12個のパッチ（手掌内外、5指の基節・末節）に分割し、物体表面との符号付き距離や法線を考慮して物体座標系で手首姿勢と能動関節指令 $u$ を最適化します。包み込み指標 $\\phi$ を用いて、ハンドルを包み込むような安定した把持を生成します。\n- **全身SQPとバランス制約**: 決定した手首軌道に追従しつつ、足の接地（スタンス）区間を同定し、逐次二次計画法（SQP）で全身姿勢と重心（CoM）軌道を解きます。重心の水平加速度と支持多角形のエッジから可変高さZMP（ゼロモーメントポイント）制約を課し、ロボットが転倒しない足位置を保証します。その後、50 Hzへの滑らかな補間と指の干渉修復を行います。\n\n### 3.3 Differentiable World-Model Control (DWMC)\n生成した基準軌道は運動学的には正しくても、接触力や負荷によってオープンループ制御（単なるPD追従）では破綻します。\n- **物体・接触ワールドモデル**: ロボット状態、物体速度、接触信号からなる $SE(2)$ 不変な観測 $x_t$ を定義し、ニューラルネットワーク $f_\\theta$ が関節・物体の速度変化 $(\\Delta\\dot{q},\\Delta v_o,\\Delta\\omega_o)$ と次の接触確率 $\\hat{\\ell}$ を半陰解法で予測します。\n- **微分可能ロールアウト学習**: 凍結したワールドモデルの中で32ステップ（0.64秒）先まで想像ロールアウトを行い、基準軌道からの残差行動 $a_t$ を出力するポリシー $\\pi_\\psi$ を直接勾配法で学習させます。報酬には足の滑りや体幹の傾きを抑えるスタンス安定化項を組み込み、評価時には物体のテレポートリセットを一切許さない設定で厳格にテストします。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "A4Rの構成。(a) 単眼深度やマスクをAI批評家が検査、(b) 部屋共通座標系への統合と持ち手の空洞を保持する凸包分解、(c) 衝突判定用とレンダリング用の2層構造の部屋モデル構築、(d) 接触判定に基づく物体・手・全身の4D時間的追従を示しています。",
+     "caption": "Figure 3 : A4R reconstructs the Meta-Human and the shared room (Section 3.1 ). (a) Monocular depth, masks, and 4D priors refined under AI visual critics. (b) Shared-room metric registration (Equation 1 ) and cavity-preserving convex decomposition keeping closed handles open. (c) Agent-authored dual-layer room decoupling collision boxes from textured visual panels under a four-gate clearance audit. (d) Contact-consistent 4D temporal tracking coupling object pose, object-frame articulated hands, and world-fixed whole-body fitting.",
+     "image": "details/2612.23185/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "CWBRの構成。(a) 手掌12パッチを用いた把持最適化、(b) 動画フレームレートでのZMPバランス制約付き全身SQPと50 Hzへのアップサンプリング、(c) 指の干渉修復と幾何監査のパイプラインです。",
+     "caption": "Figure 4 : CWBR transfers hand contacts and plans whole-body motion at multiple rates (Section 3.2 ). (a) Twelve-patch palmar contact transfer and task-agnostic enveloping-grasp optimization in the object frame (Equation 2 ). (b) Whole-clip body SQP enforces variable-height ZMP balance at the video frame rate (Equation 3 ). We then upsample the body trajectory to $50\\,\\text{Hz}$ and align it to the palm anchors. (c) Finger-corridor repair, manifold smoothing, and dual-backend exact-geometry auditing.",
+     "image": "details/2612.23185/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "DWMCの制御ループ。(a) $SE(2)$ 不変な観測と残差ポリシー、物体・接触ワールドモデルの構造、(b) 微分可能なロールアウト学習とスタンス安定化、(c) 物体の途中リセットを排除した厳格な検証手順を示しています。",
+     "caption": "Figure 5 : DWMC trains and evaluates residual policies for reference tracking (Section 3.3 ). (a) $SE(2)$ -invariant residual policy (Equation 4 ) and semi-implicit object–contact world model (Equation 5 ). (b) Differentiable soft-survival imagination rollouts (Equation 6 ) with shared stance-phase stabilization and Polyak actor EMA. (c) Per-clip stratified reset sampling (Equation 7 ), rollouts with zero mid-episode object-state overrides, and multi-gate verification.",
+     "image": "details/2612.23185/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実写動画からの軌道抽出と物理シミュレータでの追従性能を徹底検証",
+   "summary_ja": "InterCapデータセットでの4D再構成、実環境52クリップでのリターゲティング、そしてMuJoCo環境下での6タスク（125動画）追従を評価しました。リターゲティング時の手足のめり込みや滑りを大幅に削減し、負荷のかかる10,880回の試行で76.7%の追従成功率を記録しました。",
+   "details_ja": "実験は「再構成（A4R）」「リターゲティング（CWBR）」「閉ループ制御（DWMC）」の各段階と、システム全体で評価されています。ロボットは重量約60 kgの等身大人型ロボット「AgiBot A3 Ultra」をMuJoCo-Warp上でシミュレートしています。\n\n### 4.1 再構成性能（InterCapベンチマーク）\n公開HOIデータセットInterCap（18クリップ、4,779フレーム）を用いて評価しました。従来手法CARI4D-Wildが接触判定マクロF1スコア0.690だったのに対し、提案手法A4Rは0.941を達成しました。把持中の手と物体の平均隙間も大幅に詰まっています。手元がブレても「接触区間中は物体に対して手首が固定される」という時間拘束が効果的に効いた結果です。\n\n### 4.2 全身リターゲティングの精度（52クリップ）\nモップがけや段ボール運びなど実世界の52クリップにおいて、先行手法（HOI-Retarget、EMR）と比較しました。手と物体のめり込み深さは、従来手法が数十〜数百mmに達していたのに対し、CWBRは平均数ミリ程度（libccdで9.06 mm、GJK/EPAで2.69 mm）と85%以上低減しました。また、接地足の滑り（stance slip）も97%以上抑えられ、ZMP違反率も激減しました。\n\n### 4.3 物理シミュレーションでの閉ループ追従（6タスク・125動画）\n7部屋・6つの全身作業（段ボール運搬、モップがけ、ケース持ち運び、椅子の収納、開き戸の開放、椅子上のボトル拾い）を対象としました。全125本の動画から68.0%にあたる85本の有効な軌道が生成されました（Yield）。\nこれらの軌道に対し、MuJoCo上で4,096並列のダイナミクス乱数化（重心位置や摩擦係数の変動）を行い、合計10,880回の試行を実施しました。\n- **追従成功率（SR）**: 途中で物体を目標位置へテレポートさせる補正を一切使わない条件で、全体の76.7%が終端まで追従を完遂しました。\n- **追加の安全性指標**: 脚部と物体の不要な接触がないことを課す「Safe SR」は73.6%、さらに姿勢の傾きや足の滑り基準を満たす「Stable SR」は46.3%でした。特に重いドアを横に引く動作（Task 5）はスタンスの傾きが大きく、完遂率は42.0%（Stable SRは11.6%）と最も難易度が高いことが分かりました。\n\n### 4.4 アブレーション実験と失敗要因\n固定された12本の参照軌道において制御器を比較したところ、単なる関節PD制御（オープンループ再生）は成功率0%（平均完遂割合16.1%）で即座に破綻しました。一方、DWMCは65.9%の成功率を達成しました。失敗例を分析すると、深くかがみ込む動作での股関節角度リミットへの接触や、足首トルクの飽和、持ち上げ時の過剰な接触力などが主な転倒原因となっていました。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "タスク1〜3（段ボール運搬、モップがけ、ケース持ち運び）の実行結果。上段が撮影された三人称の人間動画、下段が50 HzのMuJoCo閉ループシミュレーションです。物体のテレポートなしに人間の動作タイミングを模倣できています。",
+     "caption": "Figure 7 : Selected frames from closed-loop trajectories for Tasks 1–3. Synchronized third-person human video (top rows, face-anonymized) and $50\\,\\text{Hz}$ MuJoCo closed-loop humanoid rollouts (bottom rows, strictly zero mid-episode object writes) across corridor carton relocation (Task 1), floor-contact sponge mopping (Task 2), and blind hollow-handle case carrying (Task 3).",
+     "image": "details/2612.23185/F7.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "タスク4〜6（椅子の収納、開き戸の開放、ボトル拾い）の実行結果。椅子やドアのような拘束や重量のある対象に対しても、足元のバランスを取りながら両手・片手での操作を完遂しています。",
+     "caption": "Figure 8 : Selected frames from closed-loop trajectories for Tasks 4–6. Synchronized third-person human video (top rows, face-anonymized) and $50\\,\\text{Hz}$ MuJoCo closed-loop humanoid rollouts (bottom rows, strictly zero mid-episode object writes) across bimanual chair tucking (Task 4), $1$ -DoF articulated hinged closet-door opening (Task 5), and chair-top lightweight bottle pickup and disposal (Task 6).",
+     "image": "details/2612.23185/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Outlook and Conclusion",
+   "heading_ja": "まとめと今後の展望：ビデオから全身動作データを量産する基盤へ",
+   "summary_ja": "単眼三人称動画からシミュレーション上で実行可能な全身操作データを生成する枠組みを示しました。追従だけでなく歩行や接触の安定性まで評価することの重要性が明らかになり、今後はモデルの刷新や実機ヒューマノイドへの展開、リファレンスフリーな方策学習が期待されます。",
+   "details_ja": "本研究は、日常を捉えた単眼三人称動画から、ヒューマノイドロボットが物理的に追従できる全身操作デモを生成する「Human, Meta-Human, Humanoid」を提案しました。\n\n実験を通じて得られた重要な知見は、「物体の軌道を追えたかどうか（SR: 76.7%）」と「足元が滑らず安定した姿勢を保てたか（Stable SR: 46.3%）」の間に大きな開きがあるという点です。ロボットが足元を滑らせながら無理やり物体を運んでしまうケースがあり、動画からのデータ拡張において力学的な安定性の評価がいかに不可欠であるかを浮き彫りにしました。\n\n著者らは現在、パイプライン内のエージェント処理をより高速かつ強力なモデル（GPT-6.3 Astra）へ刷新する再構築を進めており、完了後にオープンソース化する予定です。今後は、他のロボット形態への転移や、生成された軌道データからリファレンス軌道なしで動く視覚運動方策（Visuomotor policy）の学習へ進むことが展望されています。",
+   "figures": []
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "ロボット仕様、2層部屋ツイン、およびエージェントのトークン消費量",
+   "summary_ja": "付録では、実験対象ロボット（AgiBot A3 Ultra）の詳細な関節仕様、物理と描画を分離する部屋モデルの監査手順、ワールドモデル学習のハイパーパラメータ、および動画1本あたりにかかるエージェントのLLMトークン消費量を解説しています。",
+   "details_ja": "付録には実装と運用の詳細が記載されています。\n\n- **対象プラットフォームの仕様**: 全身で60.01 kgのAgiBot A3 Ultraを使用しています。浮遊ベース＋63個のヒンジ関節（うち能動51、五指の連動リンクによる受動12）を持ちます。最適化を能動座標 $u \\in \\mathbb{R}^{20}$ 上で直接行うことで、受動リンクの制約違反をゼロに抑えています。\n- **部屋ツインの4段階監査**: 単眼デプスのノイズによる微小な突起で衝突判定が狂うのを防ぐため、外側にのみ厚みを持たせた衝突直方体（Physics layer）とテクスチャ投影パネル（Visual layer）を分離生成します。「人間のめり込み3 mm以下・手首クリアランス22 mm以上」「物体のめり込み4 mm以下」「GPUシミュレーション初期化テスト」「多視点オーバーレイの目視検査」の4つのゲートを通過したものだけを固定して使い回します。\n- **学習とトークンコスト**: 部屋ごとに4枚のRTX 4090を用い、約70分で方策を訓練します。また、動画1本あたりの4D再構成（Phase II）にかかるエージェントのトークン消費量は、入力約3,000万〜4,500万トークン（キャッシュ込み）、出力数万トークン規模であることが報告されており、マルチモーダル推論のコスト効率化が今後のスケーリングの鍵となります。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「インタラクション情報（物体軌道・接触）」と「ロボット固有の身体動作」を分離することで、人間の姿勢を完全模倣せずとも安定したリターゲティングが可能になる。",
+  "遠隔の単眼映像で手元がブレても、「安定把持中は物体に対する手首相対姿勢が変わらない」という幾何制約をかけることで高精度な復元ができる。",
+  "物体を途中で目標位置にテレポートさせて復帰させる評価を排除すると、純粋な追従率と安定した歩行・接触を保つ成功率には大きなギャップが生じるため、評価基準の厳密化が必須である。"
+ ],
+ "limitations_ja": [
+  "単眼カメラに依存しているため、極端な遮蔽やスケール・深度の推定誤差が累積しやすく、深くかがみ込む動作や横方向への強いドア引き操作では失敗しやすい。",
+  "すべての評価がMuJoCo-Warpシミュレーション内にとどまっており、実機でのアクチュエータ遅延、足裏や指先の摩擦特性、センサノイズの影響は検証されていない。",
+  "動画1本あたりの再構成や幾何監査に多数のマルチモーダルLLM呼び出し（数千万トークン）が必要であり、データ生成パイプラインとしての金銭的・時間的コストが高い。"
+ ],
+ "keywords": [
+  "Humanoid Loco-manipulation",
+  "Whole-Body Retargeting",
+  "4D Reconstruction",
+  "Differentiable World Model",
+  "Contact-Rich Manipulation"
+ ],
+ "id": "2612.23185",
+ "title": "Human, Meta-Human, Humanoid: One Small Step Toward Scaling Whole-Body Dexterous Humanoid Data from Third-Person Videos",
+ "authors": [
+  "Weijie Shen",
+  "Yitian Liu",
+  "Zhixuan Liang",
+  "Yiming Meng",
+  "Yusen Qin",
+  "Yichao Yan",
+  "XiaoKang Yang",
+  "Feng Yang",
+  "Lei Xu",
+  "Xinping Guan",
+  "Yao Mu"
+ ],
+ "date": "2026-12-16",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "manipulation",
+  "dataset"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.23185",
+ "pdf_url": "https://arxiv.org/pdf/2612.23185",
+ "summary_ja": "単眼の三人称動画からヒューマノイドで物理的に実行可能な全身マニピュレーションデータを生成する3段階フレームワークを提案。マルチモーダルエージェントによる接触区間特定に基づく4D再構成、接触を保持するヒューマノイドへの運動学マッピング、全身軌道最適化を統合した。",
+ "generated": "2026-12-16",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.23185"
+}
