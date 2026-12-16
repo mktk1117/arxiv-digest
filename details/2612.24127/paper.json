@@ -1,0 +1,131 @@
+{
+ "title_ja": "Realtime-VLA TURBO: 再学習なしでデモを凌駕する実機実行速度を実現するフレームワーク",
+ "tldr_ja": "VLAポリシーを再学習させることなく、短時間露光による視覚データ整合性、動作量に応じた適応的ペーシング、フィードフォワード付きトルク制御を組み合わせることで、人間のデモより2.67倍高速な実機動作を成功率100%で達成しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "Realtime-VLA TURBOの全体像です。オフラインでは固定露光と密なサンプリングで速度変化に強いデータを準備し、オンラインでは非同期推論と動作量に応じた適応的ペーシング、そして高精度な低遅延トルク制御を組み合わせて、ポリシーの軌道形状を保ったまま高速実行を実現します。",
+  "caption": "Figure 2: Realtime-VLA TURBO. Data consistency combines stable visual acquisition, dense training observations, and aligned image–state inputs. Demonstration motion statistics calibrate adaptive pacing. At deployment, asynchronous inference and chunk alignment maintain continuous execution. At prediction handoff, the prefix corresponding to already executed actions is removed, and pacing assigns one rate to the remaining action chunk. Corresponding trajectory and execution blocks illustrate changes in pace at a common inference latency. Faithful tracking uses a fixed-period low-level controller to realize the resulting reference.",
+  "image": "details/2612.24127/F2.jpg"
+ },
+ "overview_ja": "近年のVision-Language-Action（VLA）ポリシーは多様な操作をこなせるようになりましたが、実機で動かすと動作が遅く、実用的な作業効率には届かないという大きな壁がありました。推論時間をどれだけ短縮しても、ロボットの物理的な実行速度そのものが人間の遠隔操作（デモ収集時）のペースに縛られているためです。かといって、単に全体の再生速度を一律に上げてしまうと、把持や配置のような繊細な位置合わせで失敗が多発し、激しい手ブレやブレによる画像の劣化（分布シフト）も引き起こしてしまいます。\n\nそこで著者らは、ポリシーを追加学習させることなく、システムレベルの工夫だけで物理実行を加速するフレームワーク「Realtime-VLA TURBO」を提案しました。着眼点は大きく3点あります。第一に、高速移動時でも画像のボケや明るさ変化を防ぐため、収集時と実行時で露光時間を短く固定し、密な観測系列から学習用データを構築します。第二に、予測されたアクションの空間的な位置や順序は一切変えずに、移動量が大きい大まかな搬送フェーズだけを加速し、繊細な把持フェーズは慎重に動かす適応的ペーシングを導入します。第三に、この時間伸縮された目標軌道を、将来の速度・加速度情報を先読みしたトルク制御器で忠実に追従させます。\n\n実機のペン配置タスクで検証したところ、同じ事前学習済みモデルのままで、人間のデモンストレーションに対して2.67倍、公称速度のポリシー実行に対して2.43倍の高速化を達成し、30試行すべてで100%の成功率を記録しました。モデルの重みに手を触れず、ロボットシステムの統合的な設計によってVLAの潜在能力を引き出せることを鮮やかに示した研究です。",
+ "contributions_ja": [
+  "VLAポリシーの再学習や追加の速度ラベルなしに、人間のデモを大幅に上回る速度で実機動作を実行するシステムアーキテクチャを確立した点",
+  "短時間固定露光と位相オフセット抽出により、アクションの予測周期を保ったまま速度不変な視覚観測カバレッジを確保した点",
+  "デモの運動統計（分位数）に基づいて、予測軌道の空間形状を歪めずにチャンクごとの実行速度を適応制御するペーシング手法を提案した点",
+  "遠隔操作特有の遅れ補償を排し、将来の参照値を利用したトルクレベルのフィードフォワード追従により高速時の軌道破綻を防いだ点"
+ ],
+ "sections": [
+  {
+   "heading": "1. Introduction",
+   "heading_ja": "推論を速くしてもロボットが速く動くとは限らない",
+   "summary_ja": "VLAポリシーの実用化には推論の高速化だけでなく、実機での物理実行を速くすることが不可欠です。しかし、作業フェーズごとの速度許容度の違いや、高速化に伴う視覚的・力学的な分布シフトが原因で、単純な速度向上は成功率の低下を招きます。",
+   "details_ja": "VLAポリシーは視覚と言語から直接アクションを生成できる強力な枠組みですが、これを実際の現場で役立つ生産性に変換するには、正しい行動を予測するだけでなく「素早く実行する」必要があります。しかし現場で直面するのは、モデルの推論遅延をいくら削っても、タスク完了時間が思うように縮まらないという現実です。\n\nなぜ単純に実行速度を上げられないのでしょうか。例えばペンのピック＆プレースを考えると、空中を大きく運ぶ「搬送」は高速に動かせますが、ペンをつかむ「把持」や目標位置に置く「配置」はミリ単位の精密な位置合わせが求められます。全体を一律に高速化すると、こうした繊細なフェーズで失敗が多発し、ポリシーがやり直し（リトライ）を繰り返して逆に時間がかかってしまいます。\n\nさらに厄介なのが「学習と実行時の乖離（分布シフト）」です。ポリシーはオペレータが遠隔操作した時の速度をそのまま学習しているため、そこから速度を上げるとカメラ画像にブレが生じ、ロボットの追従誤差も拡大します。これらを解決するには、モデルだけに頼るのではなく、データ収集、動作計画、低レベル制御を一体として設計し直す必要があります。TURBOはまさにこの思想に基づいて開発されました。",
+   "figures": []
+  },
+  {
+   "heading": "2. Related Work",
+   "heading_ja": "推論高速化・速度学習・システム的加速のこれまで",
+   "summary_ja": "先行研究はモデル推論の高速化や速度条件付きのポリシー学習を進めてきましたが、物理実行の追従性や視覚の分布シフトへの配慮が不足していました。TURBOは軌道形状を損なうことなく、システムレベルでこれらの課題を統合解決します。",
+   "details_ja": "### 2.1. 効率的なポリシー推論\nモデルの軽量化やキャッシュ活用（FLASH、VLA-Cacheなど）、非同期推論による遅延隠蔽（RTCなど）によって、推論待ち時間は劇的に減少しました。しかし、アクションキューが途切れなくなった後の「物理的な実行速度の限界」は、推論の工夫だけでは突破できません。\n\n### 2.2. より高速な操作行動の学習\nデモの間引きや速度トークンの追加（TempoVLAやSpeedAugなど）によって、高速な動きをポリシー自身に学習させる試みもあります。しかし、これらは「高速走行時の画像がどう見えるか」や「ロボットがその速度に物理的に追従できるか」という問題を暗黙の前提として放置していました。TURBOは速度をモデルの重みに埋め込むのではなく、実行系側で適応的に制御するアプローチをとります。\n\n### 2.3. デモを超える高速実行システム\nSAILやVLASHのように、システム側で高速化を図る研究も登場しています。しかし、単純な2段階の速度切り替えや高ゲインPIDに頼っていたり、アクションを粗く量子化して軌道の精度を落としていたり、人間の介入が必要だったりと一長一短でした。TURBOは予測軌道のウェイポイントを間引くことなく完全に保持し、連続的な分位数マッピングとモデル予測制御に基づくトルク追従によって、これらの制限を乗り越えています。",
+   "figures": []
+  },
+  {
+   "heading": "3. Design Principles for Faster VLA Execution",
+   "heading_ja": "デモの限界を超えるための3つの設計指針",
+   "summary_ja": "高速実行を実現するためには、「速度に左右されない視覚的一貫性」「軌道形状を保った適応的ペーシング」「遠隔操作に依存しない忠実な追従制御」という3つの原則を守る必要があります。",
+   "details_ja": "### 3.1. 速度不変な視覚的一貫性とカバレッジ\nデモをわざわざ何段階もの高速スピードで取り直すのは現実的ではありません。しかしロボットが高速に動くと、被写体ブレやオート露光の変動で画像の見え方が一変し、途中の状態を捉えるコマ数も激減します。これを防ぐには、アクションラベルの周期を標準的な値に保ちつつ、カメラの露光時間を短く固定し、時間的に密な画像観測を確保することが不可欠です。\n\n### 3.2. 内容を損なわない実行ペーシング\nVLAはタスクの意図を汲み取った動作計画器として非常に優秀ですが、人間が教示したがゆえに「どのくらいの速さで動くべきか」という時間感覚まで教示者に縛られています。一方、古典的な軌道計画器はハードウェア限界まで速度を出せますが、どこが繊細な接触フェーズなのかを理解できません。そこで、ポリシーが予測したウェイポイントの位置と順番（タスクの意図）はそのまま保ち、時間軸の進み方（ペーシング）だけを区間ごとに伸縮させる設計が求められます。\n\n### 3.3. 遠隔操作を超えた忠実な追従\n教示中、人間の操作者はロボットの制御遅れや柔軟性を自分の目で見て無意識に補正して操作しています。しかし、展開時のVLAポリシーにその人間並みの補正能力を期待することはできません。したがって、操作者の入力コマンドではなく「ロボットが実際に動いた追従状態」を学習目標とし、展開時にはモデル予測に基づいた正確なフィードフォワード制御器でその軌道を忠実に再現する必要があります。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "カメラの回転速度を変えたときの画像の見え方と鮮鋭度（ラプラシアン分散）の比較です。自動露光（左）では高速移動時（120°/s）にブレと露光ズレで鮮鋭度が55.0%も低下しますが、固定露光（右）ではわずか0.9%の変化にとどまり、速度による画像の変化を劇的に抑えられています。",
+     "caption": "Figure 3: Observation consistency at different motion speeds. Left: angle-matched images under automatic and fixed exposure. Right: absolute full-frame Laplacian variance; points denote medians and bars the 10th–90th percentile range of sampled frames in each recording. Fixed exposure yields similar median Laplacian variance at the two tested speeds.",
+     "image": "details/2612.24127/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4. Realtime-VLA TURBO",
+   "heading_ja": "TURBOのアーキテクチャ：データ・計画・制御の三位一体",
+   "summary_ja": "固定露光と密なサンプリングによるデータ整合性、デモの統計値を用いた適応的ペーシング、将来の参照軌道を先読みするトルク制御器によって、ポリシーの予測軌道を崩さず安全かつ高速に実行します。",
+   "details_ja": "### 4.1. データの整合性\n視覚の安定化のため、データ収集と本番運用の両方でカメラの露光時間を3 msの短時間に固定しました。また、カメラを90 Hzで密にキャプチャしつつ、アクション周期 $f_a$ は制御余裕を残すため30 Hzに設定します。このとき、90 Hzの観測を間引いて捨てるのではなく、開始インデックスをずらした3つの位相オフセット系列として扱うことで、観測カバレッジを最大化しています。\n\n### 4.2. 適応的ペーシング\n予測されたアクションチャンクの実行速度を決定するため、予測された各関節の変位量の絶対値を平均した運動スコアを計算します。スコアの計算式は次の通りです：\n$$\\bar{v}^{(j)} = \\frac{f_a}{d L} \\sum_{k=0}^{L-1} \\sum_{i=1}^d |\\mathrm{wrap}(u^{(j)}_{k+1,i} - u^{(j)}_{k,i})|$$\nここで $d=6$（アーム関節数）、$L=10$（先読みステップ数）です。このスコアを、事前にデモ全体から計算した20パーセンタイル値 $b_\\ell$ と80パーセンタイル値 $b_h$ に照らし合わせ、実行周波数 $f_j$ を $f_{\\min} = 60\\text{ Hz}$ から $f_{\\max} = 125\\text{ Hz}$ の間で線形にマッピングします。大きく動くフェーズは最大4倍以上で駆け抜け、繊細な位置合わせでは減速する仕組みです。\n\n### 4.3. 忠実な追従制御\n時間伸縮されたウェイポイント間を滑らかに補間し、250 Hz周期の関節空間トルク制御器で追従します：\n$$\\tau = K_p (q_d - q) + K_d (\\dot{q}_d - \\dot{q}) + \\hat{\\tau}_{\\mathrm{ff}}$$\nここで $\\hat{\\tau}_{\\mathrm{ff}}$ はロボットの動力学補償トルクです。予測チャンクに含まれる将来の目標速度 $\\dot{q}_d$ や加速度 $\\ddot{q}_d$ をフィードフォワード項として活用することで、高速動作時でも位相遅れを起こさずに狙い通りの軌道をトレースできます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "Realtime-VLA TURBOのシステム詳細フローです。上段のオフライン側でデータ整合性とペーシング用アンカーを用意し、下段のオンライン側では観測バッファ、非同期チャンク管理、低レベルトルク制御器が連携して途切れのない高速動作を維持します。",
+     "caption": "Figure 2: Realtime-VLA TURBO. Data consistency combines stable visual acquisition, dense training observations, and aligned image–state inputs. Demonstration motion statistics calibrate adaptive pacing. At deployment, asynchronous inference and chunk alignment maintain continuous execution. At prediction handoff, the prefix corresponding to already executed actions is removed, and pacing assigns one rate to the remaining action chunk. Corresponding trajectory and execution blocks illustrate changes in pace at a common inference latency. Faithful tracking uses a fixed-period low-level controller to realize the resulting reference.",
+     "image": "details/2612.24127/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5. Real-Robot Experiments",
+   "heading_ja": "実機実験：ペン配置タスクで100%成功と2.67倍の高速化を実証",
+   "summary_ja": "DOS-W1ロボットによる3本のペン配置タスクにおいて、同じ訓練済みポリシーを用いながら、人間のデモより2.67倍、公称速度より2.43倍高速な10.88秒で全30試行を完遂しました。",
+   "details_ja": "### 5.1. 実験セットアップ\n評価にはDOS-W1ロボットアームと、タスク学習済みの $\\pi_{0.5}$ ポリシーを使用しました。タスクは机上にランダムに置かれた3本のペン（長さ145 mm、太さ10 mm）を垂直に把持し、指定されたケース内に並べて初期姿勢に戻るというものです。わずかな位置ズレで把持に失敗したりペンを弾き飛ばしたりするため、精密な減速が試されます。\n\n### 5.2. タスク所要時間と信頼性\n従来のサーボ追従インターフェースでは、速度を1倍から2倍に上げると追従遅れが極端に悪化し、成功率が93.3%から80.0%に低下、すべての試行でつかみ直し（リトライ）が発生しました。\n\n一方、提案手法のトルク制御器を用いると、一律2倍速でも100%成功し、13.97秒を記録しました。さらに一律3倍速にすると平均10.51秒まで縮まるものの、30回中4回失敗しました。これに対し、TURBOの適応ペーシングを適用した構成では、平均完了時間 $10.88 \\pm 0.60$ 秒を記録し、30試行すべてで成功（成功率100%）を達成しました。これは人間のデモ（平均29.0秒）に対して2.67倍、公称1倍速実行（平均26.44秒）に対して2.43倍の圧倒的なスピードアップです。\n\n時系列データを詳しく見ると、ペン間の空中移動時には実行周波数が上限の125 Hzまで跳ね上がって最高関節速度5 rad/sに迫る一方、把持や配置の瞬間にはきっちり60 Hz（2倍速相当）まで減速して確実な把持を行っていることが確認できました。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "実験に用いた3本のペンピック＆プレースタスクです。初期状態から、3人称視点および手先カメラ（インセット）を用いて垂直にペンを把持し、狭いケース内に正確に配置します。",
+     "caption": "Figure 6: Pen pick-and-place task. Three otherwise identical pens of different colors are transferred from the table to a designated placement region. Timestamped third-person views from an adaptive rollout show the initial scene, a vertical grasp, and placement. Insets provide synchronized wrist views.",
+     "image": "details/2612.24127/F6.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "1回の試行における実行レートと関節速度の推移です。空中搬送フェーズでは実行レートが最大の125 Hzに達して高速移動する一方、把持（青網掛け）と配置（緑網掛け）では即座に60 Hzまで減速し、精密な位置合わせを両立している様子がよく分かります。",
+     "caption": "Figure 8: Adaptive pacing across task phases. Images, action rate, and six joint velocities from the same rollout. Timestamped snapshots summarize the task sequence; blue and teal shading distinguish grasping and placement intervals annotated from synchronized video and gripper records. Observed joint-velocity traces were obtained from logged joint positions using smoothed differentiation. The action-rate plot marks $f_{\\min}$ and $f_{\\max}$ . The dashed velocity guides indicate the configured waypoint-speed setting, not a guaranteed instantaneous velocity bound.",
+     "image": "details/2612.24127/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6. Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "TURBOは、ポリシーを再学習させることなくシステム全体の協調設計によってVLAの実行速度を大幅に引き上げました。今後は接触を伴うタスクや位置制御アームへの展開が期待されます。",
+   "details_ja": "本論文では、VLAの能力を最大限に引き出すためのシステムフレームワーク「Realtime-VLA TURBO」を提案しました。視覚のデータ整合性、適応的なペーシング、忠実なフィードフォワード追従という3つの要素を組み合わせることで、ポリシーの再学習を一切行うことなく、人間の遠隔操作速度を大きく上回る物理実行が可能になることを示しました。\n\n本研究の最大の美点は、モデルのブラックボックスな学習にすべてを背負わせるのではなく、「システム側で解決できることはシステム側で担保する」というロボティクス本来の健全なアプローチに立ち返った点にあります。今回の検証はトルク制御可能な単一アームのタスクに限られていますが、今後はより接触の多いタスクや、位置制御インターフェースしか持たない安価なロボットへの適用、さらには速度を明示的に認識するポリシー学習との融合など、実用化に向けたさらなる発展が期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "推論の高速化だけでなく、データ取得・ペーシング・追従制御を協調設計しなければロボットの作業完了時間は縮まらない。",
+  "短時間固定露光と位相オフセット分割を用いれば、アクションの学習周期を変えずに速度不変な視覚表現を獲得できる。",
+  "VLAが予測した軌道の幾何学的形状と順序をそのまま保持し、デモ統計値に基づいて時間軸のみを伸縮させる適応ペーシングが極めて有効である。",
+  "デモ再現性ではなく、本番の実行速度下で将来の参照値を用いたフィードフォワード追従を行うことが成功率維持の鍵となる。"
+ ],
+ "limitations_ja": [
+  "検証がトルク制御に対応したロボットアームによる単一のピック＆プレースタスクにとどまっており、接触が支配的なタスクでの検証が不足している点。",
+  "ペーシングの指標として関節変位の平均値という単純なヒューリスティクスを用いているため、より複雑な接触状態や環境との相互作用を捉えきれない可能性がある点。",
+  "高速搬送から精密把持への切り替え境界において、急減速に伴う過渡的な追従遅れにより、稀につかみ直し（リトライ）が発生する点。"
+ ],
+ "keywords": [
+  "Vision-Language-Action Models",
+  "Robot Execution Acceleration",
+  "Adaptive Pacing",
+  "Trajectory Tracking",
+  "Visual Data Consistency"
+ ],
+ "id": "2612.24127",
+ "title": "Realtime-VLA TURBO: Unlocking Faster-than-Demonstration Execution Without Retraining",
+ "authors": [
+  "Silong Zhang",
+  "Wenyi Tan",
+  "Tiancai Wang",
+  "Yucheng Zhao"
+ ],
+ "date": "2026-12-15",
+ "group": "general",
+ "tags": [
+  "vision-language-action",
+  "control",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.24127",
+ "pdf_url": "https://arxiv.org/pdf/2612.24127",
+ "summary_ja": "Vision-Language-Action（VLA）方策の物理的実行速度を、追加学習なしで加速させるシステムフレームワークを提案。固定露光と密なサンプリングによる視覚の安定化、デモ統計に基づくチャンク進行の動的適応、フィードフォワード制御を組み合わせる。実機ピック＆プレース課題において、人間のデモの2.67倍の速度かつ成功率100%を達成した。",
+ "generated": "2026-12-16",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.24127"
+}
