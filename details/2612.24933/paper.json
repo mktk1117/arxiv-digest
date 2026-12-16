@@ -1,0 +1,136 @@
+{
+ "title_ja": "HWM-0 技術報告: 統一ワールドモデリングによるロボット学習のスケーリング",
+ "tldr_ja": "10万時間を超える人間・ロボット・シミュレーションの映像から、身体理解・映像予測・行動予測を一体として学習する統合ワールドモデル「HWM-0」を提案した論文です。一人称視点の人間動画をスケールさせることで実機の行動予測と閉ループ制御の性能が向上し、多様なベンチマークで高い性能を達成できることを示しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "HWM-0の全体像です。10万時間以上の実環境・シミュレーションデータから学習し、理解・映像生成・行動予測をひとつのモデルで統合しています。人間の一人称視点データ量を増やすほど行動予測誤差が減少し、多様なタスクやロボット形態へ適応できることが示されています。",
+  "caption": "Figure 1 : HWM-0 overview. HWM-0 learns from diverse world experience at scale by integrating embodied understanding, world prediction, and action prediction within a unified world model. HWM-0 achieves leading performance across multiple robot benchmarks and exhibits improved action prediction as egocentric training data increases. Beyond benchmark performance, HWM-0 further demonstrates versatility in instruction following, agent-guided execution, and cross-embodiment deployment.",
+  "image": "details/2612.24933/F1.jpg"
+ },
+ "overview_ja": "汎用ロボットの実現に向けて、ロボット自身のデモデータだけでなく、膨大な人間の動画やシミュレーションを活用したいという需要が高まっています。しかし、人間動画には直接的な制御信号がなく、シミュレーションには実世界との見た目や物理挙動のギャップが存在します。観測形態も時間構造も行動の定義も異なるヘテロジニアスなデータを、どのようにひとつの基盤モデルにまとめ上げるかが大きな壁でした。\n\nそこで著者らは、身体理解（Embodied Understanding）、未来の情景を予測するワールド予測（World Prediction）、そして実際の動作を生成する行動予測（Action Prediction）を統合したワールドモデル「HWM-0（Horizon World Model）」を考案しました。異なるロボットや人間であっても、共通の手先タスク空間（エンドエフェクタの位置姿勢と開閉度）とタスクの意味理解を共有すれば、動作の共通基盤を学習できるという発想です。\n\n検証にあたっては、約10万時間の一人称視点人間動画を含む計10万8千時間以上のデータを収集・アノテーションし、3段階の学習パイプラインでモデルを構築しました。その結果、タスク固有の追加学習を行わない単一チェックポイントでも複数のベンチマークで競争力のある性能を発揮し、人間動画のデータ規模拡大がロボットの動作予測精度向上に直接寄与することを確かめました。",
+ "contributions_ja": [
+  "身体理解・映像生成・行動予測の3つを密に結合し、10万時間以上の多様なデータから相互に学習できるマルチブランチ構造の統合ワールドモデルを開発したこと",
+  "人間・多種ロボット・シミュレータにまたがる異種データを、手先座標系と開閉度からなる20次元の共有タスク空間行動として統一し、クロスエンボディメント学習を可能にしたこと",
+  "大規模な一人称視点人間動画のデータ量をスケーリングさせることで、ロボットの行動予測誤差が減少して閉ループ制御性能が向上することを実証したこと",
+  "下流タスクにおいて、エンドツーエンドのVLMプランナ連携（HWM-E2E）や外部エージェント連携（HWM-Agent）を通じた柔軟な長期タスク実行フレームワークを示したこと"
+ ],
+ "sections": [
+  {
+   "heading": "Introduction",
+   "heading_ja": "なぜロボット学習に「統合ワールドモデル」が必要なのか",
+   "summary_ja": "ロボットの実機デモ収集には高いコストがかかるため、人間動画やシミュレーションの活用が不可欠です。本章では、見た目の物理変化と身体動作の共通性を結びつける統合ワールドモデルの動機と、本研究の主要な貢献を説明しています。",
+   "details_ja": "ロボットを汎用化するためには、多種多様な環境やタスクの経験を大規模に学ぶ必要があります。しかし、ロボットのデモデータは収集が極めて遅く、コストも高くつきます。一方で、人間の一人称視点動画やシミュレーションデータは豊富に存在しますが、人間動画にはロボットの関節角度などの制御信号がなく、シミュレーションには実世界との間に物理や見た目のギャップ（リアリティギャップ）があります。\n\nこれらを橋渡しするアプローチとして注目されているのが、ワールド予測と行動予測を結びつけるワールド・アクションモデル（WAM）です。未来の映像を予測するタスクは、操作者が人間であってもロボットであっても共通の学習目標になり得ます。さらに著者らは、異なる身体（エンボディメント）であっても「何をするか」というタスクの意味論（セマンティクス）と、「空間上で手先をどう動かすか」という手先タスク空間の動作は共有できるという点に着目しました。\n\nこの着想に基づき提案されたのが「HWM-0」です。HWM-0は身体理解、未来映像予測、行動予測を単一の枠組みに統合し、10万時間を超える人間・ロボット・シミュレーションの経験から相互に学び合います。主なポイントは、単一チェックポイントでの高いゼロショット適応能力、人間データ追加によるスケーリング効果の実証、そして指示追従能力による柔軟なタスク実行の実現です。",
+   "figures": []
+  },
+  {
+   "heading": "HWM-0 Model",
+   "heading_ja": "理解・映像・行動をつなぐHWM-0のアーキテクチャ",
+   "summary_ja": "HWM-0はVLMに基づく理解ブランチ、DiTによる映像ブランチ、そして行動ブランチから構成されます。非対称アテンションと時間軸を揃えるRoPEにより、動画データのみからも動作予測に役立つ視覚ダイナミクスを効果的に抽出します。",
+   "details_ja": "HWM-0の中核は、3つの役割を分担するマルチブランチ構造のMixture of Transformers（MoT）です。\n\n### 理解ブランチ（Understanding branch）\n視覚言語モデル（VLM）で構成され、画像観測と指示文を受け取ります。シーン内の物体認識や空間的な位置関係、現在のサブタスクを認識し、その中間隠れ層（hidden states）を「意味表現」として後続のブランチへ提供します。\n\n### 映像ブランチ（Video branch）\nWan 2.2の因果的ビデオVAEの潜在空間上で、フローマッチング（Flow Matching：生成モデルの一種で、ノイズからデータへの速度場を学習する手法）を用いて未来の映像潜在変数を予測するDiffusion Transformer（DiT）です。フレームのタイムスタンプを物理時間（秒）として扱うことで、フレームレートの異なる動画にも柔軟に対応します。\n\n### 行動ブランチ（Action branch）\n手先（エンドエフェクタ: EEF）の位置姿勢と開閉度からなる共有表現を出力する32ブロックのTransformerです。現在のプロプリオセプション（自己受容感覚状態）トークンに続き、30Hzで48ステップ（約1.6秒分）の行動チャンクを予測します。特定ロボットの関節角などを直接扱う場合は、個別のアダプタヘッドを追加できます。\n\n### 非対称ワールド・アクションアテンションとモダリティ整合RoPE\nここが設計上の大きな工夫です。行動ブランチは映像ブランチの中間特徴量を参照（Cross-Attention）できますが、映像ブランチ側から行動トークンは見えません（非対称構造）。これにより、行動ラベルのない人間動画であっても映像ブランチを独立して学習させることが可能です。また、映像トークンは3次元RoPE（空間と時間）、行動トークンは離散ステップの1次元RoPEを用いているため、映像側の時間座標を行動レートに合わせてスケーリングし、幾何学的な矛盾なくアテンションを計算する「モダリティ整合RoPE」を導入しています。\n\n### 共有タスク空間と共同モデリング\n身体差を吸収するため、手首を原点とし、カメラ座標系で統一した左右各10次元（3次元位置＋6次元回転＋1次元開閉度）の計20次元で行動を表現します。学習時は映像と行動の双方にフローマッチング損失を適用し、利用可能な正解データに応じてマスクをかけながら共同最適化を行います。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "HWM-0のモデル構成図です。VLMによる理解ブランチが意味表現を提供し、映像DiTと行動DiTがフローマッチングにより同時予測を行います。右パネルには、行動ブランチのみが映像特徴を参照する非対称アテンションと、時間単位を整合させて結合するModality-Aligned RoPEの仕組みが示されています。",
+     "caption": "Figure 2 : HWM-0 architecture. HWM-0 integrates embodied understanding, world prediction, and action prediction within a unified multi-branch architecture. Task-grounded semantic representations condition both the video and action branches, while asymmetric world-action attention allows the action branch to leverage predictive visual features. The right-hand panels illustrate cross-modal attention patterns and modality-aligned RoPE, which aligns video and action tokens along a shared temporal axis.",
+     "image": "details/2612.24933/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Data, Training, and Adaptation",
+   "heading_ja": "10万時間の異種データ処理と3段階の学習レシピ",
+   "summary_ja": "人間動画9.89万時間を含む計10.82万時間のデータから、高品質なVQAやサブタスク注釈を自動生成・検証しました。学習はVLMファインチューニング、映像事前学習、統合ワールド・アクション学習の3段階で行われ、下流タスクではエージェント構成による拡張も可能です。",
+   "details_ja": "大規模なマルチモーダル学習を成功させる鍵は、徹底したデータ整備と段階的な学習スケジュールにあります。\n\n### データ構成と自動アノテーション\nデータセットは計108.2K時間（約568万エピソード）に及び、その約91%（98.9K時間）が一人称視点の人間動画です。特定タスクへの過学習を防ぐため、1タスクあたり最大20時間に制限し、多様性を最優先しています。さらに、VLMを用いて動画を意味のあるサブタスク区間に分割し、キーフレームでの物体バウンディングボックスや動作指示文などを付与しました。別系統のVLMによる監査と構造チェックを行い、高品質な1.2億問のVQA対と26.8M件のサブタスクラベルを構築しています。\n\n### 3段階の学習レシピ\n- Stage 1（身体的VLM SFT）：Qwen3.5ベースのモデルを、物体認識、空間局在化、サブタスク予測、プロセス予測のタスクでファインチューニングし、強固な意味理解能力を獲得させます。\n- Stage 2（身体的ビデオ事前学習）：約10万時間の物理インタラクション動画を用いて、映像ブランチをフローマッチングで事前学習します。指示文に従って物理シーンがどう動くかを先に覚えさせます。\n- Stage 3（統合ワールド・アクション中期学習）：Stage 1のVLMを凍結し、Stage 2のチェックポイントで初期化した映像ブランチと行動ブランチを、全データを用いて共同で訓練します。\n\n### 下流適応とタスク合成（HWM-E2E / HWM-Agent）\n特定ロボットへの微調整時には、共有タスク空間の監視を維持しながら個別関節の予測ヘッドを追加学習できます。さらに長時間の複雑なタスクに対しては、内部VLMをプランナとして組み込みサブタスクを選択しながら進める「HWM-E2E」と、外部の汎用VLMエージェントが推論・監視・再計画を担いHWM-0をツールとして呼び出す「HWM-Agent」という2つのアプローチを用意しています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "操作動画から構造化された視覚・言語注釈を抽出するパイプラインです。フレームをグリッド配置してVLMに入力し、大域的記述からサブタスク分割、キーフレームの物体検出までを階層的に生成した上で、別のVLMによる厳格な品質検証を実施しています。",
+     "caption": "Figure 3 : Structured vision-language annotation from manipulation videos. Sampled frames from an egocentric episode are used to generate scene descriptions and temporally aligned subtask annotations. Every candidate annotation undergoes structural validation, and a separate VLM audits a stratified subset for semantic errors. Confirmed errors guide correction or re-annotation, and recurring errors inform prompt refinement. For downstream training, JSON exports link annotations to source video IDs and timestamps.",
+     "image": "details/2612.24933/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "HWM-0を用いたタスク合成の2つの構成です。左のHWM-E2Eは内部のVLMプランナがリアルタイムにサブタスクを選択して制御を導く密結合構成、右のHWM-Agentは外部エージェントが計画・監視・再計画を行いながらスキルとしてHWM-0を呼び出す疎結合構成です。",
+     "caption": "Figure 4 : Task composition with HWM-0. HWM-E2E (left) integrates a jointly trained internal VLM planner that selects subtasks given a task procedure and conditions world and action prediction on subtask instructions and the VLM’s semantic representations. HWM-Agent (right) composes HWM-0 with an external agent for task reasoning, subtask planning, execution monitoring, and replanning.",
+     "image": "details/2612.24933/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Evaluation",
+   "heading_ja": "多様なベンチマークで見せた汎用性とスケーリング効果",
+   "summary_ja": "RoboDojoやMind2Act Worldなどのシミュレーション環境でHWM-0を評価しました。単一モデルでありながら既存の最先端手法を大きく上回る成功率を記録し、特に過去の観測に基づく記憶が必要なタスクで圧倒的な強みを発揮しています。",
+   "details_ja": "評価では、汎用操作、環境汎化、外乱ロバスト性、手先器用さなど多面的なベンチマークが用いられています。\n\n### RoboDojoでの性能\n42種類の操作タスクからなるRoboDojoにおいて、3つのシードの平均で総合進捗スコア48.20 PS、最終成功率40.89% SRを達成し、全体のトップに立ちました。特に顕著だったのが「Memory（記憶）」カテゴリで、過去の文脈を捉える歴史パッキングやワールド予測機構が効き、次点の手法を9.89ポイント上回る66.78%の成功率を記録しました。一方で、「Generalization（汎化）」や「Precision（精密動作）」では一部の専門ポリシーに一歩譲る場面も見られました。\n\n### Mind2Act Worldでの推論・実行評価\n推論力を測る「Mind」、精密な物理実行を測る「Act」、その両方の結合を測る「Mind2Act」の3側面からなる30タスクで検証を行いました。HWM-0は総合スコア17.92、成功率17.26%を記録し、最も強力な基準手法（InternW0-Δのスコア8.68、成功率8.67%）のほぼ2倍に達する大幅なリードを獲得しました。Mindで12.93%、Actで29.10%、Mind2Actで9.73%と全領域で首位を獲得したものの、思考と運動が複雑に絡み合うMind2Actの成功率は依然として10%未満にとどまっており、高次推論と精密制御の高度な両立にはまだ大きな改善の余地があることも浮き彫りになっています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "直接の行動ラベルがない大量の一人称視点人間動画でも、ワールド予測と手先空間の共通化を組み合わせることでロボットの制御性能向上に直結する",
+  "理解（VLM）、未来予測（Video DiT）、制御（Action DiT）を非対称アテンションで結ぶ構成は、異種データを無駄なく活かすスケーラブルな基盤設計になる",
+  "動画の物理時間と制御レートの離散時間をモダリティ整合RoPEでつなぐ工夫により、マルチモーダルなフローマッチングが安定して機能する",
+  "単一モデルによる即座の実行だけでなく、長期タスクには内部プランナ統合（E2E）や外部エージェント呼び出しといった合成アプローチが有効である"
+ ],
+ "limitations_ja": [
+  "認知と運動が密に絡み合うMind2Actのような複合的タスクでは、成功率が10%弱にとどまっており、依然として課題が大きい点",
+  "汎化タスクやミリ単位の精密動作が求められる領域では、特化型ポリシーに対してまだ後塵を拝している点",
+  "推論時に映像DiTと行動DiT、さらにVLMを連動させるため、計算リソースやレイテンシの面でエッジ実装へのハードルが存在する点"
+ ],
+ "keywords": [
+  "World-Action Models",
+  "Embodied AI",
+  "Flow Matching",
+  "Cross-Embodiment Learning",
+  "Diffusion Transformers"
+ ],
+ "id": "2612.24933",
+ "title": "HWM-0 Technical Report: Scaling Robot Learning through Unified World Modeling",
+ "authors": [
+  "Xinjiang Wang",
+  "Xia Chen",
+  "Zhihao Sun",
+  "Taojun Ding",
+  "Wenhao Hu",
+  "Tingyang Xiao",
+  "Wei Feng",
+  "Yuhan Guo",
+  "Haoyi Jiang",
+  "Yu Zhong",
+  "Wenkang Hu",
+  "Jiawei Li",
+  "Yiwei Jin",
+  "Sicheng Yu",
+  "Mengao Zhao",
+  "Ziang Li",
+  "Chaodong Huang",
+  "Hongyu Xie",
+  "Xinjie Wang",
+  "Sen Wang",
+  "Mengchen Ma",
+  "Zihao Chen",
+  "Zhengmao Sun",
+  "Kun Wu",
+  "Haoran Wang",
+  "Jinchuan Zhang",
+  "Wei Xu",
+  "Ruigang Yang",
+  "Liu Liu",
+  "Zhizhong Su"
+ ],
+ "date": "2026-12-15",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "manipulation",
+  "dataset"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.24933",
+ "pdf_url": "https://arxiv.org/pdf/2612.24933",
+ "summary_ja": "身体的理解・将来予測・行動予測を統合した基盤ワールドモデルHWM-0を提案。タスク意味論、視覚ダイナミクス、共通タスク空間行動を統合モデル化し、人間・ロボット・シミュレータから収集した10万時間以上のデータで学習させた。ベンチマークごとの追加ファインチューニングなしで、単一の重みで5つの主要ロボットベンチマークにおいて高い性能を発揮する。",
+ "generated": "2026-12-16",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.24933"
+}
