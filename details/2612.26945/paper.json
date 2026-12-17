@@ -1,0 +1,135 @@
+{
+ "title_ja": "MonoCatch: 多指ハンドによる投擲物の捕捉と保持の学習",
+ "tldr_ja": "固定された単眼RGBカメラ1台のわずか数フレームから投擲物の軌道と到達時刻を予測し、アームによる衝撃緩和動作と多指ハンドの連動によって硬い物体でも弾かずに捕球・そのままバスケットへ投擲できるシステムを実現しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "実機ロボットが単眼RGBカメラの映像から玩具のアヒルを捕球し、そのままバスケットへ投げ入れる様子です。硬質プラスチックや木製の物体9種と砂袋3種を扱い、カメラ視野に入ってからわずか270ミリ秒後の到達位置へ腕を滑り込ませています。",
+  "caption": "Fig. 1: MonoCatch on the real robot. The same hand catches a toy duck and tosses it into the basket (top). Circles mark the nine rigid objects and diamonds mark the three sandbags (bottom left). In the RGB view (bottom right), the predicted time to the catch plane is 270 ms.",
+  "image": "details/2612.26945/F1.jpg"
+ },
+ "overview_ja": "至近距離から投げられた物体をロボットでキャッチするのは至難の業です。特に硬い物体の場合、手のひらが追いついても、指が閉じる前に跳ね返って落ちてしまいます。さらに単眼RGBカメラ1台だけを使う場合、最初の数フレームから奥行き（3次元軌道）を瞬時に予測しつつ、衝突時の衝撃を逃がすように腕と手を協調動作させる必要があります。\n\nそこで著者らは、単眼軌道予測と衝撃緩和制御を組み合わせた強化学習フレームワーク「MonoCatch」を開発しました。まず、学習済みの深度事前分布と重力モデルを融合して、投擲直後のわずかな画像変化から「いつ・どこに物体が到達するか」を高精度に予測します。そしてアームには衝突直前に手のひらを引いて衝撃を和らげる報酬を与え、ハンドにはアームのリアルタイムな行動指令を直接入力することで、手のひらの減速に合わせて完璧なタイミングで指を閉じられるようにしました。\n\n評価では、50種類の多様な物体を用いたシミュレーションに加え、反発係数や関節の応答遅延を厳密に同定した実機環境でテストを行いました。実機では追加学習なしのゼロショットで、12種類120回の投擲のうち88回のキャッチに成功し、さらにその勢いのまま78回バスケットへ投げ入れることに成功しました。",
+ "contributions_ja": [
+  "画像上の見かけのサイズ変化を活かした深度事前分布と重力軌道フィッティングを統合し、単眼カメラの初期フレームから到達位置と時刻をオンライン予測する手法を提案しました。",
+  "衝突直前に手のひらを物体の進行方向に引いて衝撃を和らげる報酬設計と、アームの行動を入力として受け取るハンド制御により、硬い物体の跳ね返りを防ぎ指を閉じる協調動作を実現しました。",
+  "物体の投影領域に限定したスパース・レイトレーシングにより遮蔽を高精度かつ超軽量にモデル化し、単一GPU上で25,000環境の超並列強化学習を可能にしました。",
+  "実機の関節応答、反発係数、静止摩擦係数、カメラ遅延を同定してシミュレータに反映することで、未知の投擲物に対しても追加学習なしで実機展開（ゼロショット転移）を達成しました。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "なぜ単眼カメラでの高速キャッチは難しいのか",
+   "summary_ja": "至近距離からの投擲では、ロボットは奥行き情報が曖昧な飛行初期から腕を動かし始める必要があります。さらに手のひらに物体が当たった瞬間の反発を抑え、その後のスイングでも落とさない確実な把持が求められます。",
+   "details_ja": "投げられた物体がカメラの視野に入った瞬間、ロボットに残された時間はごくわずかです。単眼RGBカメラは外部モーションキャプチャやステレオカメラに比べてシステムを非常にシンプルにできる利点がありますが、最初の数フレームでは画像平面内の動きしか分からず、奥行き方向（カメラからの距離）の推定が極めて困難です。\n\n時間をかけて軌道を観測すれば予測精度は上がりますが、それではアームが迎撃地点へ到達する時間がなくなってしまいます。また、たとえ手のひらが迎撃点に間に合ったとしても、硬い物体は指が閉じきる前に手のひらで跳ね返って落下してしまいます。さらに捕球後、本当に安定して掴めているかを検証するため、本研究では捕球した勢いのままバスケットへ投げ入れるタスクを課しています。\n\nこれらの課題を解くため、本研究では「オンライン迎撃予測」「アームとハンドの協調による衝撃緩和」「大規模並列シミュレーション」「精密なシステム同定による実機転移」の4つの柱からなるMonoCatchを提案しています。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "実機におけるMonoCatchの動作シーケンスと対象物です。左下に示すような反発の強い硬質プラスチックから柔らかい砂袋まで、多様な形状と材質の物体を単眼カメラの予測のみでキャッチしています。",
+     "caption": "Fig. 1: MonoCatch on the real robot. The same hand catches a toy duck and tosses it into the basket (top). Circles mark the nine rigid objects and diamonds mark the three sandbags (bottom left). In the RGB view (bottom right), the predicted time to the catch plane is 270 ms.",
+     "image": "details/2612.26945/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "先行研究との違い：単眼ビジョンと多指による捕球・投擲",
+   "summary_ja": "従来のロボット捕球はステレオカメラやデプスセンサ、あるいは柔らかいボールや砂袋のキャッチが中心でした。本研究は単眼RGBカメラの極めて短い軌跡から硬質物体の反発を抑えて捕球し、そのまま投擲へと繋げる点で一線を画します。",
+   "details_ja": "### 単眼ビジョンによるロボットの迎撃動作\nこれまでロボットによる投擲物キャッチでは、モーションキャプチャやステレオカメラ、イベントカメラ、あるいはRGB-Dセンサが多用されてきました。単眼RGBカメラのみを扱う先行研究としてPixel2Catchがありますが、そこでは物体のバウンディングボックスの2次元情報から直接エンドツーエンドで行動を学習させていました。しかし至近距離からの投擲では、飛行途中で初めて画角に入るため観測フレーム数が極めて少なく、純粋な学習ベースの推論だけでは迎撃が間に合いません。\n\n### 多指ハンドによる動的キャッチと投擲\n器用な多指ハンドによるキャッチは昔から研究されていますが、多くは柔らかいゴムボールや変形しやすい砂袋が対象でした。また、ピッキングした物体を投げる研究（TossingBotなど）はありますが、「飛んできた物体を受け止め、その衝撃に耐えて把持を固め、そのまま振り抜いて投げる」という一連の動的なマニピュレーションは、把持の安定性を厳しくテストする新しい挑戦といえます。",
+   "figures": []
+  },
+  {
+   "heading": "III Methodology",
+   "heading_ja": "MonoCatchの仕組み：予測・協調制御・超高速シミュレーション",
+   "summary_ja": "学習済みの深度事前分布と重力物理モデルを統合して迎撃位置を予測します。制御側では手のひらを引くクッション報酬と、アームの行動をハンドへ即座に伝えるアーキテクチャにより衝撃を吸収し、スパース・レイトレーシングで学習を高速化しました。",
+   "details_ja": "### III-A 単眼迎撃予測モジュール\n物体の見かけのサイズ $s_k$（セグメンテーションマスクの画素面積の平方根）の変化率 $\\log(s_k / s_0)$ と画像上の動きを入力とし、リカレントニューラルネットワークのアンサンブルを用いて初期深度 $\\mu_Z$ と不確実性 $\\sigma_Z$ を推定します。比率を取ることで、物体の絶対サイズが未知でもスケール誤差を相殺できます。\nこの深度事前分布と、重力加速度を仮定した放物線フィッティングをガウス・ニュートン法で統合します。重み係数 $\\gamma$ を用いて、観測フレームが少ない初期は学習済み事前分布を強く効かせ、軌道が長くなるにつれて幾何学的なフィッティングへと比重を移します。これにより、捕球平面を横切る予測位置 $\\hat{\\mathbf{g}}$、残り時間 $\\hat{\\eta}$、および予測の分散 $\\boldsymbol{\\sigma}$ をリアルタイムに出力します。\n\n### III-B アームとハンドの協調と報酬設計\n制御はアーム用とハンド用の2つのポリシーで構成されます。重要なのは、ステップ $t$ においてハンドポリシーが「同じステップでアームが出力した行動指令」を直接観測できる点です。これにより、アームが手のひらを急減速させた瞬間に合わせて指を閉じられます。\n学習にはマルチエージェントPPO（MAPPO）を用い、アームを先に更新してからハンドを順次更新します。報酬には、衝突直前に手のひらを物体の進行方向へ動かして相対速度を下げる「クッション報酬」を導入しました。衝突時の相対速度を低く抑え、接触を維持できればボーナスを与え、跳ね返り（リバウンド）にはペナルティを科します。\n\n### III-C 大規模並列のためのスパース・レイトレーシング\nシミュレータ上で全環境のフル画像をレンダリングするとGPUメモリが枯渇します。そこで物体のバウンディング球が投影される画像領域だけに疎（スパース）なレイを飛ばし、アームや指のメッシュによる遮蔽判定とバウンディングボックス計算を効率化しました。これにより、単一GPUで25,000並行環境という超大規模な強化学習を実現しました。\n\n### III-D 実機転移のためのリアル・トゥ・シム同定\n実機のアーム（Flexiv Rizon 4）とハンド（BrainCo Revo 3）の応答遅延、関節の剛性・減衰、さらには手のひら上での物体の反発係数 $e$（落下跳ね返り試験）や静止摩擦係数 $\\mu_s$（傾斜試験）を測定し、シミュレータのパラメータを実機に極限まで合わせ込みました。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "MonoCatchの全体パイプラインです。(a) 単眼トラックから深度事前分布と重力モデルで迎撃点 $(\\hat{\\mathbf{g}}, \\hat{\\eta}, \\boldsymbol{\\sigma})$ を予測し、(b) アーム行動 $\\mathbf{a}_t^{\\mathrm{arm}}$ をハンドポリシーに直接渡して指の閉じ動作を連動させ、(c) 実機同定パラメータでSim-to-Real転移を行います。",
+     "caption": "Fig. 2: MonoCatch overview. (a) We obtain a short 2D track from sparse rays in simulation or a single RGB camera on the robot. A learned depth prior guides a gravity-based fit to the observed flight path (solid curve). The dashed curve extends the fit to the predicted intercept (diamond). Both policies receive the target relative to the palm ( $\\hat{\\mathbf{g}}$ ), the time to intercept ( $\\hat{\\eta}$ ), and their uncertainties ( $\\boldsymbol{\\sigma}$ ). (b) At each control step, the hand policy uses the current arm action to time finger closure. During training, we apply proximal policy optimization (PPO) updates to the arm policy first and the hand policy second. …",
+     "image": "details/2612.26945/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "学習最終段階における捕球報酬の設計です。衝突直前に手のひらを引いて相対速度を下げる報酬（左上・右上）、接触を維持するボーナス（左下）、跳ね返りに対するステップごとの減点ペナルティ（右下）で構成されています。",
+     "caption": "Fig. 3: Catch rewards in the final stage of training. Only the arm earns the pre-contact cushioning reward (top left). Both policies earn a reward for low relative speed near the palm center at contact (top right), a bonus for sustained contact (bottom left), and a penalty for each step with a rebound (bottom right).",
+     "image": "details/2612.26945/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "実験結果：未知の物体に対する適応力とアブレーション検証",
+   "summary_ja": "未知の物体10種を用いたシミュレーションで79.55%のキャッチ率を達成し、既存ベースラインを20ポイント以上引き離しました。実機実験でも120投中88回のキャッチ、78回のバスケット投入に成功し、ゼロショット転移の有効性を証明しました。",
+   "details_ja": "### IV-A 多様な物体によるシミュレーション評価\n形状（球、立方体、円柱棒、平板、動物型）や質量、反発係数の異なる50種類の物体「CatchObjects50」を作成しました。40種類で学習し、未知の10種類で汎化性能を検証しました。\nMonoCatchは未知の物体に対して79.55%のキャッチ率、66.42%のキャッチ＆トス成功率を達成しました。既存のPixel2Catchスタイル（キャッチ率57.26%）と比較して22.29ポイントもの大差をつけています。既知の物体でのキャッチ率（79.10%）とほぼ同等であり、高い汎化性能が確認されました。\n\n### IV-B 迎撃予測とサイズ誤差への頑健性\n迎撃予測モジュールを排除すると、キャッチ率は62.52%へと17.03ポイントも急落しました。軌道予測はリリース後中央値67ミリ秒で最初の予測を出力し、その後の100ミリ秒で位置誤差は7.04 cm、時間誤差は6.25ミリ秒にまで縮小していました。\nまた、画像上の検出サイズが35%〜70%過大評価されるノイズを与えても、MonoCatchのキャッチ率低下は1ポイント未満にとどまりました。見かけのサイズ比を用いる設計がうまくスケール誤差を吸収しています。\n\n### IV-C 衝撃緩和とアーム行動の重要性\n衝突前のクッション報酬を削除すると、キャッチ率は6.15ポイント低下しました。衝突直前の手のひらの追従速度が0.20 m/sから0.13 m/sに低下し、相対衝突速度が上昇したためです。特に跳ねやすいコルク棒では成功率が70.65%から49.85%へと激減しました。\nさらに、ハンドポリシーへのアーム行動の入力を遮断すると、キャッチ率は9.17ポイント低下、キャッチ＆トス成功率は19.82ポイントも低下しました。指を閉じるタイミングの同期が決定的に重要であることが分かります。\n\n### IV-E 実機ロボットでの検証\n同定パラメータを適用したシミュレータのおかげで、実機では掌位置の二乗平均平方根誤差が31.94 mmから5.62 mmへと劇的に改善しました。実機テストでは人間が投げた12種類の物体（硬質9種、砂袋3種）各10回、計120回の投擲を実施しました。\n結果として、88回のキャッチに成功し、そのうち78回でバスケットへの投擲まで完遂しました。砂袋では30回中26回成功、硬質物体でも90回中62回キャッチに成功し、跳ね返りやすいサイコロや小型のノブなどもしっかり受け止める様子が確認されました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "評価用データセットCatchObjects50の内訳です。(a) 5系統の形状ファミリー、(b) 重力下でのシミュレーション軌跡、(c) 既知（青）および未知（オレンジ）の物体の質量と反発係数の分布を示しています。",
+     "caption": "Fig. 5: CatchObjects50. (a) Shape families and ranges of maximum extent (longest side of the bounding box). (b) One randomly sampled throw per object, projected under gravity from its recorded release state to the catch plane. (c) Nominal masses and coefficients of restitution.",
+     "image": "details/2612.26945/F5.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "実機実験の様子と結果です。(a) 同定によるアーム位置誤差の低減、(b) 反発・摩擦測定結果、(c)(d) サイコロと砂袋の成功例、(e)〜(g) 緑色ノブでの失敗例（手前での落下、バスケット外し）および成功例の比較です。",
+     "caption": "Fig. 8: Simulator calibration and real-robot trials. (a) Simulated palm position error relative to encoder-based estimates on a held-out motion. (b) Restitution from four drops and static friction from five tilt tests (hardware mean $\\pm$ SD). The dice (c) and red sandbag (d) land in the basket. Three trials with the green knob show a drop before the swing (e), a catch followed by a missed basket (f), and a successful catch and toss (g).",
+     "image": "details/2612.26945/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusion and Limitations",
+   "heading_ja": "まとめと今後の課題：全方位キャッチに向けて",
+   "summary_ja": "単眼RGBカメラ1台という最小限の視覚構成で、高速な軌道予測とアーム・ハンドの精密な衝撃吸収制御を統合し、実機ゼロショットでのキャッチ＆トスを実証しました。今後は正面以外からの投擲への対応が課題です。",
+   "details_ja": "MonoCatchは、単眼RGBカメラという極めて限られたセンシング情報から、硬い物体の高速キャッチという難問を見事に解決しました。物理モデルと深層学習を融合した軌道予測、手のひらで衝撃を和らげるクッション動作、そしてアームとハンドの密な情報共有という一連の設計が、高い成功率を支えています。\n\n一方で限界も明記されています。今回の実験では物体の投擲位置がロボットの正面付近に限定されていました。あらゆる方向や角度から飛んでくる物体を迎撃できるように、今後は初期位置のバリエーションを広げた学習と検証を進める予定とのことです。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "【幾何と学習のハイブリッド】単眼軌道予測では、初期の曖昧な数フレームを学習済み深度事前分布で支え、データが溜まるにつれて物理モデル（放物線フィット）へ重みを移す構成が極めて有効です。",
+  "【衝突緩和の制御設計】硬い物体のキャッチでは「迎えに行く」だけでなく「衝突直前に進行方向へ引く」クッション動作が不可欠であり、これが跳ね返りを防ぐ最大の鍵になります。",
+  "【エージェント間通信の同期】アームと多指ハンドのように応答特性が異なる部位を連携させる際、ハンド側に「今のアームの制御入力」を直接見せることで、関節の遅延に先回りした指の開閉が可能になります。",
+  "【接触と遅延のSim-to-Real同定】実機転移を成功させるには、関節遅延だけでなく反発係数（ドロップ試験）や静止摩擦（傾斜試験）といった接触ダイナミクスを実測してシミュレータに反映させることが決定打となります。"
+ ],
+ "limitations_ja": [
+  "投擲方向がロボット正面の限定された領域からの軌道に限られており、背後や真横など広角からの飛来物には対応できていません。",
+  "飛行中に物体の激しい回転や極端なオクルージョン（遮蔽）が起きた場合、見かけのサイズ変化率に基づく深度推定に歪みが生じる可能性があります。",
+  "バスケット投入の成功率は捕球時の把持姿勢のばらつきに左右され、硬く滑りやすい異形物（ノブなど）では投擲コントロールを失うケースが見られます。"
+ ],
+ "keywords": [
+  "Dynamic Catching",
+  "Dexterous Manipulation",
+  "Monocular Trajectory Prediction",
+  "Sim-to-Real Transfer",
+  "Reinforcement Learning"
+ ],
+ "id": "2612.26945",
+ "title": "MonoCatch: Learning to Intercept and Secure Thrown Objects with a Dexterous Hand",
+ "authors": [
+  "Xiyue Dong",
+  "Ke Zhang",
+  "Jie Tan",
+  "Lixin Xu",
+  "Jiaju Yin",
+  "Menghao Yin",
+  "Senming Tan",
+  "Renjing Xu"
+ ],
+ "date": "2026-12-17",
+ "group": "general",
+ "tags": [
+  "manipulation",
+  "grasping",
+  "reinforcement-learning",
+  "simulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.26945",
+ "pdf_url": "https://arxiv.org/pdf/2612.26945",
+ "summary_ja": "単眼RGBカメラのみを用いて、投げられた物体をロボットアームと多指ハンドで高速に迎撃・捕捉する手法を提案。深度推定と物理弾道モデルを組み合わせた落下予測と、GPU上で25,000並列環境を用いたマルチエージェント強化学習により、衝撃を吸収しながら確実な把持を実現した。",
+ "generated": "2026-12-17",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.26945"
+}
