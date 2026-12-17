@@ -1,6 +1,355 @@
 {
  "entries": [
   {
+   "date": "2026-12-17",
+   "rank": 0,
+   "id": "2612.25700",
+   "group": "focus",
+   "title": "World-Model-Based System Identification and Adaptive Humanoid Control",
+   "title_ja": "ワールドモデルに基づくシステム同定と適応的ヒューマノイド制御",
+   "summary_ja": "Sim-to-Realギャップを埋めるため、微分可能ワールドモデルを活用して実機ロールアウトの予測誤差から勾配法で動力学パラメータを同定するWMsysIDを提案。シミュレータを反復評価せず数秒で高精度にパラメータを同定できる。ヒューマノイドや4脚ロボットなど多様な形態で有効性を実証した。",
+   "summary_en": "This paper presents WMsysID, a framework that leverages differentiable world models to identify robot dynamics parameters directly from multi-step prediction errors on real-robot rollouts. It achieves gradient-based system identification in seconds without running iterative simulator evaluations. The method scales to high-dimensional parameter spaces and demonstrates effective adaptive control across humanoids, quadrupeds, and manipulators.",
+   "authors": [
+    "Wenxi Chen",
+    "Vittorio Pastore",
+    "Alessandro Roncone",
+    "Mac Schwager"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.SY",
+    "eess.SY"
+   ],
+   "tags": [
+    "sim-to-real",
+    "control",
+    "humanoid",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.25700",
+   "image": "figures/2026-12-17/2612.25700.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 1,
+   "id": "2612.26057",
+   "group": "focus",
+   "title": "Extending Behavior Foundation Models for Interaction-Aware Humanoid Control",
+   "title_ja": "行動基盤モデルの拡張によるインタラクション認識ヒューマノイド制御",
+   "summary_ja": "多様な指示や環境に適応可能な行動基盤モデル（BFM）を、従来の移動だけでなく物体や環境との相互作用タスクへ拡張するExtendBFMを提案。タスク指定と行動学習を切り離し、全身運動の協調を保ちつつインタラクションを伴う制御方針の大規模事前学習を可能にした。",
+   "summary_en": "This work introduces ExtendBFM, extending Behavior Foundation Models (BFMs) from locomotion to interaction-aware humanoid control. By decoupling behavior learning from specific task specifications, it enables large-scale pretraining of general controllers capable of coordinating whole-body motion while responding reliably to diverse interaction demands.",
+   "authors": [
+    "Kangning Yin",
+    "Weishuai Zeng",
+    "Xiang Zhuo",
+    "Qiang Zhang",
+    "Yang Li",
+    "Kailin Li",
+    "Dahua Lin",
+    "Ming Zhou",
+    "Weinan Zhang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.26057",
+   "image": "figures/2026-12-17/2612.26057.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 2,
+   "id": "2612.26546",
+   "group": "focus",
+   "title": "FreeStrike: Learning Humanoid Badminton with Compatible Task Objectives",
+   "title_ja": "FreeStrike: 互換性のあるタスク報酬設計によるヒューマノイドバドミントンの学習",
+   "summary_ja": "ヒューマノイドによるバドミントン競技において、全身のバランス維持、正確な打点へのアプローチ、返球軌道制御を両立する強化学習手法を提案。互換性のある報酬設計により、打撃姿勢の自由度を保ちながら転倒を防ぎ、シミュレーション返球率99.84%を達成した。",
+   "summary_en": "The authors propose FreeStrike, a reinforcement learning framework that trains humanoid whole-body policies to simultaneously maintain balance, approach descending shuttles, and control outgoing shots in badminton. Its compatible reward formulation avoids restrictive postures, achieving a 99.84% hit success rate without falling in return simulations.",
+   "authors": [
+    "Bozhou Chen",
+    "Xingyun Wang",
+    "Rui Yang",
+    "Xingyang Gong",
+    "Yixin Zhu",
+    "Wenxin Li"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "reinforcement-learning",
+    "control",
+    "locomotion"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.26546",
+   "image": "figures/2026-12-17/2612.26546.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 3,
+   "id": "2612.25410",
+   "group": "focus",
+   "title": "EgoTrack: Learning Humanoid Loco-Manipulation from Human Egocentric Demonstrations",
+   "title_ja": "EgoTrack: 一人称視点の人間の実演からのヒューマノイドロコマニピュレーション学習",
+   "summary_ja": "少量の遠隔操作データと大量の一人称視点の人体動画を活用し、ヒューマノイドの全身ロコマニピュレーションを学習する2段階フレームワークを提案。動画内の腕をリターゲットしたロボット腕に置換して6B規模のワールドアクションモデルを事前学習し、実機追従誤差に適応させる。",
+   "summary_en": "EgoTrack is a two-stage framework for learning humanoid loco-manipulation from human egocentric demonstrations with minimal teleoperation. By substituting human arms with retargeted robot arms in public videos, it pretrains a 6-billion-parameter world action model and adapts policies to handle tracking errors and visual viewpoint shifts during deployment.",
+   "authors": [
+    "Bin Wang",
+    "Zenghao Tang",
+    "Pingrui Zhang",
+    "ZiRui Wang",
+    "Zhangrui Chen",
+    "Furui Xu",
+    "Liangjun Xing",
+    "Yufei Xue",
+    "Xinyi Chen",
+    "Kaixu Chen",
+    "Xiaoxu Xu",
+    "Jingbo Wang",
+    "Kailin Li",
+    "Weinan Zhang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "manipulation",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.25410",
+   "image": "figures/2026-12-17/2612.25410.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 4,
+   "id": "2612.26114",
+   "group": "focus",
+   "title": "Narcissus: Any-Video, Any-Robot Real-to-Sim for Sim-to-Real Agent Evolution",
+   "title_ja": "Narcissus: Sim-to-Realエージェント進化のための汎用Real-to-Simフレームワーク",
+   "summary_ja": "実機展開を可能にするデジタルツインを構築するため、通常の撮影動画と既知の形状から物理特性と光学レンダリングを分離して再現するReal-to-Sim基盤Narcissusを開発。剛体だけでなく布地やケーブルなどの弾性体を統一摩擦ソルバで扱い、実機ログからシミュレータを更新できる。",
+   "summary_en": "Narcissus is an open-source real-to-sim framework designed for sim-to-real agent evolution using standard video and known robot geometry. It decouples fast physics from path-traced rendering and integrates rigid bodies with cables and soft items in a unified solver, allowing digital twins to refine iteratively using real deployment logs.",
+   "authors": [
+    "Jin Cao",
+    "Wenkun He",
+    "Shixun Huang",
+    "Haonan Ge",
+    "Yunze Liu",
+    "Jing Wang",
+    "Yunong Liu",
+    "Peter Yichen Chen",
+    "Zhen Dong",
+    "Yuke Zhu",
+    "Linxi \"Jim\" Fan",
+    "Song Han",
+    "Han Cai"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "sim-to-real",
+    "simulation",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.26114",
+   "image": "figures/2026-12-17/2612.26114.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 5,
+   "id": "2612.26425",
+   "group": "general",
+   "title": "Correlation Is Not Agreement: Rethinking World Models as Robot Policy Evaluators",
+   "title_ja": "相関は一致を意味しない: ロボット方策評価器としてのワールドモデルの再考",
+   "summary_ja": "行動条件付きワールドモデルをロボット方策のシミュレーション評価器として用いる妥当性を検証。全体相関が極めて高い場合でも個別の試行判定では実機結果と乖離することを示し、Franka実機419試行に基づく評価プロトコルTwinTrialを提案して信頼性の限界を明らかにした。",
+   "summary_en": "This paper investigates whether action-conditioned world models can reliably evaluate robot policies without real rollouts. Through the TwinTrial benchmark covering 419 real trials on a Franka arm, the authors demonstrate that high aggregate success-rate correlation often masks poor trial-level agreement with physical robot outcomes.",
+   "authors": [
+    "Qin Zhao",
+    "Haobo Li",
+    "Yanhong Zeng",
+    "Xinyang Wang",
+    "Zeyu Lou",
+    "Yujun Shen",
+    "Bo Dai"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "world-model",
+    "benchmark",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.26425",
+   "image": "figures/2026-12-17/2612.26425.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 6,
+   "id": "2612.26945",
+   "group": "general",
+   "title": "MonoCatch: Learning to Intercept and Secure Thrown Objects with a Dexterous Hand",
+   "title_ja": "MonoCatch: 多指ハンドによる投擲物の捕捉と保持の学習",
+   "summary_ja": "単眼RGBカメラのみを用いて、投げられた物体をロボットアームと多指ハンドで高速に迎撃・捕捉する手法を提案。深度推定と物理弾道モデルを組み合わせた落下予測と、GPU上で25,000並列環境を用いたマルチエージェント強化学習により、衝撃を吸収しながら確実な把持を実現した。",
+   "summary_en": "MonoCatch enables a robotic arm and dexterous hand to intercept and secure thrown objects using a single RGB camera. It integrates visual depth priors with physical trajectory fitting for interception prediction and trains compliant arm-hand grasping via multi-agent reinforcement learning across 25,000 parallel simulation environments.",
+   "authors": [
+    "Xiyue Dong",
+    "Ke Zhang",
+    "Jie Tan",
+    "Lixin Xu",
+    "Jiaju Yin",
+    "Menghao Yin",
+    "Senming Tan",
+    "Renjing Xu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "grasping",
+    "reinforcement-learning",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.26945",
+   "image": "figures/2026-12-17/2612.26945.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 7,
+   "id": "2612.25982",
+   "group": "general",
+   "title": "DextraVerse: A Unified Platform for Tactile-Rich Bimanual Dexterous Manipulation",
+   "title_ja": "DextraVerse: 触覚リッチな双腕巧緻操作のための統合プラットフォーム",
+   "summary_ja": "ハードウェアや学習手法の分断を解消するため、テレオペレーション、マルチモーダル触覚センシング、模倣学習、強化学習、およびシミュレーションと実機実行を共通インターフェースで接続する研究基盤DextraVerseを構築。高次元触覚を活用した双腕操作の研究を体系化する。",
+   "summary_en": "DextraVerse is a unified research platform that bridges fragmented implementations in dexterous manipulation. It provides shared control and data interfaces across teleoperation, multimodal tactile sensing, imitation learning, and reinforcement learning in both simulation and real-world setups.",
+   "authors": [
+    "Xiangyu Chen",
+    "Chuhao Zhou",
+    "Jiaxiao Shi",
+    "Yuxuan Hu",
+    "Yue Yang",
+    "Jianfei Yang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "grasping",
+    "simulation",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.25982",
+   "image": "figures/2026-12-17/2612.25982.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 8,
+   "id": "2612.25287",
+   "group": "general",
+   "title": "RUABench: A Real-Time Dynamic Manipulation Benchmark for Robot-Use Agents",
+   "title_ja": "RUABench: ロボット操作エージェントのための実時間動的操作ベンチマーク",
+   "summary_ja": "基盤モデル駆動型ロボットエージェントの大きな課題である推論遅延が動的環境での操作に及ぼす影響を評価するRUABenchを提案。シミュレーションを停止せず実時間で閉ループ相互作用を行う73種の動的タスクを通じ、意思決定の遅れが作業成功率に直結する課題を可視化した。",
+   "summary_en": "RUABench introduces a dynamic manipulation benchmark with 73 continuous-time tasks to evaluate foundation-model-powered robotic agents under real inference latencies. Unlike benchmarks that freeze simulation during inference, it captures how computational decision delays directly impact closed-loop physical execution.",
+   "authors": [
+    "RUABench Team",
+    "Yixian Zhang",
+    "Peihong Wang",
+    "Shengbang Liu",
+    "Shengjie Ye",
+    "Xingyu Liu",
+    "Huanming Zhang",
+    "Yuzhuo Miao",
+    "Mingjie Wei",
+    "Le Yu",
+    "Chang Ge",
+    "Haoyang Yu",
+    "Weiwen Zhu",
+    "Zhiyi He",
+    "Zhengye Du",
+    "Tianlin Li",
+    "Yufan Chen",
+    "Bencheng Zhou",
+    "Lingkun Long",
+    "Yihan Xiao",
+    "Tianyi Wang",
+    "Zhenyuan Zhou",
+    "Maocheng Zuo",
+    "Yutong Zhu",
+    "Wenhao Tang",
+    "Xudong Huang",
+    "Qixin Zeng",
+    "Quanlu Zhang",
+    "Ao Zhou",
+    "Kaifeng Zhang",
+    "Xiaoxiao Long",
+    "Lijun Yue",
+    "Weinan Zhang",
+    "Guanbin Li",
+    "Yufeng Yue",
+    "Yaodong Yang",
+    "Lun Li",
+    "Hongyang Li",
+    "Yang Ye",
+    "Jianfei Yang",
+    "Lin Shao",
+    "Liang Lin",
+    "Jianlei Yang",
+    "Boxun Li",
+    "Yu Wang",
+    "Wenbo Ding",
+    "Feng Gao",
+    "Chao Yu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "benchmark",
+    "llm-agent"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.25287",
+   "image": "figures/2026-12-17/2612.25287.jpg"
+  },
+  {
+   "date": "2026-12-17",
+   "rank": 9,
+   "id": "2612.25186",
+   "group": "general",
+   "title": "Ad hoc Protocols with Code-as-Policy for Decentralized Multi-Robot Control",
+   "title_ja": "分散型マルチロボット制御のためのCode-as-Policyによるアドホックプロトコル",
+   "summary_ja": "未知の異種ロボット同士が遭遇した際に協調動作を行うため、LLMを用いてタスク要求に応じた通信スキーマを動的に合意・生成するプロトコルP-CaPを提案。中央集権的な機構なしに、分散環境下で安全かつ結合された低レベル制御コードを自律展開可能にした。",
+   "summary_en": "The paper presents Protocols with Code-as-Policy (P-CaP), enabling unacquainted, heterogeneous robots to establish ad hoc communication protocols and coupled low-level control. Leveraging LLMs to negotiate message structures and generate executable control code, teams achieve coordinated decentralized control safely in the wild.",
+   "authors": [
+    "Maksymilian Wolski",
+    "Eduardo Sebasti\\'an",
+    "Ajay Shankar",
+    "Amanda Prorok"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "multi-robot",
+    "control",
+    "llm-agent",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.25186",
+   "image": "figures/2026-12-17/2612.25186.jpg"
+  },
+  {
    "date": "2026-12-16",
    "rank": 0,
    "id": "2612.23809",
