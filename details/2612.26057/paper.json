@@ -1,0 +1,138 @@
+{
+ "title_ja": "行動基盤モデルの拡張によるインタラクション認識ヒューマノイド制御",
+ "tldr_ja": "全身の運動追従だけでなく「環境がどう変化するか」を統一した点集合表現で評価し、接触ラベルを制御インターフェースに組み込むことで、平地歩行の器用さを保ったまま不整地踏破や物体搬送までこなすヒューマノイド基盤モデル「ExtendBFM」を構築しました。",
+ "hero_figure": {
+  "key": "F6",
+  "caption_ja": "ExtendBFMが採用した統一的な点集合表現の概要です。ロボットの14リンク上に配置された112個の青い点と、操作対象である物体の表面に配置された32個のオレンジの点を同じ枠組みで扱い、単一の追従損失によってロボット全身と周囲環境の物理的応答を同時に学習します。",
+  "caption": "Fig. 6: Point sets of the unified objective in the three settings. Blue: $112$ robot points, $8$ on each of $14$ tracked links. Orange: $32$ object points. Terrain is represented only as collision geometry.",
+  "image": "details/2612.26057/F6.jpg"
+ },
+ "overview_ja": "近年、人間の大規模なモーションキャプチャデータを強化学習で模倣させる「行動基盤モデル（Behavior Foundation Model: BFM）」がヒューマノイドの全身制御で注目を集めています。しかし、従来のBFMは平地での滑らかな歩行やダンスは得意な一方で、階段の上り下りや荷物の運搬といった「環境や物体との物理的インタラクション」を伴うタスクになると途端に失敗してしまうという大きな課題を抱えていました。\n\n著者のチームは、この問題の原因が「ロボット自身の関節やリンク位置の追従だけを評価し、環境がどう動いたかを全く見ていない」という従来の学習目標にあると見抜きました。そこで、ロボットのリンクと操作対象の物体の両方を「点集合（ポイントセット）」という共通のプリミティブで表現し、ロボットの運動と物体の動きをグローバル座標系で同時に評価する統一学習目標を提案しました。さらに、物体そのものの位置姿勢を観測させずに済むよう、「いつ・どの部位が接触すべきか」を表す汎用的な「目標接触ラベル」を制御インターフェースに追加しました。\n\nシミュレーション（MuJoCo）および実機（Unitree G1）で評価した結果、ExtendBFMは平地歩行で既存最高峰のBFM（ScaleBFM）と同等以上の成功率98.8%を達成しつつ、不整地で98.5%、物体搬送で63.6%と、専門の視覚制御器や物体特化コントローラを大幅に上回る性能を示しました。単一の事前学習済み低レイヤコントローラが、高レベルな生成プランナや遠隔操作からの指令を受け取り、多様なインタラクションを実行できることを実証しています。",
+ "contributions_ja": [
+  "従来の運動追従型事前学習がインタラクションに失敗する原因を特定し、ロボットと環境の応答を点集合で一括評価する統一学習目標を提案したこと。",
+  "物体の幾何形状や状態に依存せず、いつどこで接触が生じるかだけを伝える「目標接触ラベル」を組み込んだ、ヒューマノイド中心の制御インターフェースを設計したこと。",
+  "低レイヤのBFMを変更することなく、上位のフローマッチング型プランナと結合して実機Unitree G1で階段昇降や物体搬送を完遂する sim-to-real 展開スキームを確立したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "なぜ既存のヒューマノイド基盤モデルは「モノを運ぶ」「段差を登る」のが苦手なのか？",
+   "summary_ja": "全身の運動追従をベースにした行動基盤モデル（BFM）は平地の移動では驚異的な性能を発揮しますが、不整地や物体操作などのインタラクションタスクでは大きく失敗します。このギャップを埋めるため、ロボットと環境の物理的相互作用を共通の点集合で捉え、接触意図を伝える新しい事前学習フレームワーク「ExtendBFM」を提案しています。",
+   "details_ja": "ヒューマノイドロボットの制御は、特定のタスクごとに個別の報酬関数を設計するアプローチから、大量の人体モーションデータを模倣して汎用的な制御器を事前学習する「行動基盤モデル（BFM）」へと急速にシフトしています。こうしたモデルは平地での多様なロコモーション（歩行や走行）において高い堅牢性を示してきました。\n\nしかし、不整地を踏破したり、箱を持ち上げて運んだりするような「環境や物体との相互作用」が絡む設定になると、既存のBFMは途端に破綻してしまいます。ここには2つの大きな壁があります。\n\n1つ目は「学習目標の欠陥」です。従来の運動追従はロボット自身のリンク位置が目標軌道に合っているかだけを測っており、ロボットの動作によって周囲の環境がどう動いたかを全く考慮していません。極端に言えば、箱を床に置いたまま腕だけ持ち上げるジェスチャーをしても高得点になってしまうのです。\n\n2つ目は「指示の曖昧さ」です。運動学的な関節軌道だけを与えられた場合、それが「エアギターのような単なるポーズ」なのか「重い箱を抱え込む作業」なのかを制御器が見分ける術がありません。\n\nExtendBFMは、ロボットと物体の双方を統一的な「点集合」で表現して環境の応答まで報酬に含めるとともに、制御入力に「いつ・どこで接触すべきか」を示す接触ラベルを追加することで、これらの課題をスマートに解決しました。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "全身追従モデルとインタラクション特化コントローラの架け橋",
+   "summary_ja": "ヒューマノイドの制御は、単一タスクの強化学習から大規模モーション追従型のBFMへと進化してきました。一方でインタラクション制御は、外界知覚や物体状態の直接観測に頼る特化型コントローラが主流であり、本研究は汎用的なBFMの枠組みを崩さずにインタラクション能力を獲得することを目指しています。",
+   "details_ja": "### ヒューマノイド全身制御の歩み\n強化学習（RL）とsim-to-real転移の発展により、直立歩行や起き上がりといった単一スキルの獲得から、大規模モーションキャプチャデータを追従する全身コントローラへと研究が進んできました。さらにHOVERやBFM4Humanoid、ScaleBFMといった最新のBFMは、単一のモデルで多様な運動仕様（速度指令やキーポイント追従）に応答できるようになっています。しかし、これらのモデルは環境を「外乱」としてしか扱っておらず、物理的インタラクションの結果を最適化する仕組みを持っていませんでした。\n\n### インタラクションを考慮した制御研究との違い\n物理シミュレーションに基づくキャラクターアニメーション分野では、人体運動と物体の動きや接触を同時に報酬化することでインタラクションを実現してきました。しかし、ロボット実機での先行研究（例えば階段踏破用の知覚コントローラや、物体搬送用の全身マニピュレーション制御）は、特定の高さマップセンサや物体の真の位置姿勢に強く依存しており、タスクごとに個別の調整が必要な「スペシャリスト」にとどまっていました。\n\nExtendBFMはこれらと異なり、ロボット自身の自己受容感覚（プロプリオセプション）と汎用的な接触ラベルのみを入力とする「ロボット中心の定式化」を維持しながら、平地歩行・地形適応・物体操作を同一の枠組みで学習するジェネラリストを実現している点が決定的に異なります。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "ExtendBFMの設計：統一された点集合表現と接触を伝えるインターフェース",
+   "summary_ja": "ロボットと操作対象を表面上の点群として共通化し、グローバル座標系での追従誤差を評価する統一目的関数を導入しました。ポリシー入力には物体の直接的な状態を含めず、骨盤・手首・足の「接触予定ラベル」を与えることで、汎用性を保ちながら相互作用を誘導します。",
+   "details_ja": "### III-A & III-B 学習パラダイムと統一表現\n従来の追従モデルはロボットリンク単位の位置・回転誤差を計算していましたが、これは幾何形状もスケールも異なる周囲の物体にはそのまま適用できません。そこでExtendBFMは、ロボットの追従対象14リンクの表面から計112点、操作物体から32点をサンプリングした「点集合（Point Set）」を共通プリミティブとして採用しました。\n\n強化学習の報酬関数では、これら全アクティブ点の位置・回転・線速度・角速度の平均二乗誤差を世界座標系で評価します（式5）。物体は初期フレームでのみ目標位置に置かれ、以降はロボットとの接触と重力によってのみ物理的に動きます。そのため、物体を正しく運べていなければ物体の点集合誤差が跳ね上がり、自然とインタラクションを成功させる行動が促されます。\n\n### 制御インターフェースと自己受容状態の工夫\n方策（Actor）の観測には、物体の位置姿勢やカメラ画像をあえて入れず、オンボードセンサから得られる関節角度・角速度・基底姿勢などのプロプリオセプション（10ステップ分の履歴）のみを与えます。タスクの文脈は「制御インターフェース」経由で伝えます。具体的には、未来5ステップ（0.1秒先まで）のリンク目標姿勢に加え、5つの部位（骨盤、両手首、両足）に対するバイナリの「目標接触ラベル」を入力します。これにより、「今は箱を抱えるべきか」「椅子に座るべきか」という接触意図が明確になります。\n\n### III-C & III-D 学習データとネットワーク構造\n学習コーパスには合計23.1万クリップ（約1,292時間分）を使用し、平地歩行（Locomotion: 約1,077時間）、不整地（Terrain: 63時間）、物体操作（Object: 152時間）を網羅しています。インタラクションデータは希少で難易度が高いため、失敗したクリップのサンプリング確率を自動的に引き上げる適応的サンプリング（式6）を採用し、効率的な学習を実現しました。ネットワークには各トークンで運動学目標と接触情報を統合するHumanoid Transformerアーキテクチャ（パラメータ数約300万）を採用しています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "学習に使用したモーションコーパスの内訳です。平地歩行（Locomotion）、不整地適応（Terrain）、物体操作（Object）の3つのタスク群からなる計23.1万クリップ（1,292時間分）を単一のポリシーで共同学習しています。",
+     "caption": "Fig. 2: Composition of the training corpus by number of clips. GRAIL and MotionBricks provide terrain interaction, HiPHI and OMOMO also provide object interaction, and their slices count a motion once in each category in which it is used. Others comprises FineDance, GRAB, OmniRetarget, and LAFAN1 with $167$ , $84$ , $41$ , and $37$ clips, respectively. The background shows simulation rollouts of ExtendBFM on locomotion, terrain interaction, and object interaction.",
+     "image": "details/2612.26057/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "実力検証：平地性能を一切落とさずに不整地と物体操作を圧倒",
+   "summary_ja": "MuJoCoシミュレータ上で12種類もの既存ベースラインと比較評価を行いました。ExtendBFMは平地歩行で最高峰モデルに並ぶ98.8%を達成しつつ、不整地で98.5%、物体搬送で63.6%と他を圧倒し、実機Unitree G1でのゼロショット展開にも成功しました。",
+   "details_ja": "### IV-A & IV-B 統一フォーミュレーションの効果\n評価は、未知の動作を含むLocomotion（10,000クリップ）、Terrain（1,371クリップ）、Object（365クリップ）の3つのテストスイートで実施しました。結果は劇的でした（表II）。\n- Locomotion：ExtendBFMの成功率は98.8%で、最高峰のScaleBFM（99.4%）に匹敵します。\n- Terrain：ベースラインの多くが10%以下に沈む中、ExtendBFMは98.5%を達成し、大域位置誤差（G-MPKPE）もわずか5.2 cmに抑えました。\n- Object：物体状態を直接観測する特化型コントローラOmniContact（39.2%）やScaleBFM（38.6%）を大きく引き離し、63.6%の成功率を記録しました。\n\n興味深いのは失敗原因の分析です（図F3）。ScaleBFMも身体の軌道追従自体は高精度（誤差8.5 cm）ですが、手の接触が抜けて箱を落とし、60.5%が接触失敗で脱落していました。ロボットの体だけでなく環境の点集合を一緒に最適化する統一目標が、確実にモノを把持し続けるために不可欠であることが分かります。\n\n### IV-C 制御インターフェースのアブレーション\n接触ラベルを外すとObjectの成功率は63.6%から50.4%へと大幅に低下しました。また、あえて「接触ラベルを0（接触しない）」に書き換えると、ロボットは意図通り箱を触らないように動くことから、接触ラベルがインタラクションを操縦する強力なハンドルとして機能していることが確認されました。\n\n### IV-D 実機展開と上位プランナ連携\n実機Unitree G1への展開では、事後的な微調整を行わない凍結モデルを使用しました。頭部デプスカメラの深度画像からSparse-6形式の目標姿勢と接触ラベルを0.2秒ごとに生成する「フローマッチング型プランナ」と結合したところ、階段昇降やスロープ歩行を転倒ゼロ（成功率75.7%）で達成しました。さらにリプレイ制御により、段差昇降、椅子に座る、スツールやバッグの運搬、ボールキックなど多彩なインタラクション動作を1つのコントローラで実現しています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "Object評価スイート（365クリップ）における各手法の成否内訳です。ScaleBFMなどのベースラインは身体の追従自体には成功していても（灰色以外）、手の接触が途切れて失敗（オレンジ）する割合が非常に高いのに対し、ExtendBFMは高精度に接触を維持して最高の成功率（緑）を達成しています。",
+     "caption": "Fig. 3: Outcome of the $365$ clips of the Object suite for each method, sorted by success rate. Success : the body error stays below $0.5$ m and no hand disagrees with its contact label for $2$ s. Hand contact failed : the body stays within $0.5$ m, but a hand disagrees with its contact label for $2$ s. Body failed : the body error exceeds $0.5$ m.",
+     "image": "details/2612.26057/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "身体位置誤差の許容閾値 $\\tau$ を変化させたときの成功率の変化です。平地歩行（左）ではScaleBFMとほぼ重なる高い追従精度を維持しつつ、不整地（右）では厳しい閾値（0.2 m）においても91.5%という圧倒的な堅牢性を示しています。",
+     "caption": "Fig. 4: Success rate on Locomotion and Terrain as a function of the body-error threshold $\\tau$ . A clip succeeds if the global mean per-link position error stays below $\\tau$ in every frame. Only the strongest baselines are shown, and all methods are given in Table X . The Object suite is omitted because its success criterion also involves hand contact.",
+     "image": "details/2612.26057/F4.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "接触ラベルの有無による箱運び動作の比較です。接触ラベルがない場合（下段）、運搬の途中で箱を離してしまい落下させてしまいますが、ExtendBFM（上段）は緑の目標位置に合わせてしっかりと保持し続けます。",
+     "caption": "Fig. 8: The same Object clip executed by ExtendBFM and by the model trained without contact labels. Green box: reference pose of the box. Without contact labels, the box is released during the carry and the clip fails the hand-contact criterion.",
+     "image": "details/2612.26057/F8.jpg"
+    },
+    {
+     "key": "F9",
+     "caption_ja": "着座タスクにおける骨盤（ペルビス）接触ラベルの効果です。(a, b) ラベルを1（接触）にするとしっかり腰を下ろしますが、0にすると接触を避けようとします。(c) ラベルを1に指定することで、座面に加わる平均荷重が89 Nから109 Nへとしっかり増加しています。",
+     "caption": "Fig. 9: Effect of the pelvis contact label. (a, b) The same sit-down reference executed with the pelvis label at its annotated value and set to zero. Orange: regions labeled as in contact. (c) Mean pelvis contact force on the seat while the reference pelvis is seated, for six sit-down clips.",
+     "image": "details/2612.26057/F9.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "ObjectタスクにおけるExtendBFM、ScaleBFM、OmniContactの比較例です。緑のボックスが目標軌道を示しており、ExtendBFMのみが箱を落とさずに目標通り最後まで運び切っています。",
+     "caption": "Fig. 10: The same Object clip executed by ExtendBFM, ScaleBFM, and OmniContact. Green box: reference pose of the box.",
+     "image": "details/2612.26057/F10.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusion",
+   "heading_ja": "まとめと今後の展望：汎用全身制御に向けた大きな一歩",
+   "summary_ja": "ロボットと環境の応答を点集合で統一評価し、接触ラベルを制御入力に組み込むことで、平地移動からインタラクションまでこなす単一のヒューマノイド基盤モデルを実証しました。今後は多指ハンドによる精密操作や、接触力（フォース）の直接指定への拡張が期待されます。",
+   "details_ja": "ExtendBFMは、これまで平地歩行にとどまりがちだった行動基盤モデルの適用範囲を、不整地適応や物体操作といった複雑な物理的インタラクションへと大きく押し広げました。\n\nその中核にあるのは、環境を単なる外乱として排除するのではなく、ロボットと環境の双方を同じ点集合として捉えて学習させるという明快な思想です。さらに、物体の認識や高次な判断を上位のプランナやモーション生成側に委ね、低レイヤのBFMは「運動軌道＋接触予定」の確実な追従に徹するという役割分担の設計が、見事な汎用性とロバスト性を生み出しています。\n\n今後の課題としては、現在は全身の接触（手首や骨盤など）にとどまっているインターフェースを多指の器用なハンド（Dexterous Hands）に拡張することや、接触の有無だけでなく「どれくらいの力で押すか」という接触力（力覚）まで指令できるようにすることが挙げられています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「ロボット自身の関節追従」だけを評価する報酬設計では、インタラクション時に物体の脱落や不完全な接触を見逃してしまうため、ロボットと物体を共通の点集合で一括評価するアプローチが極めて有効である。",
+  "低レイヤの制御器に物体の直接的な位置姿勢を見せる必要はなく、「いつ・どこが接触するか」を示す接触ラベルを与えるだけで、物体の幾何形状に依存しない汎用的な相互作用制御が可能になる。",
+  "低レイヤのBFM（50 Hz）と上位の知覚プランナ（2.5〜10 Hz）を疎結合にし、Sparse-6目標と接触ラベルを介して接続することで、計算コストの大きい大規模視覚モデルとのシームレスな統合が期待できる。"
+ ],
+ "limitations_ja": [
+  "末端の操作部位が手首単位に粗視化されており、指先を用いた細やかなマニピュレーション（Dexterous Manipulation）は現時点で対象外である点。",
+  "接触ラベルは接触の有無（バイナリ）のみを指定しており、接触力の大きさ（押し付ける強さなど）を明示的に制御・追従する機能はまだ備わっていない点。",
+  "物体操作タスクの成功率は63.6%と既存ベースラインを大きく凌駕しているものの、平地や不整地の98%超と比較すると依然として改善の余地が大きい点。"
+ ],
+ "keywords": [
+  "Humanoid Control",
+  "Behavior Foundation Model",
+  "Whole-Body Interaction",
+  "Sim-to-Real Transfer",
+  "Reinforcement Learning"
+ ],
+ "id": "2612.26057",
+ "title": "Extending Behavior Foundation Models for Interaction-Aware Humanoid Control",
+ "authors": [
+  "Kangning Yin",
+  "Weishuai Zeng",
+  "Xiang Zhuo",
+  "Qiang Zhang",
+  "Yang Li",
+  "Kailin Li",
+  "Dahua Lin",
+  "Ming Zhou",
+  "Weinan Zhang"
+ ],
+ "date": "2026-12-17",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "control",
+  "reinforcement-learning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.26057",
+ "pdf_url": "https://arxiv.org/pdf/2612.26057",
+ "summary_ja": "多様な指示や環境に適応可能な行動基盤モデル（BFM）を、従来の移動だけでなく物体や環境との相互作用タスクへ拡張するExtendBFMを提案。タスク指定と行動学習を切り離し、全身運動の協調を保ちつつインタラクションを伴う制御方針の大規模事前学習を可能にした。",
+ "generated": "2026-12-17",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.26057"
+}
