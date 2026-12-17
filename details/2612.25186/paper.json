@@ -1,0 +1,139 @@
+{
+ "title_ja": "分散型マルチロボット制御のためのCode-as-Policyによるアドホックプロトコル",
+ "tldr_ja": "事前打ち合わせなしに出会ったロボット同士が、LLMによる自然言語の対話でメッセージ仕様を合意し、それを直接制御コード（Pythonスクリプト）として実装・実行することで、リアルタイムな分散協調制御を実現するフレームワーク「P-CaP」を提案しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "P-CaPを搭載したロボット単体のシステム構成です。低頻度で推論・対話・コード生成を行う「推論ループ（オレンジ）」と、生成されたコードが高頻度でセンサ入力やピアからの構造化メッセージを処理して行動を出力する「制御ループ（緑）」が完全に分離して非同期に動作します。",
+  "caption": "Fig. 2 : Architecture of a single P-CaP robot. Two loops run concurrently at different cadences. In the low-frequency reasoning loop (orange), the Prompt Assembly module renders local observations, messages from peer LLMs, and the feedback returned by the other modules into the next prompt; the LLM replies with fenced blocks that the Action Parser dispatches to the peer channel, the memory, the terminal, the filesystem, or the Policy Worker. …",
+  "image": "details/2612.25186/F2.jpg"
+ },
+ "overview_ja": "異なるメーカーや仕様のロボットが現場で初めて出会い、即座に協力して作業を進める「アドホック協調」は、将来の自律ロボット社会において不可欠な課題です。近年、大規模言語モデル（LLM）の推論力を活かしたロボット協調が注目されていますが、既存手法の多くはLLM同士が自然言語で会話しながら大まかなタスク計画を立てるにとどまっていました。しかし、部分観測下での衝突回避や見えないターゲットへのリアルタイムな誘導など、ミリ秒単位の制御が絡むタスクでは、LLMの重い推論遅延（数秒〜十数秒）を挟んだ自然言語のやり取りでは到底間に合いません。\n\nそこで著者らは、低頻度の「自然言語によるプロトコル合意」と高頻度の「コードによる直接通信・制御実行」を分離したフレームワーク「P-CaP（Protocols with Code-as-Policy）」を提案しました。ロボットに搭載されたLLM同士は、まず「何を、どんなデータ構造で、いつ送り合うか」を自然言語で相談します。合意が取れたら、各ロボットのLLMが自律的に送受信処理を含んだ制御コード（policy.py）を書き上げ、自身の制御ループへデプロイします。一度デプロイされれば、ロボット同士はLLMを介さず、低遅延なピアツーピア通信で直接構造化メッセージをやり取りして動くため、高頻度なリアクティブ制御が可能になります。\n\nシミュレーション上の4つの非同期協調タスクと実機ロボット（RoboMaster）を用いて検証した結果、P-CaPは自然言語のみで通信するベースラインや通信なしの手法を圧倒し、人間が事前設計した専用プロトコルに迫る実行効率を達成しました。さらに、異なるLLM同士を組み合わせた異種モデルチームでも頑健にプロトコルを成立させられることを示しています。",
+ "contributions_ja": [
+  "事前共有された通信規約のない未知のロボット同士が、現場でタスクに応じた通信プロトコル（スキーマと送信ルール）をアドホックに合意・生成する仕組みを確立した点",
+  "LLMの重い推論を伴う「低頻度推論ループ」と、生成コードがリアルタイムにメッセージ送受信と制御を担う「高頻度制御ループ」を二重構造で分離したアーキテクチャを提案した点",
+  "プライベート情報の共有や相補的センシングを必要とする4つの時間制約付きタスクにおいて、言語のみの協調ベースラインを大幅に上回り、エキスパート設計に近い制御性能を実証した点",
+  "異なるLLMバックボーンを組み合わせたクロスプレイ評価を実施し、実機ロボット環境でもコード生成によるプロトコル確立とタスク達成に成功した点"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "なぜ自然言語の会話だけではロボットのリアルタイム協調ができないのか",
+   "summary_ja": "未知のロボット同士が現場で協調するには、状況に応じた通信プロトコルの動的形成が必要です。しかし、LLMの自然言語対話は遅延が大きく、リアルタイムな低レベル制御ループに直接組み込むことはできません。そこで本研究は、合意したプロトコルを制御コードとして実装・実行するP-CaPを提案します。",
+   "details_ja": "人間同士が初めて一緒に作業するときは、「合図を出したら動いて」「危ないときは声をかけて」といった具合に、どんな情報をいつ共有するかという「プロトコル（通信規約）」をその場で取り決め、作業中も柔軟に更新していきます。汎用ロボットにも将来同じ能力が求められますが、従来のマルチロボットシステムは事前に共通プロトコルが作り込まれているか、単独行動を前提としていました。\n\nLLMを用いれば自然言語を共通語としてアドホック（その場限り）な協調が可能ですが、これまでの研究はハイレベルなタスク割り当てや大まかな計画作成に限られていました。ロボットの物理的な制御においては、ミリ秒単位の周期で相互に状態をフィードバックし合う必要があります。LLMの推論遅延（レイテンシ $\\lambda$）は数秒に及ぶため、制御ループの中でいちいち自然言語を生成・解釈していては衝突や手遅れを防げません。\n\nここがポイントなのですが、解決策は「相談は自然言語で行い、決まった通信手順は構造化されたプログラムとして制御ループに組み込む」ことです。本論文が提案するP-CaPは、LLMが対話を通じてメッセージの形式（スキーマ）と送信タイミングをすり合わせ、両者がそれぞれの制御コード（Code-as-Policy）に通信処理を直接実装することで、分散環境における高速な協調制御を実現します。",
+   "figures": []
+  },
+  {
+   "heading": "II Related work",
+   "heading_ja": "アドホック協調、コード生成、LLMマルチロボットの交差点",
+   "summary_ja": "本研究は、未知のエージェントとの協調（アドホック・チームワーク）、LLMによるポリシーコード生成（Code as Policies）、LLMマルチロボット制御の3つの領域にまたがっています。これらを統合し、通信プロトコル自体をコードとしてアドホックに共創・実行するアプローチは本研究が初めてです。",
+   "details_ja": "### アドホック・チームワーク（Ad hoc teamwork）とゼロショット協調\n未知の味方と事前の連携学習なしに協調する問題は長く研究されてきました。本研究では、全ロボットが「自然言語で対話できること」と「コードを生成・実行できること」だけを共通の前提とし、事前の共通ポリシー学習を一切仮定しないアドホック協調を扱います。\n\n### LLMによるポリシーコード生成（Code as Policies）\n先行研究のCode as Policies（CaP）やProgPromptは、LLMにPythonなどの制御スクリプトを書かせることで、柔軟なリアクティブ行動を実現しました。しかし、これらは基本的に単一ロボットが対象でした。P-CaPは生成されるプログラムにピアツーピア（P2P）通信インターフェース（送信・受信API）を与えることで、ロボット同士がプロトコルをコード上で直接接続できるように拡張しています。\n\n### LLMベースのマルチロボットシステム\n既存のLLMマルチロボット研究の多くは、中央集権的な司令塔が存在するか、固定の通信機能を持ったプランナが上位層で指示を出す階層型構造でした。現場で出会うロボットは本質的に完全分散型であり、協調が必要なのは高位の計画だけでなくアクチュエーション（低レベル制御）のレベルです。P-CaPは完全分散のまま、タスクに特化したプロトコルを実行時に自律構築できる点で従来手法と明確に一線を画しています。",
+   "figures": []
+  },
+  {
+   "heading": "III Problem Formulation",
+   "heading_ja": "完全分散・非同期・部分観測下でのアドホック協調問題の定式化",
+   "summary_ja": "事前に一度も出会ったことがないN台の異種ロボットが、自然言語のタスク指示のみを与えられて協力する問題を定式化します。各ロボットは非同期な制御ステップで動作し、LLM推論遅延が存在する中で、単一エピソード内にプロトコルと制御方針をゼロから構築しなければなりません。",
+   "details_ja": "ロボット $i$ はそれぞれ独自の観測空間 $\\mathcal{O}^i$ と行動空間 $\\mathcal{A}^i$ を持ち、離散時刻 $t^i_k$ で局所観測 $o^i(t^i_k)$ を受け取って行動 $a^i(t^i_k) = \\pi^i_t(h^i(t^i_k))$ を決定します。重要なのは、ロボット間で制御クロックが同期しておらず、他者の状態は部分的にしか見えない点です。また、LLMの推論遅延 $\\lambda$ は制御周期 $t^i_{k+1} - t^i_k$ よりも桁違いに大きいという現実的な制約が課されています。\n\nロボット間の通信プロトコル $\\mathcal{P}^{i\\to j}_t$ は、メッセージのデータ形式を定めるスキーマ $\\mathcal{M}^{i\\to j}_t$ と、どんな履歴のときに送信するかを決めるルール $C^{i\\to j}_t$ のペアとして定義されます。このプロトコルは、送信側の送信ルールと受信側の制御ポリシー $\\pi^j_t$ の解釈が完全に一致して初めて機能します。\n\n事前知識として与えられるのは、自然言語によるタスク説明 $\\ell_\\tau$、自身の入出力仕様、そして「プロトコルという概念が存在する」という事実のみです。どのプロトコルを使うべきかという指示は一切与えられず、タスクが進行している最中に、オンラインかつ完全分散でプロトコルとポリシーを作り上げることが求められます。",
+   "figures": []
+  },
+  {
+   "heading": "IV Protocols with Code-as-Policy (P-CaP)",
+   "heading_ja": "二重ループ構造：ゆっくり相談し、超高速にコードで動かす",
+   "summary_ja": "P-CaPの中核は、LLMが動作する低頻度な「推論ループ」と、生成されたコードが走る高頻度な「制御ループ」の完全分離です。自然言語対話でスキーマを合意し、各自がpolicy.pyに送受信ロジックを実装することで、LLM遅延に縛られない高速な相互作用を実現します。",
+   "details_ja": "### IV-A 低頻度推論ループ（Low-frequency reasoning loop）\n推論ループでは、プロンプト構築モジュール（Prompt Assembly）が局所観測のストリーム（JSON形式）、ピアLLMからの自然言語メッセージ、実行エラーやログ情報を集約してプロンプトを構成します。LLMにはファイル操作やBashコマンド実行権限、そして基本スキル（ナビゲーションや衝突回避、メッセージパース等）を含むスキルライブラリが提供されています。LLMはこれらを組み合わせ、自身の行動と送信ルールを記述した単一の実行可能スクリプト `policy.py` を編集・デプロイします。\n\n### IV-B 高頻度制御ループ（High-frequency control loop）\n制御ループは独立した「Policy Worker」によって管理され、制御周波数で動作し続けます。LLMが新しいコードをデプロイするまで、現在の `policy.py` が休まず実行されます。各制御ステップ $t^i_k$ において、観測値とピアから送られてきた構造化メッセージを直接読み込み、即座に行動 $a^i$ と送信メッセージを出力します。つまり、ロボット間の情報伝達遅延はネットワーク通信時間と制御周期のみに依存し、数秒かかるLLM遅延 $\\lambda$ は完全に排除されます。\n\n### IV-C コードとしてのプロトコル形成プロセス\n合意形成は2段階で進みます。まず、LLM同士がメッセージブロックを用いて「私の観測はこうです」「あなたがWaypointを教えてくれたら移動できます」「座標は (x, y) の浮動小数点数で送りましょう」と自然言語で対話し、スキーマ $\\mathcal{M}^{i\\to j}_t$ を固めます。次に、送信側は合意した形式でメッセージを送信する処理を、受信側はその形式を解釈して制御ロジックに流し込む処理を、それぞれ自身の `policy.py` に記述します。これにより、両者のプログラムが噛み合ったプロトコルが完成します。\n\n### IV-D 非同期性・改訂・安全性\nチーム内のロボットはお互いのデプロイタイミングを同期しません。片方がコードを書き直している間も、もう片方は現在のポリシーを動かし続けます。予期せぬ状況が生じた場合は、タスク実行中にLLMが再交渉してコードを書き換える「ピースワイズ（区分的）制御」として機能します。また、コードエラーが発生した場合は即座に初期の安全停止・退避ポリシーへフォールバックする監視機能が備わっており、安全性が担保されています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "P-CaPの個別ロボット内部アーキテクチャ。オレンジ色の「推論ループ」ではLLMがメッセージ合意やコード生成を担い、緑色の「制御ループ」ではPolicy WorkerがリアルタイムにROS経由の観測とピアメッセージを高速処理します。",
+     "caption": "Fig. 2 : Architecture of a single P-CaP robot. Two loops run concurrently at different cadences. In the low-frequency reasoning loop (orange), the Prompt Assembly module renders local observations, messages from peer LLMs, and the feedback returned by the other modules into the next prompt; the LLM replies with fenced blocks that the Action Parser dispatches to the peer channel, the memory, the terminal, the filesystem, or the Policy Worker. …",
+     "image": "details/2612.25186/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Evaluation Setup",
+   "heading_ja": "4つの高難度非同期タスクと実験設定",
+   "summary_ja": "部分観測性と通信の即時性が試される4つの2Dタスク（Private Alarm、Crossed Waypoints、Blind Guidance、Blind Guidance with hazards）を設計しました。4種類の商用LLMを用い、言語通信のみベースライン、通信なしベースライン、人間設計プロトコルと比較評価します。",
+   "details_ja": "### V-A 評価タスクスイート\nタスクは全方位移動ロボット2台（または地上ロボットとドローン）による2D環境で、制限時間 $T_{\\max} = 6\\text{分}$ で実施されます。\n- **Private Alarm**：各ロボットは自分専用の赤/緑アラームを観測します。どちらか一方でも赤を見たら、全員が即座に停止しなければ失敗になります。自身のゴールを目指しつつ、他者のアラーム発生に即応する迅速な通信が必要です。\n- **Crossed Waypoints**：相手が訪れるべきWaypoint（通過目標点）の座標が自分にしか見えない設定です。Waypointは $t_{\\text{shuff}}$ 秒ごとにランダム更新されるため、古い情報は役に立たず、素早い情報共有が不可欠です。\n- **Blind Guidance**：センサを持たない「盲目」の地上ロボットを、障害物マップが見えている上空のドローンがゴールまで誘導します。\n- **Blind Guidance with hazards**：上記に加え、動く障害物が追加された設定です。一度大まかな経路を指示するだけでは衝突するため、連続的かつリアルタイムな回避指示プロトコルが求められます。\n\n### V-B ベースラインとバックボーンLLM\n比較対象として以下のベースラインを用意しました。\n- **CaP with communication（言語のみベースライン）**：コード生成能力は持ちますがP2P直接通信は許可されず、すべてのやり取りをLLM間の自然言語通信で行う設定。\n- **CaP（通信なしベースライン）**：通信インターフェースを一切持たず、各自の局所観測のみでコードを書いて行動する設定。\n- **Handcrafted（人間による手動設計）**：人間エキスパートがタスク専用に最適化した分散プロトコル（性能の上限基準）。\n\nLLMモデルには Gemini 3.8 Flash、Claude Sonnet 5、Muse Spark 1.3、DeepSeek V4.1 Flash の4種類を採用し、すべて実際のクラウドAPIを用いたリアルタイム推論で検証しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "評価に用いられた4つの協調タスクのスナップショット。左から、自己のアラームを共有して緊急停止する「Private Alarm」、相手の通過目標を教え合う「Crossed Waypoints」、ドローンが盲目ロボットを誘導する「Blind Guidance」、動的障害物をリアルタイム回避させる「Blind Guidance with hazards」です。",
+     "caption": "Fig. 3 : Sample mid-episode snapshots from the four coordination tasks. In each task, holonomic ground robots or aerial drones must form a protocol to overcome partial observability.",
+     "image": "details/2612.25186/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VI Results",
+   "heading_ja": "実験結果：コードによるプロトコル化が勝敗を分ける",
+   "summary_ja": "P-CaPは全タスクにおいてベースラインを圧倒し、最強のLLMでは成功率5/5を達成しました。プロトコル合意後は人間設計と同等の速度でタスクを完了しています。さらに異種LLM同士のクロスプレイや実機ロボット環境でもその有効性が証明されました。",
+   "details_ja": "### VI-A プロトコルがもたらす圧倒的な差\n実験の結果、P-CaPはすべてのタスクとモデルにおいてベースラインを大きく上回りました。通信なしのCaPは情報共有が不可能なため全タスクで失敗（0/5）し、言語のみのCaP with communicationも、数回の指示で済むBlind Guidanceで一部成功（3/5）した以外は全滅しました。LLMの会話だけではリアルタイムな制御要求を満たせないことが明確に示された形です。一方、P-CaPは最強モデル（Gemini 3.8 Flash）で全タスク5/5の満点を獲得しました。\n\n所要時間を分析すると、エピソード全体（約150〜320秒）のうち一定割合は「LLM同士の相談とコード実装」に費やされていますが、一度合意してデプロイした後のタスク完了時間は、人間が完璧に作り込んだHandcraftedプロトコルと数秒差しかありませんでした。つまり、最初に交渉コストを一度支払うだけで、あとは手動設計並みに効率的な制御ループが回るわけです。\n\n### VI-B 失敗モードの分析\n全24件の失敗エピソード（Table I）を精査したところ、最も多かったのは制限時間切れ（10件）でした。そのうち5件は正しいプロトコルが完成していたものの移動時間が足りず、残り5件はLLMの推論遅延が重なって交渉ターン数が足りなかったケースです。その他、フォーマット不遵守（3件）や、相手が通信する前に勝手に動き出してしまうプロトコルの推論ミス（5件）などが確認されました。\n\n### VI-C 異なるLLMモデル間のクロスプレイ\nロボットごとに異なるLLMを搭載させたクロスプレイ実験（Fig. 6）では、多くの組み合わせで良好な協調が見られ、能力の高いモデルがペア相手を引き上げる現象が確認されました。ただし、単体では優秀なモデル同士がペアになると対話の噛み合わせが悪化して失敗する例もありました。特に役割が非対称なBlind Guidance with hazardsでは、DeepSeek V4.1 Flashは誘導役（ドローン）としては失敗する一方、誘導される側（地上）に回ると成功するなど、モデルの得手不得手と役割の相性が浮き彫りになりました。\n\n### VI-D 実機ロボットでの実証実験\nRoboMasterロボットを用いた実環境のCrossed Waypointsタスク（Gemini 3.8 Flash使用、制限時間6分）において、5試行すべてで成功を収めました（Fig. 7）。中央値240.6秒で完了し、シミュレーションと全く同じアーキテクチャ・プロンプトのまま、現実のアクチュエーション遅延や自己位置推定誤差を乗り越えてアドホック通信プロトコルが正常に機能することが実証されました。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "異なるLLMバックボーン同士をペアにしたクロスプレイ実験の成功率。Private AlarmやCrossed Waypointsのような対称的なタスクだけでなく、Blind Guidance系のような非対称な役割分担でも、モデル間の相性と協調成立の様子が確認できます。",
+     "caption": "Fig. 6 : Cross-play performance of P-CaP agents across backbones. In Private Alarm and Crossed Waypoints scenarios the roles are interchangeable, so only the upper triangle is populated. In the Blind Guidance tasks the roles differ: rows give the backbone of the ground robot, columns that of the aerial robot.",
+     "image": "details/2612.25186/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "実機ロボット（RoboMaster）を用いた「Crossed Waypoints」実験の軌跡と進行タイムライン。初期待機中にLLM同士がプロトコルを合意・実装し、新しいポリシーがデプロイされた瞬間に一気に目標地点へ向かって協調移動を開始しています。",
+     "caption": "Fig. 7 : Trajectories of the robots along with the timeline of their progress on the task, policy deployments and exchanged LLM-to-LLM messages in real-world deployment on the Crossed Waypoints task. The robots successfully negotiate a protocol and deploy it on a real embodiment to solve the task.",
+     "image": "details/2612.25186/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VII Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "P-CaPは、未知のロボット同士が現場で出会った際に、自然言語対話でプロトコルを取り決め、それを制御コードに落とし込んで即時実行する新しい協調パラダイムを確立しました。会話すること自体ではなく、「交換した情報を制御ループに直接流し込むこと」がアドホック協調の鍵です。",
+   "details_ja": "本研究は、事前調整なしで出会ったマルチロボットが、ミリ秒単位の応答性を保ちながら協調制御を行うための枠組み「P-CaP」を提案しました。自然言語による高位の合意形成と、コード実行による低遅延な情報交換を二重ループとして切り離したことが、成功の決定打となりました。\n\n実験では2D環境のホロノミック移動ロボットを対象とし、通信のパケットロスや観測ノイズがない理想化された条件下で基礎能力を検証しました。今後は、カメラ画像やLiDAR点群を直接扱う知覚パイプラインへの拡張、アームによるマニピュレーションへの適用、さらには通信途絶やノイズが存在する過酷な実環境での耐性向上などが期待される発展先として挙げられています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「LLM同士の会話」を制御ループの外側に追い出し、合意した通信スキーマを「制御コード（Python）」として内部実行させた二重ループ設計が、リアルタイム協調を可能にした最大の勝因。",
+  "事前の通信規格の統一がなくても、最新のLLMを用いれば現場での数十秒の対話とコード生成によって、人間が手動設計した専用プロトコルに匹敵する協調制御コードをゼロショットで構築できる。",
+  "マルチロボットシステムの評価においては、単一LLMの自己対戦（セルフプレイ）だけでなく、異なるLLM同士を組み合わせた異種モデル対戦（クロスプレイ）を行わないと、真のアドホック協調能力は判定できない。"
+ ],
+ "limitations_ja": [
+  "検証環境が2D平面上のホロノミック移動ロボットに限定されており、複雑なマニピュレーションや3次元空間での動力学的制約に対する検証は今後の課題である点。",
+  "センサ観測がノイズフリーなJSON形式で提供され、P2Pネットワークも通信遅延・パケットロスがほぼゼロという理想的な通信環境を前提としている点。",
+  "LLMのAPI遅延が極端に大きくなったりモデルが推論を誤ったりした場合、制限時間（本実験では6分）内にプロトコルの実装・デプロイが完了せずタスク失敗につながる点。"
+ ],
+ "keywords": [
+  "Multi-Robot Systems",
+  "Ad hoc Coordination",
+  "Code-as-Policy",
+  "Large Language Models",
+  "Decentralized Control",
+  "Communication Protocols"
+ ],
+ "id": "2612.25186",
+ "title": "Ad hoc Protocols with Code-as-Policy for Decentralized Multi-Robot Control",
+ "authors": [
+  "Maksymilian Wolski",
+  "Eduardo Sebasti\\'an",
+  "Ajay Shankar",
+  "Amanda Prorok"
+ ],
+ "date": "2026-12-17",
+ "group": "general",
+ "tags": [
+  "multi-robot",
+  "control",
+  "llm-agent",
+  "planning"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.25186",
+ "pdf_url": "https://arxiv.org/pdf/2612.25186",
+ "summary_ja": "未知の異種ロボット同士が遭遇した際に協調動作を行うため、LLMを用いてタスク要求に応じた通信スキーマを動的に合意・生成するプロトコルP-CaPを提案。中央集権的な機構なしに、分散環境下で安全かつ結合された低レベル制御コードを自律展開可能にした。",
+ "generated": "2026-12-17",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.25186"
+}
