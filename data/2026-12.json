@@ -1,6 +1,306 @@
 {
  "entries": [
   {
+   "date": "2026-12-18",
+   "rank": 0,
+   "id": "2612.29055",
+   "group": "focus",
+   "title": "URA: Universal Real-World Adaptation for Humanoid Motion Tracking in Minutes",
+   "title_ja": "URA: ヒューマノイド動作追従における数分での普遍的実世界適応",
+   "summary_ja": "シミュレーションで訓練されたヒューマノイドの動作追従方針における実機ダイナミクスギャップを、数分の実機データで解消する手法URAを提案。61種類のヒューマノイドで事前学習された特権情報不要のWAVトランスフォーマーを適応事前分布として活用し、少量の実機データで世界モデルを校正して微分可能な想像ロールアウトにより追従性能を迅速に向上させる。",
+   "summary_en": "Universal Real-World Adaptation (URA) resolves dynamics mismatches for humanoid motion trackers using only minutes of real-world rollouts without repeated simulator tuning. By leveraging a privilege-free World-Action-Value transformer pretrained across 61 humanoids, URA calibrates its world model and applies differentiable imagined rollouts to rapidly refine tracking policies on physical hardware.",
+   "authors": [
+    "Haozhe Jia",
+    "Yufan Zhou",
+    "Chunlin Peng",
+    "Youcheng Fan",
+    "Yuan Zhang",
+    "Boyu Yue",
+    "Haofei Lu",
+    "Chenghuai Lin",
+    "Yuxuan Ma",
+    "Xudong Xu",
+    "Jilong Wang",
+    "Li Yi",
+    "He Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "sim-to-real",
+    "control",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29055",
+   "image": "figures/2026-12-18/2612.29055.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 1,
+   "id": "2612.28140",
+   "group": "focus",
+   "title": "DAS-Sim2Real: A Decoupled Actuator--Spring Sim2Real Framework for Reinforcement Learning with High-Reduction-Ratio, Low-Stiffness Series Elastic Actuators",
+   "title_ja": "DAS-Sim2Real: 高減速比・低剛性直列弾性アクチュエータ向け強化学習Sim2Realフレームワーク",
+   "summary_ja": "低剛性な直列弾性アクチュエータ（SEA）を備えた脚ロボットのSim2Real転移を改善する強化学習フレームワークDAS-Sim2Realを提案。ばねの大きな変形によるアクチュエータと関節側の運動乖離に対し、高ゲインなアクチュエータ空間制御とアクチュエータ・ばねの分離モデル、専用の方策観測・行動設計を統合した。実機脚ロボットにおいて高精度かつ安定したロコモーションを実現する。",
+   "summary_en": "DAS-Sim2Real addresses the Sim2Real transfer challenge for legged robots equipped with low-stiffness series elastic actuators (SEAs). The framework integrates high-gain actuator-space control, a decoupled actuator-spring dynamic model, and tailored observation/action designs to handle large spring deformations, achieving robust and stable legged locomotion on physical hardware.",
+   "authors": [
+    "Manabu Endo",
+    "Yuta Koda",
+    "Norio Nagatsuka"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "sim-to-real",
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.28140",
+   "image": "figures/2026-12-18/2612.28140.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 2,
+   "id": "2612.28589",
+   "group": "focus",
+   "title": "ReSoccer: Learning Generalized Humanoid Soccer Skills via Human-in-the-Loop Recursive Improvement",
+   "title_ja": "ReSoccer: ヒト介入再帰的改善によるヒューマノイドの汎用サッカー技能学習",
+   "summary_ja": "モーションキャプチャデータを用いずにヒューマノイドの汎用的なサッカー技術を獲得するReSoccerを提案。並列オフライン・オンラインQ学習に基づくHuman-in-the-loop再帰的改善ループを構築し、過去の経験や専門家データを蓄積して再利用する。従来手法が1スキルあたり数百GPU時間を要していたのに対し、わずか数GPU時間で多様な初期条件に対応するスキルの収束を実証した。",
+   "summary_en": "ReSoccer introduces a human-in-the-loop recursive improvement framework to train generalized humanoid soccer skills without motion-capture datasets. Built on parallel offline-to-online Q-learning that reuses rollouts from prior policy versions and scripted experts, it achieves skill convergence across diverse initial conditions in just a few GPU hours, significantly cutting down on conventional training costs.",
+   "authors": [
+    "Xiefeng Wu",
+    "Shu Zhang",
+    "Gengyou Liu",
+    "Yilan Lv",
+    "Qixiang Han",
+    "Zhiyang Han",
+    "Xinchen Ma",
+    "Yisong Ding",
+    "Zhenhao Ma",
+    "Mingyu Hu"
+   ],
+   "categories": [
+    "cs.AI"
+   ],
+   "tags": [
+    "humanoid",
+    "reinforcement-learning",
+    "locomotion",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.28589",
+   "image": "figures/2026-12-18/2612.28589.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 3,
+   "id": "2612.29429",
+   "group": "focus",
+   "title": "Hybrid Analytic Differentiability for Physics Simulation",
+   "title_ja": "物理シミュレーションのためのハイブリッド解析的微分可能性",
+   "summary_ja": "物理シミュレータにおける勾配計算を効率化・安定化するハイブリッド解析的微分手法を提案。従来の自動微分が順シミュレーションの改変や平滑化を要したのに対し、MuJoCoの軟接触・軟制約定式化が加速度に関する制約なし凸最適化に帰着することに着目し、制約ソルバ内部はテンソル自動微分、後続の運動学等は解析的微分を行うハイブリッド方式により、順計算の整合性を保ちつつ高精度な勾配を提供する。",
+   "summary_en": "This paper presents a hybrid analytic differentiability approach for GPU-batched physics simulation. Recognizing that soft-contact formulations reduce constrained problems to unconstrained convex optimization, it combines tensor auto-differentiation within the constraint solver with analytic derivatives for outer kinematics, delivering exact and stable gradients without modifying the forward physical simulation.",
+   "authors": [
+    "Eliot Xing",
+    "Eric Heiden",
+    "Miles Macklin"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "simulation",
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29429",
+   "image": "figures/2026-12-18/2612.29429.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 4,
+   "id": "2612.28923",
+   "group": "focus",
+   "title": "MOTIF: A Language-Annotated Motion Capture Dataset with Integrated Fingers",
+   "title_ja": "MOTIF: 手指動作を統合した言語注釈付きモーションキャプチャデータセット",
+   "summary_ja": "ヒューマノイド学習に向けた手指の細かな動作と全身運動を統合した言語注釈付きモーションキャプチャデータセットMOTIFを構築。7,620クリップ（計65.7時間）の高品質な動作データを収録し、全身ロコモーションだけでなく物体操作を伴う自然な動作のリターゲティングと追従学習を可能にする。ヒューマノイドの全身制御と巧緻動作の統合学習基盤としての活用が期待される。",
+   "summary_en": "MOTIF is a language-annotated motion capture dataset designed for humanoid robot learning that integrates detailed finger motions with full-body kinematics. Containing 7,620 motion clips totaling 65.7 hours, it bridges the gap between whole-body locomotion and fine dexterous interaction, providing a rich data foundation for motion retargeting and whole-body control policies.",
+   "authors": [
+    "Jooyoung Bae",
+    "Kyung-Rok Rho",
+    "Chaeyoung Lee",
+    "Seong-Woo Kim"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "dataset",
+    "control",
+    "locomotion"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.28923",
+   "image": "figures/2026-12-18/2612.28923.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 5,
+   "id": "2612.29375",
+   "group": "general",
+   "title": "WAMology: What Matters in World Action Modeling",
+   "title_ja": "WAMology: 世界行動モデリングにおいて何が本質的に重要か",
+   "summary_ja": "動画と行動を同時予測する世界行動モデル（WAM）の設計要素を体系的に評価した大規模実証研究。4つのベンチマーク上で200以上の方策を訓練し、300万回以上の閉ループ評価を実施。動画事前学習、共同動画損失、将来予測に基づく行動条件付けの寄与を分解・検証し、性能向上に本当に寄与する重要因子を明らかにした。",
+   "summary_en": "WAMology presents a large-scale empirical study investigating the critical design choices of World Action Models (WAMs), which jointly predict future video and actions. By evaluating over 200 policies across more than 3 million closed-loop trials on four manipulation benchmarks, the authors disentangle the effects of video pretraining, joint loss objectives, and future-action conditioning to reveal what truly drives WAM performance.",
+   "authors": [
+    "Elie Aljalbout",
+    "Moritz Reuss",
+    "Alperen Degirmenci",
+    "Jenai Xuning Yang",
+    "Yashraj Narang",
+    "Fabio Ramos"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "world-model",
+    "manipulation",
+    "benchmark",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29375",
+   "image": "figures/2026-12-18/2612.29375.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 6,
+   "id": "2612.27445",
+   "group": "general",
+   "title": "Improving Generalist Policies via Contrastive Flow at Test-Time",
+   "title_ja": "ContrastFlow: テスト時対照フローによる汎用ロボット方策の改善",
+   "summary_ja": "汎用ロボット方策の推論時適応手法ContrastFlowを提案。方策が視覚アテンションでタスク関連領域を特定しながらも行動が十分に条件付けされない現象に着目し、注目トークンをマスクした自己参照との予測速度のコントラストを増幅する。追加の学習や外部モデルなしに、未知の環境や視覚的攪乱下でのマニピュレーション成功率を大幅に向上させる。",
+   "summary_en": "ContrastFlow is a test-time adaptation method for generalist robot policies that requires no extra training or auxiliary models. Observing that policies attend to relevant visual regions yet under-condition actions upon them, it masks attended visual tokens to create an internal negative reference and amplifies velocity contrasts during generation, notably boosting manipulation performance under distribution shifts.",
+   "authors": [
+    "Dwip Dalal",
+    "Chahit Jain",
+    "Aditya Potnis",
+    "Paul Pamichev",
+    "Yanlin Chen",
+    "Svetlana Lazebnik",
+    "Unnat Jain"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "control",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.27445",
+   "image": "figures/2026-12-18/2612.27445.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 7,
+   "id": "2612.28126",
+   "group": "general",
+   "title": "Acoustic-Video Perception for Robot Manipulation with Occluded Contact Dynamics",
+   "title_ja": "遮蔽された接触ダイナミクスを伴うロボット操作のための音響・映像複合知覚",
+   "summary_ja": "視覚的に遮蔽される接触ダイナミクスをマイクロホンアレイとRGBカメラで捉える低コスト「音響カメラ」手法を提案。摩擦等の微振動音をビームフォーミングによりカメラ画像平面上に時系列投影し、視覚と空間的に整合した表現を生成する。Push-Tなど接触面が隠れるマニピュレーション課題において、接触状態を効果的に知覚し操作性能を高める。",
+   "summary_en": "This paper explores an \"acoustic camera\" system that combines microphone array beamforming with RGB camera sensing to capture occluded contact dynamics in robot manipulation. By projecting friction and contact sounds directly onto the 2D image plane as spatially aligned representations, the method allows manipulation policies to perceive hidden surface interactions during tasks like pushing and grasping.",
+   "authors": [
+    "Daehwa Kim",
+    "Yolanda X. Zhu",
+    "Shuangyu Xie",
+    "Uksang Yoo",
+    "Justin Kerr",
+    "Kaiyuan Chen",
+    "Ken Goldberg"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "perception",
+    "manipulation",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.28126",
+   "image": "figures/2026-12-18/2612.28126.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 8,
+   "id": "2612.29272",
+   "group": "general",
+   "title": "DexLoop: A Scalable, Generalizable, Asynchronous Learning System for Real-World Robot Post-Training",
+   "title_ja": "DexLoop: 実ロボットポストトレーニングのためのスケーラブルかつ汎用的な非同期学習システム",
+   "summary_ja": "実ロボット方策のポストトレーニングを効率化する非同期エッジクラウド学習基盤DexLoopを提案。ロボットの実行とクラウド側の学習を切り離すことで、低遅延な実環境インタラクションと継続的方策改善を両立。RoboChallenge Table30等の16種類にわたる長大・接触リッチ・変形体操作タスクにおいて、93%以上の高い自律成功率を達成した。",
+   "summary_en": "DexLoop is an asynchronous edge-cloud infrastructure that streamlines real-robot policy post-training by decoupling on-robot execution from cloud-side learning. It enables high-throughput real-world interaction and continuous policy improvement, achieving over 93% success rates across 16 demanding real-world manipulation tasks involving deformable objects and contact-rich interactions.",
+   "authors": [
+    "Long Yang",
+    "Xiaohang Shi",
+    "Xianchi Deng",
+    "Chao Wang",
+    "Siyu Zhang",
+    "Biao Wang",
+    "Zhiyu Duan",
+    "Ze Yu",
+    "Botao Liu",
+    "Kangjun Guo",
+    "Jie Zhao",
+    "Kai Liu",
+    "Bin Xie",
+    "Tiancai Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "imitation-learning",
+    "manipulation",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29272",
+   "image": "figures/2026-12-18/2612.29272.jpg"
+  },
+  {
+   "date": "2026-12-18",
+   "rank": 9,
+   "id": "2612.27954",
+   "group": "general",
+   "title": "Multiple Shooting for Gradient-Based Planning with World Models",
+   "title_ja": "世界モデルを用いた勾配ベース計画のための多重射撃法",
+   "summary_ja": "潜在世界モデルを用いた勾配ベース軌道計画において、従来のシングルシューティングに代わる多重射撃（Multiple Shooting）法を提案。軌道全体の潜在状態と行動を同時に最適化しダイナミクス制約を課すことで、シミュレーション展開に伴うモデル誤差の累積や局所解トラップを低減。並列計算に適した高速かつロバストな計画を実現した。",
+   "summary_en": "This paper introduces a multiple shooting formulation for gradient-based trajectory planning within latent world models, addressing key weaknesses of standard single shooting. By optimizing latent states and action sequences jointly subject to dynamics constraints, it mitigates error compounding over long rollouts, reduces sensitivity to local minima, and enables parallelizable, robust trajectory optimization.",
+   "authors": [
+    "Oumayma Bounou",
+    "Yann LeCun"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "world-model",
+    "planning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.27954",
+   "image": "figures/2026-12-18/2612.27954.jpg"
+  },
+  {
    "date": "2026-12-17",
    "rank": 0,
    "id": "2612.25700",
