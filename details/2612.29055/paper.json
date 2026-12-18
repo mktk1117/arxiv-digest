@@ -1,0 +1,151 @@
+{
+ "title_ja": "URA: ヒューマノイド動作追従における数分での普遍的実世界適応",
+ "tldr_ja": "61種類のヒューマノイドで事前学習した特権情報なしの世界モデルを活用し、わずか数分の実機データからシミュレータ再調整なしで既存のモーション追従ポリシーを大幅に改善する適応フレームワーク「URA」を提案しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "URAの全体像と適応例です。61種類以上のヒューマノイド・約8,000時間の動作で事前学習したWAVモデルを保持し、実機でわずか数分動作させるだけで、バックフリップのようにゼロショットでは転倒してしまう高難度スキルも見事に着地・静止できるようになります。",
+  "caption": "Figure 1 : Pretrained across embodiments, URA adapts humanoid motion trackers to real hardware in minutes. Top: one privilege-free World–Action–Value ( WAV ) model is pretrained across 61 humanoids (a selection at true scale, three of them unseen in pretraining). (a) In simulation, a G1 backflip that fails zero-shot is landed after 10 adaptation trials (under one minute of motion). (b) On a physical G1, adaptation turns a backflip that ends on the robot’s back into one that lands and stands up (frames at the same reference times).",
+  "image": "details/2612.29055/F1.jpg"
+ },
+ "overview_ja": "シミュレータで強化学習したヒューマノイドの全身モーション追従コントローラは、実機に配備すると摩擦や関節のガタつき、経年劣化などのいわゆる「Sim-to-Realギャップ」によって追従精度が落ちたり転倒したりしてしまいます。従来はシミュレータ側の物理パラメータを泥臭く手動調整し直すか、実機上で個別に長時間の試行錯誤を行う必要がありました。\n\nそこで著者らは、「多種多様なヒューマノイドで事前学習した物理世界のダイナミクス知識を実機に持ち込み、再利用可能な適応プライア（事前知識）として活用すればよいのではないか」と考えました。これを具現化したのが「URA（Universal Real-World Adaptation）」です。特権的なシミュレータ内部状態を一切使わず、過去の自己受容感覚（プロプリオセプション）と物理記述子からダイナミクスを推論する統合トランスフォーマーモデル（WAV）を開発しました。\n\n実機のUnitree G1（健全な機体と劣化した機体）を用いた検証では、わずか5〜10分の歩行などの実機データで世界モデルを校正し、微分可能な想像ロールアウトで方策を更新するだけで、未見動作に対する大域追従誤差が5〜21%低減しました。さらに、極めて激しいダンス動作でも4分の実機データで誤差を69%カットし、空中技のバックフリップまで成功させています。",
+ "contributions_ja": [
+  "特権情報を一切排除し、61体のヒューマノイドと約8,000時間の動作で事前学習した統合アーキテクチャ「WAV（World–Action–Value）」を構築した点。",
+  "シミュレータに頼ることなく、わずか数分の実機ログから世界モデルを校正し、想像上のロールアウトで方策を数分で高速更新できる実機適応手法を確立した点。",
+  "共通の31自由度ジョイントインターフェースにより、自前の方策だけでなくGEAR-SONICやScaleBFMといった外部の既存トラッカーもそのまま適応・改善できる点。",
+  "たった1種類の歩行動作を実機で経験させるだけで、他の未見動作全体の追従性能まで底上げできる汎化性能を実機およびシミュレーションで実証した点。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ実機ヒューマノイドの適応は数分で終わらないのか？",
+   "summary_ja": "シミュレーションで学習したコントローラは実機の物理的なズレで劣化しますが、その都度シミュレータを調整するのは困難です。URAは61体のロボットから得た物理知識をモデルとして保持し、わずかな実機経験から素早くコントローラを改善します。",
+   "details_ja": "ヒューマノイドの全身制御において、モーションキャプチャなどの参照動作を追従する「モーショントラッキング」は今やデファクトスタンダードです。しかし、どれほどシミュレータ上で多様な動作を学ばせても、実機にデプロイすると壁にぶつかります。実機には関節のバックラッシュ、配線や外装による予期せぬ負荷、経年劣化による摩擦の増大など、シミュレータで正確にモデリングできない要素が山ほどあるからです。\n\nこれらを解決するためにドメインランダム化や実機適応が研究されてきましたが、実機上でゼロから強化学習を行うには時間がかかりすぎますし、既存の世界モデル手法はシミュレータ内の特権情報（摩擦係数や質量の真値など）を必要とするため、実機単体では動かせないという致命的な欠点がありました。\n\nここで著者らが投げかけた問いが、「多数のロボット形態（クロスエンボディメント）で事前学習したダイナミクスモデルを実機にそのまま持っていき、適応のための『足場』にできないか？」というものです。URAは特権情報を一切使わないトランスフォーマー構造を採ることで、実機上に世界モデルと価値関数をそのまま配備し、わずか数分の実機走行データからコントローラを進化させる道を開きました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "既存のトラッカーや実機適応と何が違うのか？",
+   "summary_ja": "大規模動作を追従する汎用トラッカーや複数形態に対応する制御器は登場していましたが、実機配備後は固定されていました。URAは特権情報なしで世界・行動・価値を統合し、実機データで外部トラッカーまで適応できる点で一線を画します。",
+   "details_ja": "### ヒューマノイド・モーショントラッキングの進化\n近年のヒューマノイド制御は、GEAR-SONICやScaleBFM、SuperMimicのように、数千種類の動作を追従できる汎用トラッカーへと発展してきました。また、複数ロボットを1つのモデルで動かすクロスエンボディメント制御も盛んに研究されています。しかし、これらはデプロイ後に重みが固定されているか、あるいは世界モデルがシミュレータの特権情報に依存しているため、実機環境のズレに現場で即応することができませんでした。\n\n### 実機適応手法との違い\n実機の少量データから適応する手法として、行動の残差（Residual）をシミュレータに戻して学習するASAPや、逆動力学を微調整するFADA、実機データでダイナミクス網を学習するHumanoidNDMなどが提案されています。しかし、これらは特定の単一ロボット・特定動作ごとにモデルをゼロから学習しており、事前学習した物理知識を他動作や外部のトラッカーへ汎化させることはできませんでした。\n\nURAは、61種類のロボットで事前学習した世界・価値モデルを保持しておき、たった1つの参照動作を動かした数分のデータからモデルを校正して、未学習の動作や他者が作った既存トラッカーまで改善できる点が決定的に異なります。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "URAの心臓部：特権情報ゼロの統合トランスフォーマーと想像ロールアウト",
+   "summary_ja": "URAは31スロットの統一インターフェースと無次元化物理記述子を用いて、世界・行動・価値（WAV）を単一のトランスフォーマーに統合しました。実機では50ステップの履歴から摩擦や劣化を暗黙的に推論し、数分の実機ログで世界モデルを校正して方策を更新します。",
+   "details_ja": "### 3.1 統一インターフェースと物理記述子\nあらゆるヒューマノイドを同じ枠組みで扱うため、全関節を主要な31個のスロットにマッピングします。存在しない関節はマスクでゼロにします。さらに、各ロボットの公称スペック（身長 $h$、質量 $m$、重力加速度 $g$ など）を用いて、関節位置やゲイン、トルク制限をすべて「無次元化」した722次元の物理記述子 $\\kappa_r$ を作成します。これにより、スケールが全く異なる小型機から大型機まで同一ネットワークで処理可能にしています。\n\n### 3.2 特権情報なしの統合アーキテクチャ（WAV）\nここが最大の工夫です。従来はシミュレータの摩擦や重心位置などの特権情報を critic や世界モデルに渡していましたが、実機ではそれらが手に入りません。そこでURAは、形態トークン $M$、過去50ステップの自己受容感覚履歴 $H$、ベース状態 $S$、目標動作参照 $R$、クエリ（行動 $Q_a$ と次状態 $Q_s$）を1本のトークンシーケンスにまとめました。注意機構の重みは役割ごとに分けつつも、世界モデルと価値関数が同じ「ダイナミクス認識履歴エンコーディング」を共有します。実機のアクチュエータの劣化や床の摩擦といった観測不能なズレ $\\xi$ は、50ステップの履歴パターンからモデルが潜在的に自動推論（システム同定）します。\n\n### 3.3 61体のロボットによる大規模事前学習\n61種類のロボットモデルと約8,000時間相当の動作データを用い、マルチステップ状態予測と微分可能モデルベース強化学習を同時に回します。世界モデルは8ステップ先まで予測し、方策は世界モデルの中で32ステップ先まで「想像ロールアウト（Imagined Rollout）」を行い、バックプロパゲーションによって方策勾配を直接計算して高速に学習します。\n\n### 3.4 実機上でのユニバーサル適応\n実機にデプロイした後は、シミュレータを一切使いません。実機を数分間動かして得られたログを使って、まず世界モデルを20ステップ更新（校正）します。次に、その校正された世界モデルの中で、実機が実際に通過した状態から32ステップの想像ロールアウトを行い、方策と価値関数を30ステップ更新します。共通の31スロットPD目標値インターフェースを持つため、URA自身の方策だけでなく、GEAR-SONICやScaleBFMのような外部トラッカーの重みも直接最適化できます。",
+   "figures": []
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実機で5〜10分動かすだけ！劣化したロボットも激しいダンスも劇的に改善",
+   "summary_ja": "健全なUnitree G1と経年劣化したG1を用い、12通りの実機環境で検証しました。わずか5〜10分の歩行データで世界モデルを校正するだけで、未学習動作の追従誤差が5〜21%低減し、激しいダンスでは大域誤差が69%も劇的に減少しました。",
+   "details_ja": "### 4.1 実験設定と劣化した実機G1\n検証には2台のUnitree G1（29自由度）を使用しました。1台は健全な個体、もう1台は長期間酷使され、手首の応答が極端に鈍り（目標追従の傾きが健全機の0.95超に対し0.07〜0.13）、各関節にバックラッシュと摩擦を抱えた「老朽化」個体です。シミュレーション上でも脚関節の粘性抵抗を3倍にした過酷な「摩耗プロトコル」を用意しました。\n\n### 4.2 実機での適応結果\n健全機・老朽機の両方で、SONICとScaleBFMをURAエンジン内で適応させました。適応データとして使ったのは、わずか5〜10分の「1本の歩行シーケンス」やベンチマークの一部です。テスト時には適応に全く使っていない10本の未見クリップを評価しました。驚くべきことに、全12設定すべてで大域追従誤差（G-MPJPE）が5〜21%低減しました。特に老朽化したG1では改善が顕著でした。たった1本の歩行を学習させただけで、全く毛色の異なる動作の追従精度まで向上したのです。さらに、初期状態では26.5秒で転倒していた難関ダンス動作では、わずか4分の実機走行データから適応させることで、一度も転倒せず最後まで踊りきれるようになり、大域追従誤差は69%も削減されました。\n\n### 4.3 高難度スキルと未見ロボットへの適応\nシミュレーションでは、ゼロショットでは確実に失敗していた空中宙返り（バックフリップ）が、約4〜6分の適応試行で見事に着地に成功（30試行中22〜30回成功）。さらに、事前学習に全く含まれていない未見ロボット（93kgの大型機TALOSやFourier N1など）でも、単一動作を10分適応させるだけで、未見動作全体の成功率が20.9%から54.9%へと倍増しました。\n\n### 4.4 なぜURAは効くのか？（アブレーション解析）\n単一ロボット（G1のみ）で事前学習した世界モデルと比較したところ、61ロボットで事前学習したURAは、未知の摩耗ダイナミクスに対する予測誤差が37.9%も小さく、方策適応時のリターン改善量は30倍に達しました。単一機体の事前学習では、未知の物理変化に直面した際に世界モデルの勾配が方策を破壊してしまいます。「多様な身体の物理を経験していること」こそが、少量の実機データから正しい物理を即座に補正できる鍵だったわけです。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "実機における適応前後の比較です。上段は劣化したUnitree G1による高難度ダンス（左）とバックフリップ（右）。下段は頭部コスチュームを被って重量バランスが変わったG1のダンス（左）とGalbot ET1（右）です。いずれも適応前（b）の転倒やズレが、適応後（c）には見事に解消されています。",
+     "caption": "Figure 3 : On-robot adaptation across robots and loads. (a) Reference motion and the robot (b) before and (c) after adaptation at the same reference times. Top: an aged Unitree G1 on a hard dance (left) and a backflip (right). Bottom: a Unitree G1 wearing a head costume on the same dance (left) and a Galbot ET1 on a dance (right). The backflip is a qualitative example; we report no success rate for it.",
+     "image": "details/2612.29055/F3.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "適応によって失敗が成功へと劇的に変化する様子です。(a, b) 関節が摩耗したG1とH1の歩行、(c, d) PM01とET1のバックフリップ、(e, f) 未見ロボットであるFourier N1のジョギングとPAL TALOSの後退動作。いずれもオレンジの失敗姿勢から、青色の参照動作を正確に追従できるようになっています。",
+     "caption": "Figure 6 : Adaptation turns failure into success. Before (left, orange) and after (right) adaptation, with the reference in blue. (a,b) Walking with worn joints on G1 and H1. (c,d) Backflips on PM01 and ET1. (e,f) Unseen Fourier N1 and PAL TALOS under a dynamics shift.",
+     "image": "details/2612.29055/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "61体のヒューマノイドに対するゼロショット制御性能です。(a) 対象となった多様なロボット形態。(b) 分離型ネットワーク（Separate）に対するURAの勝敗比較で、ほぼ全ロボットにおいてURAが圧倒しています。(c) 関節剛性を半減させた際も、記述子 $\\kappa_r$ を更新するだけで追従性能が大幅に回復することを示しています。",
+     "caption": "Figure 7 : Cross-embodiment zero-shot control across 61 humanoids. (a) The 61 training humanoids and four unseen adaptation bodies at true scale, ordered by height. (b) Per-robot failure rates of URA (blue, wins) and Separate (orange) on four held-out suites, with win/loss counts (ties omitted). (c) Zero-shot success under halved joint stiffness ( $K_{p}\\times 0.5$ ) before (circle) and after (arrow) updating $\\kappa_{r}$ .",
+     "image": "details/2612.29055/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "大規模事前学習はゴールではなく、現場での「超特急適応」の土台になる",
+   "summary_ja": "URAは、特権情報なしの統合世界モデルを保持することで、実機ログ数分からヒューマノイド制御器を直接適応させられることを示しました。大規模事前学習モデルをコントローラの完成品としてではなく、実機適応の強力な事前知識として位置づけた点が本研究の核心です。",
+   "details_ja": "これまでロボティクスにおけるシミュレーション事前学習は、「いかに実機でそのまま動く完璧な方策を一発で作るか」という観点に終始しがちでした。しかし、どれほど頑張っても実機の経年劣化や個体差、環境変化をシミュレータ側で完全に先回りして網羅することは不可能です。\n\nURAが示した最も重要なパラダイムシフトは、「多様な身体で事前学習した世界モデル・価値モデルをそのままロボットに持たせておき、現場で遭遇した物理のズレをわずか数分で補正するためのエンジンとして使う」というアプローチです。特権情報を完全に排除したことで、実機のオンボードCPUで3.2msというリアルタイム推論を維持しつつ、外部の優秀なトラッカーすら現場で強化できる柔軟性を手に入れました。ヒューマノイドが現実世界で真に汎用的に働くための、極めて実践的なマイルストーンと言えます。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：さらなる実機検証と詳細なアブレーション",
+   "summary_ja": "付録では、長時間の連続歩行における実機適応プロセス、物理記述子の介入実験、およびHumanoidNDMなどの先行研究との詳細な比較検証が報告されています。",
+   "details_ja": "### 長時間歩行の実機検証プロセス\n実機G1に261秒間の連続歩行を行わせる実験では、4回の適応ラウンド（GPUでの更新時間は各2〜13分）を実施しました。その結果、大域位置誤差（G-MPJPE）は93.16cmから72.32cmへと22.4%削減され、特に95パーセンタイル誤差は35.6%もカットされました。さらにヨー角のドリフトは4.40度から2.44度へと半減し、地面との接触を担う膝（約21%減）や足首（約17%減）のエラーが劇的に縮小しました。\n\n### 物理記述子の意味と介入実験\n「ロボットのIDを丸暗記しているだけではないか？」という疑問に対し、ロボット実機や動作を固定したまま記述子 $\\kappa_r$ だけを他機体のものに差し替える実験を行っています。その結果、似た形態への変更では性能低下が小さく、全く異なる形態（ELF3など）の記述子を入れると追従成功率が急落（96.5% $\\to$ 30.2%）しました。これにより、ネットワークが記述子の数値を真に物理的な意味として解釈して動作を生成していることが証明されています。\n\n### 先行研究HumanoidNDMとの比較\n実機データから世界モデルを作って方策を更新する近接手法HumanoidNDMとの比較では、価値関数を持たず解析的損失だけで長ステップ想像するHumanoidNDMは、世界モデルの微小な予測誤差を方策が悪用してしまい、シミュレータ実挙動ではかえって姿勢崩壊や大域ドリフトが悪化することが確認されました。URAの「価値関数の導入」と「マルチロボット事前学習」が、実機適応の安定性に不可欠であることが浮き彫りになっています。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "モーションキャプチャで再構成した実機G1のダンス適応の様子です。左が適応前、右が適応後。半透明の青が参照動作です。適応前は26.5秒で転倒したり3mもドリフトして手動リセットが必要でしたが、適応後は70秒超のダンスを一度も転倒せず、位置ズレも劇的に抑えて完走しています。",
+     "caption": "Figure 5 : Real-world dance adaptation, reconstructed from motion capture. A physical Unitree G1 on three dances (rows), before (left) and after (right) adaptation; the translucent figure is the reference in the same world frame, so their offset is the robot’s global drift. (a) Before: falls at 26.5 s; after: the full 70.9 s dance in one take. (b) Before: three manual resets after drifting about 3 m; after: one take, mean drift 1.04 $\\to$ 0.42 m. (c) Before: two falls; after: the full 76.3 s dance without a fall.",
+     "image": "details/2612.29055/F5.jpg"
+    },
+    {
+     "key": "F9",
+     "caption_ja": "脚ゲインを意図的に下げた実機G1における、ワンテイクでの適応プロセスの記録です。(a) 健全機、(b) 適応前の転倒（1分32秒）、(c) 1ラウンド適応後（14分34秒）、(d) 2ラウンド適応後（24分20秒）。実機データによる更新を重ねるごとに、安定して歩き続けられるようになる過程がよく分かります。",
+     "caption": "Figure S2 : One adaptation run, recorded in one take. (a) A healthy Unitree G1 on the test motion. (b)–(d) A G1 with software-lowered leg gains on the same motion before adaptation (b) and after one (c) and two (d) rounds of adaptation on its own real rollouts; the test motion is not used for adaptation. Labels give the elapsed time of the experiment. Columns are at the same times after the first step.",
+     "image": "details/2612.29055/F9.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "本研究で使用された全ヒューマノイドモデルのラインナップです。事前学習に使用された61体と、適応検証に使われた4体の未見ロボット（青色）が、実際のスケール比と質量順で並べられています。18〜31自由度、3.2kg〜85.2kgという極めて広いバリエーションを網羅しています。",
+     "caption": "Figure S5 : All bodies in this paper: the 61 training humanoids and the four unseen adaptation bodies (blue), sorted by height, with controlled DoF and mass. Robots within a row are drawn to scale.",
+     "image": "details/2612.29055/F10.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「事前学習済み方策をそのまま配備して終わり」ではなく、「特権情報なしの世界・価値モデルを一緒に配備し、現場の数分で適応させる」という設計がSim-to-Realのブレークスルーになる。",
+  "世界モデルの事前学習には多様な身体（マルチエンボディメント）の経験が不可欠であり、これによって未知の摩耗や負荷に対しても壊れない頑健な勾配を提供できる。",
+  "統一の関節スロットとPD目標値というシンプルなインターフェースを設けることで、外部の既存コントローラ（GEAR-SONICなど）をそのまま強化する汎用適応エンジンとして機能する。"
+ ],
+ "limitations_ja": [
+  "世界モデルの更新にはGPUが必要であり、機体単体のオンボード計算資源だけで完結させるには計算コストの課題が残る（推論自体はCPUで3.2msと軽量）。",
+  "事前学習の段階で極めて多様なヒューマノイドのURDFと大量の動作データセット（約8,000時間分）を準備するインフラ構築コストが高い。",
+  "転倒時のダメージが大きい実機実験において、最初の数分間のロールアウトを安全に収集するためのセーフティ機構や監視が依然として前提となる。"
+ ],
+ "keywords": [
+  "Humanoid Motion Tracking",
+  "Real-World Adaptation",
+  "World Models",
+  "Cross-Embodiment Pretraining",
+  "Sim-to-Real Transfer"
+ ],
+ "id": "2612.29055",
+ "title": "URA: Universal Real-World Adaptation for Humanoid Motion Tracking in Minutes",
+ "authors": [
+  "Haozhe Jia",
+  "Yufan Zhou",
+  "Chunlin Peng",
+  "Youcheng Fan",
+  "Yuan Zhang",
+  "Boyu Yue",
+  "Haofei Lu",
+  "Chenghuai Lin",
+  "Yuxuan Ma",
+  "Xudong Xu",
+  "Jilong Wang",
+  "Li Yi",
+  "He Wang"
+ ],
+ "date": "2026-12-18",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "sim-to-real",
+  "control",
+  "world-model"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.29055",
+ "pdf_url": "https://arxiv.org/pdf/2612.29055",
+ "summary_ja": "シミュレーションで訓練されたヒューマノイドの動作追従方針における実機ダイナミクスギャップを、数分の実機データで解消する手法URAを提案。61種類のヒューマノイドで事前学習された特権情報不要のWAVトランスフォーマーを適応事前分布として活用し、少量の実機データで世界モデルを校正して微分可能な想像ロールアウトにより追従性能を迅速に向上させる。",
+ "generated": "2026-12-18",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.29055"
+}
