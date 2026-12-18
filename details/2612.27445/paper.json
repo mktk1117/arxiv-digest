@@ -1,0 +1,135 @@
+{
+ "title_ja": "ContrastFlow: テスト時対照フローによる汎用ロボット方策の改善",
+ "tldr_ja": "VLAなどの汎用ロボット方策は視覚的には目的の物体を注目できているのに、生成する行動がそれに十分従わないという弱点に着目し、注目領域をマスクした否定例との差分をテスト時に強調することで、追加学習なしに成功率を大幅に向上させる手法「ContrastFlow」を提案しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "ContrastFlowの全体概要。指示文から最も注目されている視覚トークンをマスクした観測を作成し、元の速度予測とマスク時の速度予測の差分をガイダンスとして加算することで、行動を本来のターゲットへ正確に向かわせます。",
+  "caption": "Figure 2 : Overview of ContrastFlow . Given the instruction, the flow policy predicts the base velocity $v$ from the observation $o$ and the contrastive velocity $v_{-}$ from $o_{-}$ , in which the most attended visual tokens at layer $\\ell$ are masked (white squares). The guided velocity $\\tilde{v}$ adds the scaled contrast $\\omega(v-v_{-})$ to $v$ , where $\\omega$ is the guidance strength. The attention lies on the plate, yet $v$ is still directed toward the plate’s training location, and $v_{-}$ even more so, whereas $\\tilde{v}$ is directed toward the plate.",
+  "image": "details/2612.27445/F2.jpg"
+ },
+ "overview_ja": "近年登場したVLA（Vision-Language-Action）などの汎用ロボット方策は、未知の環境でも動作することが期待されています。しかし、訓練時と物体の配置が変わるような分布シフトが起きると、学習時の動作パターン（行動事前分布）に引きずられ、間違った位置へアームを動かしてしまう問題がありました。ここで興味深いのは、方策内部の注意機構（アテンション）を可視化してみると、モデル自体は移動したターゲット物体を正しく見つけられているという事実です。つまり、「見えているのに行動が視覚情報に十分従っていない（アンダーコンディショニング）」状態に陥っていたのです。\n\nそこで著者らは、追加の学習や外部の物体検出器を一切使わず、テスト時の推論プロセスだけで行動を視覚領域に強く接地させる手法「ContrastFlow」を考案しました。着想の源は画像生成のCFG（Classifier-Free Guidance）です。方策自身のテキスト・画像間アテンションから重要領域を特定してマスクをかけ、「見えなくなった状態」での予測（ネガティブ参照）を作成します。そして、フロー統合の過程で元の予測とネガティブ参照との差分を強調します。\n\nシミュレーションベンチマーク（LIBERO-PROやRoboLab-120）および実機の精密マニピュレーション課題で検証したところ、ベース方策の成功率を大きく向上させることが確認されました。詳細な解析により、ContrastFlowは生成される行動計画の目標に対する偏り（バイアス）を減らすだけでなく、初期ノイズによるばらつき（分散）を約半分に抑える効果があることも明らかになりました。",
+ "contributions_ja": [
+  "汎用方策が目標物を正しくアテンションで捉えながらも行動がそれに従わない現象を特定し、自己のアテンションに基づくネガティブ参照を用いたテスト時ガイダンス「ContrastFlow」を提案したこと",
+  "追加のモデル学習や外部の物体検出器・セグメンテーション器を一切使わず、方策単体の推論のみで視覚接地を強化できる枠組みを実現したこと",
+  "シミュレーション（LIBERO-PRO、RoboLab-120）および実機7自由度アームによる4つの精密作業において、複数モデル・アーキテクチャにわたり成功率を大幅に引き上げたこと",
+  "行動生成における速度ベクトルの対比が、計画のバイアス（目標とのズレ）と分散（初期ノイズによるばらつき）を同時に低減させているメカニズムを実験と理論の両面から解明したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "「見えているのに動けない」ロボットの弱点をテスト時に克服する",
+   "summary_ja": "訓練時と物体の配置を変えると、最新のVLAモデルでも訓練時の位置へ手を伸ばしてしまう失敗が起きます。しかし方策のアテンションを調べると、ターゲットの位置は正しく認識されていることが分かりました。この発見をもとに、自身の注目領域をマスクして対比させるテスト時手法「ContrastFlow」を導入します。",
+   "details_ja": "汎用ロボット方策の目指す姿は、訓練データにはない未知のシーンでも臨機応変に動くことです。しかし、例えば「ボウルを掴んで皿の上に置く」というタスクで、訓練時に置かれていた皿と小鉢の位置をテスト時に入れ替えてみます。すると、最先端のモデルである $\\pi_{0.5}$ であっても、訓練時に皿があった元の位置へボウルを運んでしまい、現在そこにある小鉢へ載せようとして失敗します。\n\nこの失敗の原因は、視覚的な検出の失敗だと思われがちです。ところがモデル内部のテキストから画像へのアテンションを可視化してみると、アテンション自体は新しい場所にある皿へしっかり移動していることが分かりました。つまり、方策は視覚的には重要領域をローカライズできているのに、生成される行動がその領域に十分に条件付けられていない（under-conditioned）のです。\n\nこれを解決するために提案されたのが「ContrastFlow」です。近年の方策は、Flow Matching（速度場を積分してノイズから連続軌道を生成する手法）を用いて行動を生成します。ContrastFlowは、方策自身のアテンションが高い領域をマスクした観測を用意し、そこから得られる速度予測を「ネガティブ参照」とします。そして元の予測とネガティブ参照の差分（コントラスト）を積分時に増幅することで、注目領域への依存度を行動レベルで強制的に高めます。画像生成で使われるCFGと似ていますが、訓練時に条件をドロップする無条件モデルを学習しておく必要がなく、完全にフリーズされた既存の方策のままテスト時に適用できるのが最大の強みです。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "分布シフト下でのロールアウト比較。訓練時（A）から皿と小鉢の位置を入れ替えたテスト時（B）において、ベースの $\\pi_{0.5}$ はアテンションが新しい位置の皿を捉えているにもかかわらず、訓練時の位置（小鉢）へボウルを運んで失敗します。一方ContrastFlowはアテンションに従い正しく皿へ配置できます。",
+     "caption": "Figure 1 : Rollouts under distribution shift. A) Train setup. B) Test setup, with the plate and the ramekin swapped. C) The base policy ( $\\pi_{0.5}$ ) and ContrastFlow during approach, transport, and placement, with the text-to-vision attention as heatmaps. Red and green frames mark failure and success. In both rows, the attention tracks the subgoal, the current step of the task, i.e., the bowl during approach and the plate during transport. During placement, the base policy carries the bowl to the plate’s training location, while ContrastFlow moves it to the new location.",
+     "image": "details/2612.27445/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "模倣学習の視覚接地問題と生成ガイダンスの系譜",
+   "summary_ja": "模倣学習では訓練データの行動偏向に引きずられやすいという長年の課題があります。これに対し画像生成で発展したガイダンス技術や、ロボット向けガイダンスの先行研究を整理し、ContrastFlowが外部モデルや追加訓練を不要とする独自の位置づけを解説します。",
+   "details_ja": "### 模倣学習と視覚的接地（Visual Grounding）\n模倣学習で訓練された方策は、現在の視覚的証拠よりも訓練環境で学んだ行動事前分布（Behavior Prior）に過剰に依存しがちであることが知られています。環境が変わるたびにファインチューニングを行うのは非現実的であるため、テスト時の方策をいかに視覚情報へ接地させるかが重要になります。\n\n### フローベースの汎用ロボット方策\n最近のVLA（Vision-Language-Action）モデルや世界行動モデル（World Action Model: WAM）では、Flow MatchingやRectified Flowを用いた拡散トランスフォーマー（DiT）構造が主流です。$\\pi_{0}$、$\\pi_{0.5}$、MolmoAct2、StarVLA（Qwen-GR00Tなど）、Cosmos3などがその代表例です。ContrastFlowは、これらのフロー予測機構を持つあらゆる方策にそのまま適用できる汎用性を持っています。\n\n### 画像生成におけるガイダンスとロボット方策への応用\n画像生成ではCFG（Classifier-Free Guidance）のほか、自己アテンションを劣化させるSAGやPAGといったアテンション誘導手法が提案されてきました。これをロボットに応用した先行研究として、時間的コヒーレンスを高めるACGや、物体をインペイントして行動分布を再重み付けするPCD、背景画像と比較するTAGなどがあります。しかしPCDやTAGは物体検出用の補助モデルが必要だったり、追加学習が必要だったりして計算コストや手間の問題がありました。ContrastFlowは、方策自身のテキスト・画像間アテンションを利用し、毎リプランニング時にサブゴールに応じて更新されるため、補助モデルも追加学習も一切不要という決定的な利点を持っています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Attention-Masked Contrastive Flow",
+   "heading_ja": "注目領域をマスクして対比する：アルゴリズムの仕組み",
+   "summary_ja": "ContrastFlowは、VLM層から抽出した指示文アテンションの上位領域をマスクし、マスクなし観測とマスクあり観測の速度予測の差分を計算します。アテンションシンクと呼ばれる無意味な局所集中を除去した上で、オイラー積分時に対比成分を増幅します。",
+   "details_ja": "### 3.1 基礎知識（Preliminaries）\n対象とするのは、事前学習済みVLM（例: PaliGemmaなど）からなる視覚・言語タワーと、Flow Matchingで行動を生成する行動タワー（行動エキスパート $v_{\\theta}$）がアテンションで結合されたMoT（Mixture-of-Transformers）型の方策です。観測 $o=(I,L,q)$ はカメラ画像 $I$、言語指示 $L$、ロボット状態 $q$ で構成されます。時刻 $\\tau \\in [0, 1]$ におけるノイズ行動チャンク $A^{\\tau}$ に対し、行動エキスパートは速度 $v_{\\theta}(A^{\\tau}, \\tau, o)$ を予測します。推論時はガウスノイズ $A^0$ から出発し、$K$ ステップのオイラー積分によって最終的な行動チャンク $A^1$ を生成します。\n\n### 3.2 アテンション対比ガイダンス（Attention-Contrastive Guidance）\n指示文から各視覚トークンへの重要度を表すスコア行列を $M$、マスキング率を $\\rho$ とします。スコア上位 $\\rho$ の割合の視覚トークンの入力埋め込みをゼロに置き換えたマスク画像 $I_{-}$ を作成し、マスクされた観測 $o_{-}$ を構成します。同じノイズ行動 $A^\\tau$ と時刻 $\\tau$ において、方策を2回評価します。\n- ベース速度: $v = v_{\\theta}(A^{\\tau}, \\tau, o)$\n- 対比速度（ネガティブ参照）: $v_{-} = v_{\\theta}(A^{\\tau}, \\tau, o_{-})$\n\nこの2つの差分 $G := v - v_{-}$ こそが、「選択された視覚的証拠が存在することによる速度の変化量」です。ガイダンス強度 $\\omega \\geq 0$ を用い、毎ステップの予測速度を次のように置き換えて積分します：\n$$\\tilde{v} = v + \\omega(v - v_{-})$$\n$\\omega=0$ のときは通常の無誘導な方策に戻ります。\n\n### 3.3 アテンションの抽出とシンク除去（Attention Extraction）\n指示文トークンから画像トークンへのアテンション重みを特定の中間層でヘッド平均し、指示文トークン全体で平均してスコアを算出します。ただし、生のスコアをそのまま使うと「アテンションシンク（Attention Sinks）」と呼ばれる問題に直面します。トランスフォーマーでは文脈に関係なく特定の位置や孤立した単一トークンに不自然に高い重みが集まる現象が知られています。そこでContrastFlowでは、カメラごとに固定位置に現れるシンクを事前に除外し、さらに周囲から孤立して突出したスパイク値を近傍平均で平滑化するシンク除去フィルタ $\\mathcal{F}$ を適用します。これにより、真にタスクに関連する物体領域を綺麗にマスクできるようになります。",
+   "figures": []
+  },
+  {
+   "heading": "4 Simulation Experiments",
+   "heading_ja": "シミュレーション検証：未見タスクの汎化と行動計画の分散半減",
+   "summary_ja": "RoboLab-120とLIBERO-PROでの評価により、ゼロショットの未見タスク汎化と記憶の克服が実証されました。アブレーション解析では、対比によって行動計画の目標に対するバイアスが減少し、初期ノイズに対する分散が約半分に抑えられることが明らかになりました。",
+   "details_ja": "### 4.1 実験設定\n実世界データで学習した方策をシミュレータ上で直接評価する「RoboLab-120」（120タスク、難易度3段階）と、物体配置を入れ替えて事前分布への依存をテストする「LIBERO-PRO」（4スイート）を使用しました。モデルには $\\pi_{0.5}$ と世界行動モデルCosmos3を用いました。\n\n### 4.2 定量結果\n- **RoboLab-120**: $\\pi_{0.5}$ の成功率は全体で 27.1% から 33.7% へ向上しました。特に複雑なタスクほど伸びが大きく（+11.8%）、視覚領域への接地が未見タスクの遂行に直結することを示しています。また、Cosmos3では既存のCFGと併用することで成功率が 36.8% から 40.8% へ上昇し、指示文の強調（CFG）と視覚情報の強調（ContrastFlow）が相補的に働くことが分かりました。\n- **LIBERO-PRO**: 配置入れ替えテストにおいて、$\\pi_{0.5}$ は 26.9% から 33.1% へ、Cosmos3は 19.1% から 23.9% へ改善しました。訓練時の記憶位置へ向かう誤動作を断ち切り、現在の配置に追従できています。\n\n### 4.3 ハイパーパラメータ調査\nガイダンス強度 $\\omega$ やマスキング率 $\\rho$（10〜20%程度が良好）の広い範囲でベースラインを上回り、ハイパーパラメータに対して頑健であることが確認されました。\n\n### 4.4 アテンション解析とマスク選択\n方策のアテンションはタスク進行に応じて「掴む対象」から「運ぶ目標位置」へと自律的に遷移しており、ランダムマスクや低アテンション領域のマスクでは性能が上がらない（むしろ悪化する）ことから、アテンションが捉えた領域こそが重要であると証明されました。\n\n### 4.5 バイアスと分散への影響\n異なる初期ノイズから生成された行動軌道を分析すると、ContrastFlowは軌道の中心を目標物体へ近づけ（自乗バイアスを約9%低減）、さらに軌道間のばらつき（分散）を約49%も低減させていました。マスク予測 $v_{-}$ はベース予測 $v$ と同じ方向を向きつつノイズ成分に約12%過敏に反応するため、差分を引くことでノイズ起因の揺らぎが相殺され、軌道がギュッと引き締まるという幾何学的な理由が示されました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "行動計画のバイアスと分散の低減。「黄色い立方体を拾う」指示に対し、生成ステップが進むにつれてContrastFlow（マゼンタ）はベース（シアン）やマスク時（赤）よりもターゲットに正確に向かい、生成される計画のばらつき（等高線で示す分布の広がり）が大幅に縮小していることが分かります。",
+     "caption": "Figure 4 : ContrastFlow shifts action plans toward the target and reduces their spread. (a) Prompt: “Pick up the yellow cube.” During flow generation, guided plans (magenta) move toward the yellow block and have less spread than the base (cyan) and masked (red) predictions. Lines show planned gripper trajectories; shells show their sampled distributions. (b) ContrastFlow also improves task success over the base policy. Sampling and evaluation details are in App. and .",
+     "image": "details/2612.27445/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Real-World Experiments",
+   "heading_ja": "実機ロボットでの検証：ミリ単位の精密挿入から複数モデルへの汎化",
+   "summary_ja": "7自由度アームを用いた実機の精密アライメント課題4種において、ベース方策の成功率を2倍以上に引き上げました。さらに5つの異なるモデル・アーキテクチャすべてで有効性を示し、Tritonカスタムカーネルにより推論遅延を極小に抑えています。",
+   "details_ja": "### 実機タスク設定と結果\n7自由度ロボットアーム（xArm7）を用い、接触を伴う高精度な4つのタスクで評価しました。\n1. **Cable Insertion（ケーブル挿入）**: 隙間わずか3mmのガイド溝へ柔軟ケーブルを押し込む。配置を変えた目標シフト条件下で、ベースの $\\pi_{0.5}$ は 0% だったのに対し、ContrastFlowは 70% の成功率を達成（全体では 25.0% → 75.0%）。\n2. **Adapter Relocation（電源アダプタの挿し替え）**: 力覚センサなしの視覚のみで2極プラグをコンセントへ挿入。成功率は 20.0% から 62.5% へ大幅向上。\n3. **Centrifuge Loading（遠心分離機へのチューブ装填）**: 指示された色の小型チューブを1.5mL用ローターの指定穴へ挿入。未見の中央スロットからの把持を含め、25.0% から 60.0% へ改善。\n4. **Titration（滴定コックの開閉制御）**: ビュレットの小さなコックを回して液面を指定目盛りで止める。成功率が 11.7% から 50.0% へ向上し、液面の二乗誤差も縮小。\n\n既存手法であるPCDやTAGと比較しても、ContrastFlowはすべてのタスクで最も高い成功率を記録しました。\n\n### アーキテクチャの汎化性と推論速度\n$\\pi_{0.5}$ に加え、MolmoAct2（別VLA）、Cosmos3-Edge（世界行動モデル）、Qwen-GR00T（モジュール型VLM+DiT）、Anchor-Align（表現調整VLA）の計5モデルで評価した結果、すべてのモデルで20〜43%の性能向上が確認されました。\nまた、アテンションの抽出にカスタムTritonカーネルを作成してFlashAttentionの恩恵を維持し、直前のステップのアテンションマスクを再利用してバッチ処理を行うことで、ベース方策とほぼ変わらない推論遅延での実行を実現しています。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "実機評価における4つの精密タスク（ケーブル挿入、アダプタ挿し替え、遠心分離機装填、滴定実験）。下段は最終アライメント時の比較で、ベース方策（赤枠）のミスに対し、ContrastFlow（緑枠）は目標位置へ精密に位置合わせできている様子を示しています。",
+     "caption": "Figure 5 : Four real-world tasks, each requiring precision and fine alignment. The robot inserts a cable into its manager, moves an adapter to a new outlet, seats a test tube in the centrifuge rotor, and stops a titration at a marked liquid level. Top: task setups and gripper trajectories (green). Bottom: the final alignment of the base policy (red) and ContrastFlow (green), with the final liquid level in Titration on the right, highlighting ContrastFlow ’s improved precision.",
+     "image": "details/2612.27445/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "実機タスク実行中における $\\pi_{0.5}$ のテキスト・画像間アテンション。固定俯瞰カメラ（上段）と手先カメラ（下段）の双方で、アライメント対象の微小なコネクタやコック部分に正確に注目が集まっていることが確認できます。",
+     "caption": "Figure 6 : Text-to-vision attention of the frozen $\\pi_{0.5}$ policy on the four real-world tasks, from the stationary (top) and wrist (bottom) cameras.",
+     "image": "details/2612.27445/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Conclusion",
+   "heading_ja": "まとめ：内在する注意を解き放ち、行動を視覚に繋ぎ止める",
+   "summary_ja": "本研究は、汎用方策が内在的に持っているアテンション情報を利用し、追加学習なしでテスト時に行動の視覚接地を強化するContrastFlowを提案しました。行動計画のバイアスと分散を抑えることで、シミュレーションと実機の双方で顕著な改善を実証しました。",
+   "details_ja": "本論文の核心的なメッセージは、「最新の汎用ロボット方策はどこを見るべきかをすでに知っているが、それを行動に反映しきれていない」という点にあります。\nContrastFlowは、方策が自ら生成した高アテンション領域をマスクして対比を作成するという極めてシンプルな着想により、追加の教師データや検出モデルを一切必要とせずに、行動計画のバイアス（偏り）と分散（ばらつき）を同時に引き下げることに成功しました。\n未見の物体配置による分布シフト環境から、ミリ単位の位置合わせが求められる実世界の精密作業に至るまで、多様なタスクとアーキテクチャで一貫して高い性能向上を示した本手法は、今後の基盤モデル型ロボットコントローラのテスト時推論手法として有力な標準技術になる可能性を秘めています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "VLAモデルの失敗原因の多くは「物体が見えていない」のではなく、「見えているのに学習済み事前分布に引きずられて行動が従っていない」ことにある",
+  "自分自身のアテンションを用いて注目領域をマスクし、ネガティブ参照としてフロー積分時に対比させるだけで、追加学習なしに視覚接地を大幅強化できる",
+  "対比ガイダンスは単に目標へ軌道を近づける（バイアス低減）だけでなく、ノイズ成分を相殺して行動計画のばらつき（分散）を約半減させる幾何学的効果を持つ",
+  "推論時のオーバーヘッドはカスタムカーネルや直前ステップのアテンション流用バッチ化によって最小限に抑えられ、実機リアルタイム制御に即座に組み込み可能である"
+ ],
+ "limitations_ja": [
+  "方策自身のアテンションが完全に間違っている（タスクに関係のない物体に最初から注目している）場合には、有効な対比が作れず改善が期待できない",
+  "アテンションシンクの除去において、カメラ固定位置の除外やスパイク検出など、経験的なヒューリスティクスが一部含まれている",
+  "元の観測とマスク観測の2回分のフォワードパス（バッチ化は可能だが計算量は増加）を評価するため、計算リソースに極めて厳しいエッジ環境ではGPU負荷が増加する"
+ ],
+ "keywords": [
+  "Vision-Language-Action Models",
+  "Flow Matching",
+  "Test-Time Guidance",
+  "Visual Grounding",
+  "Robotic Manipulation"
+ ],
+ "id": "2612.27445",
+ "title": "Improving Generalist Policies via Contrastive Flow at Test-Time",
+ "authors": [
+  "Dwip Dalal",
+  "Chahit Jain",
+  "Aditya Potnis",
+  "Paul Pamichev",
+  "Yanlin Chen",
+  "Svetlana Lazebnik",
+  "Unnat Jain"
+ ],
+ "date": "2026-12-18",
+ "group": "general",
+ "tags": [
+  "manipulation",
+  "control",
+  "imitation-learning"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.27445",
+ "pdf_url": "https://arxiv.org/pdf/2612.27445",
+ "summary_ja": "汎用ロボット方策の推論時適応手法ContrastFlowを提案。方策が視覚アテンションでタスク関連領域を特定しながらも行動が十分に条件付けされない現象に着目し、注目トークンをマスクした自己参照との予測速度のコントラストを増幅する。追加の学習や外部モデルなしに、未知の環境や視覚的攪乱下でのマニピュレーション成功率を大幅に向上させる。",
+ "generated": "2026-12-18",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.27445"
+}
