@@ -1,6 +1,222 @@
 {
  "entries": [
   {
+   "date": "2026-12-19",
+   "rank": 0,
+   "id": "2612.29337",
+   "group": "focus",
+   "title": "Metamorphysics: A GPU Physics Engine for Real2Sim2Real Robotics",
+   "title_ja": "Metamorphysics: Real2Sim2RealロボティクスのためのGPU物理エンジン",
+   "summary_ja": "次世代Bullet 4とTiny Differentiable Simulatorを統合したGPU物理エンジンMMPを提案。実ロボットと同期するデジタルツインを実行し、運動予測のズレからシミュレーションと現実のギャップをオンラインで特定・補正する。能動的カメラ視点選択により遮蔽下での位置姿勢誤差を大幅削減し、高精度なSim-to-Real転移と高速な方策学習基盤を提供する。",
+   "summary_en": "This paper introduces Metamorphysics (MMP), a GPU physics engine combining Bullet 4 with articulated dynamics from the Tiny Differentiable Simulator. Running a calibrated digital twin alongside a real robot, it tracks gaps between simulation and reality online. Its active camera view selection drastically cuts pose estimation errors under occlusion, providing a unified foundation for fast simulation-based training and sim-to-real transfer.",
+   "authors": [
+    "Erwin Coumans",
+    "Eric Heiden",
+    "Stan Birchfield"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation",
+    "sim-to-real",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29337",
+   "image": "figures/2026-12-19/2612.29337.jpg"
+  },
+  {
+   "date": "2026-12-19",
+   "rank": 1,
+   "id": "2612.29330",
+   "group": "focus",
+   "title": "Flow Policy Optimization with Steerable Editing",
+   "title_ja": "誘導可能編集によるフロー方策最適化",
+   "summary_ja": "マルチモーダルな行動を表現できるフロー方策をオンライン強化学習で効率的に最適化する手法SFEditを提案。単一の近接方策改善目的に基づき、高価値領域への傾斜（tilt）とサンプル編集（edit）を導出する。Wasserstein平滑化KL正則化により、修正後に達成可能な価値に応じて行動を生成・補正することで、少ない対話データと推論ステップで高精度な汎用制御方策の学習を実現する。",
+   "summary_en": "This paper presents Steerable Flow Editing (SFEdit) to efficiently optimize multimodal flow policies via online reinforcement learning. It derives both flow tilting and sample editing from a unified proximal policy-improvement objective. Using a Wasserstein-smoothed KL regularizer, it factors tilting and transport so that the flow favors actions based on post-correction value, achieving sample-efficient and robust policy learning.",
+   "authors": [
+    "Wenkai Guo",
+    "Ziwei Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29330",
+   "image": "figures/2026-12-19/2612.29330.jpg"
+  },
+  {
+   "date": "2026-12-19",
+   "rank": 2,
+   "id": "2612.29267",
+   "group": "focus",
+   "title": "MA-BPTT: Scaling Multi-Agent Reinforcement Learning with Differentiable World Models",
+   "title_ja": "MA-BPTT: 微分可能ワールドモデルを用いたマルチエージェント強化学習のスケーリング",
+   "summary_ja": "複数ロボットの協調強化学習におけるシミュレーション負荷と勾配推定ノイズに対処する手法を提案。単一エージェントの微分可能ワールドモデルを学習してチーム全体へ複製・構成し、モデルを通した時間逆伝播（BPTT）により方策を直接更新する。シミュレーションの低速化やチーム報酬下での探索ノイズを回避し、接触やエージェント数が増加する環境でも効率的な方策学習を可能にする。",
+   "summary_en": "This paper proposes MA-BPTT to scale multi-agent reinforcement learning by leveraging differentiable world models. Instead of relying on noisy rollout returns, it learns a differentiable world model for a single agent, composes it to represent the entire team, and optimizes policies via backpropagation through time (BPTT). This eliminates teammate exploration noise and simulation bottlenecks, effectively scaling training in complex multi-robot settings.",
+   "authors": [
+    "Chuye Hong",
+    "Qiayuan Liao",
+    "Koushil Sreenath"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG",
+    "cs.MA"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "multi-robot",
+    "world-model",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29267",
+   "image": "figures/2026-12-19/2612.29267.jpg"
+  },
+  {
+   "date": "2026-12-19",
+   "rank": 3,
+   "id": "2612.29333",
+   "group": "general",
+   "title": "WISP: Dexterous Manipulation Policies from Scratch via Weight Space Programming",
+   "title_ja": "WISP: 重み空間プログラミングによるゼロからの器用なマニピュレーション方策の合成",
+   "summary_ja": "VLMが小型ニューラルネットワークの構造を設計し、その重みパラメータを直接記述・反復修正するフレームワークWISPを提案。試行間において勾配計算や人間のデモ、明示的報酬関数を用いず、カメラ画像とセンサ履歴のレビューのみで方策重みを更新する。シミュレーション上の器用な手先操作タスクにおいて、各タスク32回以内の試行でPPOに匹敵する成功率を達成した。",
+   "summary_en": "This paper introduces WISP, a framework where a vision-language model designs a compact neural network and writes its weights directly from scratch. Between rollouts, the VLM reviews sensory feedback and visual traces to iteratively refine network weights without gradients, demonstrations, or reward engineering. In dexterous manipulation tasks, WISP achieves success rates competitive with PPO within just 32 rollouts per task.",
+   "authors": [
+    "Ziqian Wang",
+    "Haoyang Wu",
+    "Fan Yang",
+    "Dmitry Berenson"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "control",
+    "grasping"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29333",
+   "image": "figures/2026-12-19/2612.29333.jpg"
+  },
+  {
+   "date": "2026-12-19",
+   "rank": 4,
+   "id": "2612.29441",
+   "group": "general",
+   "title": "MEO-WM: Multi-view Efficiency-Oriented World Model for Better Zero-Shot Robotic Planning",
+   "title_ja": "MEO-WM: ゼロショットロボットプランニングに向けた多視点効率志向ワールドモデル",
+   "summary_ja": "タスク固有訓練なしに操作計画を行うため、V-JEPAに基づく多視点効率志向ワールドモデルMEO-WMを提案。計算効率の高い潜在予測アーキテクチャにより、複数カメラ視点の将来表現を一括して予測する。従来の単一視点手法で課題だった3次元知覚の精度不足や遮蔽への脆弱性を克服しつつ、推論コストを大幅に抑制してゼロショットでのロボットプランニング精度を向上させた。",
+   "summary_en": "This paper introduces MEO-WM, an action-conditioned multi-view world model based on V-JEPA designed for zero-shot robotic planning. By jointly predicting future latent representations across multiple camera views with a lightweight architecture, it mitigates occlusion and 3D perception limitations of single-view models while maintaining high computational efficiency, significantly improving manipulation planning performance.",
+   "authors": [
+    "Yiwei Lyu",
+    "Stefano Ambrogio",
+    "Ziyun Li",
+    "Anxhelo Diko",
+    "Honglak Lee",
+    "Todd C. Hollon",
+    "Chiao Liu",
+    "Barbara De Salvo",
+    "Jieyu Lin"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "planning",
+    "manipulation",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29441",
+   "image": "figures/2026-12-19/2612.29441.jpg"
+  },
+  {
+   "date": "2026-12-19",
+   "rank": 5,
+   "id": "2612.29411",
+   "group": "general",
+   "title": "What Your Policy Cannot See: Robot Data Curation via Observability Estimation",
+   "title_ja": "観測可能性推定に基づくロボット模倣学習データのキュレーション",
+   "summary_ja": "オフラインのロボット実演データにおいて方策観測に行動決定に必要な情報が含まれているかを定量化する情報理論的フレームワークFOCUSを提案。補助的な観測情報を用いて条件付き相互情報量を推定し、成功データであっても潜在する情報欠落を検出・選別する。高品質かつ完全な観測を持つデータのみを抽出することで、模倣学習における方策性能と頑健性を大幅に向上させた。",
+   "summary_en": "This paper introduces FOCUS, an information-theoretic framework to quantify observability in offline demonstration data for robot imitation learning. By estimating conditional mutual information between auxiliary observations and actions, it identifies hidden information deficiencies even within successful demonstrations. Curating datasets based on observability significantly improves policy robustness and task success.",
+   "authors": [
+    "Tian Gao",
+    "Zhengxu Yan",
+    "Anubha Mahajan",
+    "Rohan Tan Bhowmik",
+    "Joey Hejna",
+    "Dorsa Sadigh",
+    "Chelsea Finn"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "imitation-learning",
+    "dataset"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29411",
+   "image": "figures/2026-12-19/2612.29411.jpg"
+  },
+  {
+   "date": "2026-12-19",
+   "rank": 6,
+   "id": "2612.29141",
+   "group": "general",
+   "title": "Spec-WAM: Efficient World-Action Models with Feedback-Grounded Speculative Inference",
+   "title_ja": "Spec-WAM: フィードバックに基づく推測的推論による効率的なワールドアクションモデル",
+   "summary_ja": "動画生成事前学習を活用したワールドアクションモデル（WAM）の制御遅延を解消する訓練不要の推測的推論手法Spec-WAMを提案。ロボットが現在のアクションチャンクを実行している間に次の動画・行動軌道を先行生成（ドラフト）し、実際の観測が届いた段階で検証・再利用する。これにより反復的なデノイジングに伴う応答遅延を大幅に削減し、高周波な実時間制御を可能にした。",
+   "summary_en": "This paper presents Spec-WAM, a training-free speculative inference framework that mitigates response latency in world-action models (WAMs). While the robot executes its current action chunk, the model drafts the next video-action trajectory in advance, reusing verified drafts once real feedback arrives. This approach overcomes iterative denoising delays and enables responsive closed-loop control for real-time manipulation.",
+   "authors": [
+    "Siyuan Yang",
+    "Ping He",
+    "Soheil Kolouri",
+    "Zhengzhong Tu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "control",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29141",
+   "image": "figures/2026-12-19/2612.29141.jpg"
+  },
+  {
+   "date": "2026-12-19",
+   "rank": 7,
+   "id": "2612.29177",
+   "group": "general",
+   "title": "Life in Higher Dimensions",
+   "title_ja": "高次元空間における生命：空間次元数に応じた軟体生物の形態と知能の共進化",
+   "summary_ja": "空間の次元数をパラメータとして変更可能な物理シミュレータを開発し、2次元から5次元の空間で軟体生物の身体構造と運動制御知能を共進化させた研究。次元が増えるごとに歩行と転がりを同時に行う運動などの新形態が出現する一方、機能的な身体の探索難度は上昇する。実験の結果、4次元空間で進化した生物が体長比で最も速く移動し、進化にとって最適な空間次元の存在を示唆した。",
+   "summary_en": "This paper presents a physics simulator with configurable spatial dimensions to co-evolve the morphologies and neural controllers of soft organisms across 2 to 5 dimensions. While higher dimensions unlock unique locomotion modes like rolling-walking ('ralking'), finding viable bodies becomes harder. Organisms evolved in four dimensions achieved the highest body-relative speed, suggesting an optimal dimensional sweet spot for evolutionary search.",
+   "authors": [
+    "Adidev Jhunjhunwala",
+    "Jiong Lin",
+    "Judah Goldfeder",
+    "Hod Lipson"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.NE"
+   ],
+   "tags": [
+    "simulation",
+    "locomotion"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29177",
+   "image": "figures/2026-12-19/2612.29177.jpg"
+  },
+  {
    "date": "2026-12-18",
    "rank": 0,
    "id": "2612.29055",
