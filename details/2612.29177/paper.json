@@ -1,0 +1,116 @@
+{
+ "title_ja": "高次元空間における生命：空間次元数に応じた軟体生物の形態と知能の共進化",
+ "tldr_ja": "空間次元数を任意に設定できるソフトロボット物理シミュレータを構築し、2次元から5次元までの仮想生物を進化させたところ、体長あたりの移動速度が最も優れていたのは我々の住む3次元ではなく「4次元」でした。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "各空間次元（2D〜5D）における移動距離の進化曲線（左）と、獲得された代表的な個体の外観（右）です。次元が増えても歩行や移動能力がしっかりと進化し、4次元や5次元では独特な形態と運動が生まれていることが一目で分かります。",
+  "caption": "Figure 2: Walking evolves in every dimension. Left, best fitness (distance walked in 10 s) against generation; thin lines are the five seeds, bold lines their mean. Right, champions of three independent runs in each dimension, mid-stride; 4D and 5D bodies are drawn along three axes, with colour for the rest (keys).",
+  "image": "details/2612.29177/F2.jpg"
+ },
+ "overview_ja": "私たち自身を含め、地球上のあらゆる生物やこれまでの進化シミュレーションは「3次元以下」の世界で進化してきました。では、「もし空間の次元数がもっと多かったら、進化はどんな身体や歩行を生み出すのか？そもそも進化にとって最適な次元数はいくつなのか？」という問いは、誰も検証したことがありませんでした。\n\n著者らはこの壮大な問いに答えるため、空間次元数 $d$ をパラメータとして受け取り、2次元から5次元まで同じ物理法則で微分可能シミュレーションができるソフトロボット環境を開発しました。ここで外側ループで身体の形態を進化させ、内側ループでニューラルネットワークの脳を勾配降下法で学習させる「共進化フレームワーク」を実行しました。次元ごとの不公平をなくすため、セルの剛性や質量には幾何学的なスケール補正を施しています。\n\nその結果、次元が増えるほど運動の自由度が広がり、歩行と回転を同時に行う新奇な移動様式「ラルキング（ralking）」などが現れました。一方で次元が高すぎると、まともに動ける身体を探索する難易度が急上昇します。最終的に体長あたりの相対速度を比較したところ、4次元生物が3次元生物を有意に上回り（$p = 0.02$）、5次元では再び性能が低下しました。進化にとっての「ゴルディロックス・ゾーン（快適な適温帯）」は、私たちが暮らす3次元のちょうど1つ上にあることが明らかになったのです。",
+ "contributions_ja": [
+  "空間の次元数（2D〜5D）を任意に変更可能な、微分可能ソフトロボット物理シミュレータを初めて開発したこと。",
+  "次元間を公平に比較するため、幾何学的な自由度増大やセル体積変化を相殺する剛性・質量のスケーリング原理を確立したこと。",
+  "高次元（4D・5D）特有の、転がりながら同時に変形して推進する新歩容「ラルキング（ralking）」を発見したこと。",
+  "体長比の移動速度において4次元が3次元を有意に上回り、運動進化の最適次元が「4次元」であることを実験的に示したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "Methods",
+   "heading_ja": "高次元を公平に戦わせるシミュレーションと共進化の設計",
+   "summary_ja": "外側ループの形態進化と内側ループの脳の勾配学習を組み合わせ、2〜5次元のソフト生物を共進化させます。次元が上がっても公平な比較ができるよう、セルのばね剛性を半減させ密度を増やすスケーリングを導入しています。",
+   "details_ja": "### Evolution\n進化の枠組みは、形態の探索とニューラルネットの学習を組み合わせた2重ループ構造になっています。\n- **新生児（A newborn）**: 各系統はランダムな身体と未学習の脳を持つ個体から始まります。身体は頂点（質点）とそれを結ぶ筋肉（ばね）のセル集合で、脳は全次元共通で512ユニット×3層の多層パーセプトロン（MLP）です。脳は120Hzで各筋肉の目標自然長を$\\pm 40\\%$の範囲で制御します。\n- **内側ループ（学習）**: 形態は固定したまま、脳の重みを微分可能シミュレータを通じた勾配降下法（10秒間のエピソード×400回）で最適化します。単なる高周波振動に陥らないよう、急激な運動に対する躍度（ジャーク）ペナルティを設けています。\n- **外側ループ（進化）**: 30世代にわたり、身体のセル追加・削除などの変異を行い、世代ごとに最も遠くまで進んだ個体を残します。新しい形態が既存の学習済み個体に淘汰されないよう、変異回数に応じた「年齢–適応度パレート選択（Age-fitness Pareto selection）」を採用しています。\n\n### Higher dimensions\n次元数を変えても公平に比較するための工夫が凝らされています。\n- **単一セルと空間**: 各次元の最も単純な単体（2Dは三角形、3Dは四面体、4D・5Dはその拡張）を基本セルとし、重力は常に追加された最後の軸に作用します。床は2Dなら線、3Dなら平面、4Dなら3次元超平面となります。\n- **次元による補正**: 次元が増えるとノードあたりの筋肉数が急増し、放置すると硬くなりすぎます。そのため次元が1つ上がるごとに筋肉の剛性を半減（$s_d$）させました。また高次元ほど単位セルの体積が小さく軽くなるため、密度を引き上げて同セル数ならほぼ同重量になるよう質量補正を施しました。\n- **評価指標**: 移動速度 $v$ を進行方向の体長 $L$ で割った相対速度 $v/L$（体長/秒）と、無次元数のフルード数 $\\mathrm{Fr}_L = v^2/(gL)$ を用いてサイズの影響を正規化して比較します。\n\n### Ralking\n4次元・5次元のチャンピオン個体を観察したところ、転がり（roll）と歩行（walk）が融合した「ラルキング（ralking）」と呼ばれる全く新しい歩容が自発的に出現しました。単なる剛体の転がりとは異なり、身体を能動的に地面に押し付けて変形させながら回転し、推進力の半分以上を変形から得ています。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "各次元におけるセルの幾何構造、状態表現、および公平な比較のためのスケーリング則です。筋肉剛性の半減（d上）と密度の引き上げ（d下）により、次元が異なっても同セル数ならほぼ同等の剛性と質量が保たれる仕組みが示されています。",
+     "caption": "Figure 6: A body in any number of dimensions. a , The cell of each dimension (solid, the 3D part; dotted, edges to the corners in the higher dimensions), every node’s position and velocity (bold and shaded, the axis each dimension adds, which is the axis gravity acts along: $y$ , $z$ , $w$ , $v$ ), and the ground: a line, a plane, a 3D hyperplane or a 4D hyperplane. b , Settings shared by all runs. c – e , For a body of 120 cells: more muscles per cell, and less mass per cell (at equal density), because each cell holds less material in a higher dimension ( c ); the two rules ( d ); and what they hold level ( e ), relative to 2D.",
+     "image": "details/2612.29177/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Implementation",
+   "heading_ja": "微分可能物理エンジンを支える高次元ソフトロボティクス実装",
+   "summary_ja": "Taichiとその自動微分機能（DiffTaichi）を用いて、任意の次元数 $d$ で動作する微分可能シミュレータを実装しました。接触や自己交差の回避、エネルギー保存などの物理的妥当性も厳密に検証されています。",
+   "details_ja": "### The simulator\nシミュレータは、位置と速度を行列の列（軸数）として抽象化しており、2〜5次元を全く同一のコードベースで実行します。\n- **構成要素**: 各質点間は弾性材料（反転しても破綻しない安定化ネオ・フックアン材料）と、脳によって自然長が制御されるダンパー付きばね筋肉で満たされています。\n- **接触と自己干渉**: 地面との接触にはペナルティ法を用い、摩擦係数は $\\mu = 1.5$ の静止摩擦モデルを適用しています。身体同士の重なり（自己貫通）は、IPC（Incremental Potential Contact）に基づくバリア関数で抑制しています。\n- **微分と最適化**: タイムステップ $\\Delta t = 1/1{,}440$ sで半陰解法オイラー法により状態を更新し、10秒のロールアウト全体の移動距離から脳の全重みに対する勾配をDiffTaichiで逆伝播します。\n- **計算コストと検証**: 静止したブロックの落下試験ではエネルギー保存が約1%の誤差に収まることを確認しています。20回のメインラン全体で約30,000体の生物が学習され、1GPUで2日弱（2D）から、2GPUで8〜12日（5D）の膨大な計算時間を費やしました。",
+   "figures": []
+  },
+  {
+   "heading": "Supplementary Information",
+   "heading_ja": "付録：高次元の可視化手法、アブレーション、そして統計的検証",
+   "summary_ja": "4D・5Dの身体を3D空間へ射影・スライスして視覚化する手法を確立しました。また、ラルキングを禁止するペナルティ実験や統計検定により、4次元における優位性と高次元での探索困難性を多角的に証明しています。",
+   "details_ja": "### S2–S3. 物理検証と高次元ボディの可視化\n高次元の生物を人間が直感的に理解できるよう、2つの可視化アプローチを使い分けています。\n- **軸の省略（Dropped axes）**: 余分な次元を「色」として表現し、残りの3軸で立体表示します。重力と床の接触関係を保つため、鉛直軸は常に残す設定が最適でした。\n- **スライス切断（Cuts）**: 特定の軸の座標を固定して断面を切り出します。4次元生物のスライスは通常の3次元立体となり、内部の肉付きや空洞の有無が正確に把握できます。\n\n### S13. ラルキングと移動性（Mobility）の分析\n- **ラルキングの威力**: 5次元のチャンピオンは全個体がラルキングを獲得しました。一方、回転にペナルティを与えて歩行のみを強制した比較実験（Rolling-penalised runs）でも、生物は移動可能でしたが速度は約25%低下しました。脳の表現力不足ではなく、高次元環境ではラルキングが純粋に優れた局所最適解であることが分かります。\n- **探索の壁（移動性の低下）**: フルード数 $\\mathrm{Fr}_L \\ge 0.16$ を満たす「自力移動可能な個体」の割合は、2D・3Dでは新生児でも多数存在するのに対し、5Dでは新生児1,980体中なんと0体でした。自由度が爆発する高次元では、ランダムな形態から偶然動ける身体を見つけること自体が極めて困難になります。\n\n### S14. 統計的有意性の検証\nメインラン（各次元5シード）と回転ペナルティラン（各3シード）の計16ランを合わせた層別置換検定において、体長あたりの相対速度は4次元が3次元を有意に上回ることが示されました（$p = 0.019$）。3次元生物と比べて4次元生物はやや小ぶり（短く）まとまる傾向がありますが、その体格に対して圧倒的に素早く移動できることが実証されています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "高次元の幾何形状を理解するための「スライス切断」の概念図です。球体を切断すると円が現れるのと同様に、4次元超球を切断すると3次元球体（上段）、進化した4次元・5次元生物を切断すると複雑な3次元の肉質断面（下段）が現れる様子を示しています。",
+     "caption": "Figure 3: Seeing higher dimensions by slicing. Each row cuts a body at four values of one axis. A sphere leaves circles, a four-dimensional hypersphere leaves spheres, a five-dimensional hypersphere leaves four-dimensional hyperspheres. In the 5D rows the uncut body uses red for $y$ and blue for $z$ ; a cut along $y$ leaves $z$ only, shown in the colours of the 4D rows, with its own colour bar.",
+     "image": "details/2612.29177/F3.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "全20本のメインラン（上）および12本の回転ペナルティラン（下）で進化した歴代チャンピオンの一覧です。次元が上がるにつれて形態がコンパクトになり、4Dや5Dでは回転運動を伴う「†」印の個体（ラルカー）が多数を占めることが分かります。",
+     "caption": "Supplementary Fig. 1: Every champion. The best organism of each main run (top) and each rolling-penalised run (bottom, under the main run of the same seed); columns, seeds. Each is drawn at its greatest length along travel, touching the floor; bodies in a row share one scale (bar, 1 m). Numbers, relative speed; †, ralks .",
+     "image": "details/2612.29177/F7.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "各次元の物理シミュレータの健全性を確認する落下テスト（a）と、そのエネルギー収支（b・c）です。重力、床との衝突、減衰などを考慮したトータルエネルギーが約1%以内で保存されており、高次元でも物理が正しく計算されていることを保証しています。",
+     "caption": "Supplementary Fig. 2: Physics check in every dimension. a , A block, muscles off, dropped from 1 m; 4D and 5D, hidden axes as colour. b , Its energy over time, stacked: motion of the centre, rotation, other motion, height, elastic, and energy removed by the floor, friction, drag and damping; line, energy at the start. c , The same for the block set spinning on the floor.",
+     "image": "details/2612.29177/F8.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "ラルキング（回転歩行）を行う4D生物（a・b）および5D生物（c・d）の時間発展です。余剰次元を色として描画することで（b・c）、身体が自らねじれ、変形しながら連続して前転していく様子が捉えられています。",
+     "caption": "Supplementary Fig. 4: Dropping dimensions. A rolling 4D organism ( a , b ) and 5D organism ( c , d ), evenly spaced along X. A struck letter is a dropped axis; an underlined one is dropped and shown as colour. In b , W is dropped and Z is up the page. Dark cells, one fixed patch, show the turn.",
+     "image": "details/2612.29177/F10.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "次元が1つ増えるだけで、移動の選択肢（回転と変形が融合した新歩容など）が劇的に拡張される。",
+  "体長あたりの推進性能において、進化の最適解（ゴルディロックス・ゾーン）は我々の住む3次元ではなく「4次元」に存在する。",
+  "ただし5次元以上になると、自由度の爆発によって「動ける身体」を初期探索で見つける難易度が急激に跳ね上がる。",
+  "微分可能シミュレーションと年齢ベースの進化計算を組み合わせることで、高次元や異次元の形態探索も実現できる。"
+ ],
+ "limitations_ja": [
+  "高次元の膨大な計算負荷のため、試行できたシード数が各次元3〜5本、世代数も30世代と探索の深さに制約がある。",
+  "評価指標として用いた相対速度（体長/秒）は、高次元ほど身体が幾何学的に短くなりやすい（$N^{1/d}$ に比例）という形態的特徴に大きく依存している側面がある。",
+  "自己交差を完全に防ぐコンタクトモデルの計算が4D/5Dでは非常に弱く、わずかな自己重複が残る近似を用いている。"
+ ],
+ "keywords": [
+  "Higher Dimensions",
+  "Soft Robotics",
+  "Evolutionary Robotics",
+  "Differentiable Simulation",
+  "Morphology Evolution",
+  "Locomotion"
+ ],
+ "id": "2612.29177",
+ "title": "Life in Higher Dimensions",
+ "authors": [
+  "Adidev Jhunjhunwala",
+  "Jiong Lin",
+  "Judah Goldfeder",
+  "Hod Lipson"
+ ],
+ "date": "2026-12-19",
+ "group": "general",
+ "tags": [
+  "simulation",
+  "locomotion"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.NE"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.29177",
+ "pdf_url": "https://arxiv.org/pdf/2612.29177",
+ "summary_ja": "空間の次元数をパラメータとして変更可能な物理シミュレータを開発し、2次元から5次元の空間で軟体生物の身体構造と運動制御知能を共進化させた研究。次元が増えるごとに歩行と転がりを同時に行う運動などの新形態が出現する一方、機能的な身体の探索難度は上昇する。実験の結果、4次元空間で進化した生物が体長比で最も速く移動し、進化にとって最適な空間次元の存在を示唆した。",
+ "generated": "2026-12-19",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.29177"
+}
