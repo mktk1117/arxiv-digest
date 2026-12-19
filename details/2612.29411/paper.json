@@ -1,0 +1,148 @@
+{
+ "title_ja": "観測可能性推定に基づくロボット模倣学習データのキュレーション",
+ "tldr_ja": "人間の遠隔操作デモの中にある「カメラに映っていない情報に頼った行動」を、追加カメラや過去画像を用いた条件付き相互情報量で検出し、有害なデータを賢く間引く手法「FOCUS」を提案しました。上位60%のデータに絞って模倣学習を行うだけで、実機とシミュレーションのタスク成功率が平均20.5ポイントも向上します。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "ツール挿入タスクにおける可観測性の問題とFOCUSの概要です。(a) カメラ視点で挿入部が隠れていると、ほぼ同じ画像なのに逆方向へ修正する矛盾した行動がデモに含まれてしまいます。(b) 目標が映っていれば行動の理由が説明できますが、隠れていると曖昧になります。(c) FOCUSは可観測性スコアによってデモを選別し、観測から行動が説明できるデータだけでポリシーを学習させます。",
+  "caption": "Figure 1: Observability in tool insertion. (a) When the insertion region is occluded in the policy’s views, two human demonstrations can pair similar observations with opposite corrections. (b) In a different pair of demonstrations, seeing the target helps explain the correction, while occlusion leaves it ambiguous. (c) FOCUS ranks demonstrations by observability and trains the policy on the highest-scoring ones.",
+  "image": "details/2612.29411/F1.jpg"
+ },
+ "overview_ja": "ロボットの模倣学習（人間のデモを見て真似る学習）では、データセットの規模が拡大していますが、データを増やせば性能が上がるとは限りません。特に深刻なのが「人間の操作者は手元の状況が分かっているのに、ロボットのカメラ視点からは決定的な情報が隠れている（遮蔽されている）」というケースです。例えば工具の差し込み時、目標の穴が隠れていると、見た目はほぼ同じ画像なのに「左に動かす」「右に動かす」という真逆の指示が混ざり、ポリシーが混乱してしまいます。\n\nそこで著者らは、観測画像が適切な行動を決定するために必要な情報を含んでいる度合いを「可観測性（Observability）」と定義しました。着想の肝はシンプルで、「もし追加の補助カメラや過去の画像を与えたときに、行動の予測分布が大きく変化するなら、現在のカメラ画像には行動に必要な情報が欠けているはずだ」という情報理論の考え方（条件付き相互情報量）です。\n\nこの着想を「FOCUS」というフレームワークに落とし込み、追加カメラを使う「FOCUS-extra」と、同一カメラの少し前の過去画像を使う「FOCUS-history」の2種類を実装しました。実機4種類・シミュレーション2種類の計6タスクで評価したところ、人間による可観測性の判断と高い一致を示しました。さらに、FOCUSで上位60%のデモに絞って基盤モデル $\\pi_{0.5}$ を微調整したところ、全データで学習した場合と比べてタスク成功率が平均20.5ポイントも向上し、不要なデータを間引くことの劇的な効果が実証されました。",
+ "contributions_ja": [
+  "ロボットのデモ選別において、行動のばらつきと「観測情報の不足（可観測性の欠如）」を明確に切り分ける情報理論的基準を初めて導入したこと。",
+  "追加カメラ視点（FOCUS-extra）や過去フレーム（FOCUS-history）を補助観測として使い、条件付き相互情報量（CMI）を行動分布のKLダイバージェンスとして推定する軽量な選別アルゴリズムを構築したこと。",
+  "シミュレーション2種および実機ロボット4種の精密マニピュレーション課題において、全データの60%に絞るだけでポリシーの成功率を平均20.5ポイント向上させ、既存のデータ選別手法を上回ることを実証したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜデモを増やすだけでは失敗するのか：隠れた「見えなさ」の罠",
+   "summary_ja": "大規模な模倣学習データには、人間の操作者がカメラ外の情報を使って操作した「不十分な可観測性」の軌道が多く混ざっています。これが同一の観測から相反する行動指令を生み、特に精密タスクで致命的な曖昧さをもたらします。本論文は、補助観測が与える追加情報量を測ることでこの問題を解決する新手法「FOCUS」を提案します。",
+   "details_ja": "近年のロボットポリシー学習では、多様な環境や操作者から収集された大規模データセットが使われるようになりました。しかし、データをただ増やすだけでは下流ポリシーの性能向上は保証されません。\n\nその根本的な原因の一つが「可観測性（Observability）」の欠如です。例えばツールの挿入作業では、目標の穴に対して左右どちらにズレているかによって、逆方向への修正動作が必要になります。もし挿入部がロボット自身のグリッパなどで遮蔽されていたり、カメラの画角外に出ていたりすると、ロボットにとっては「全く同じ見た目なのに、ある時は左へ、ある時は右へ動く」という矛盾した教師データになってしまいます。人間の遠隔操作者はカメラ外の鳥瞰視野や別の感覚を頼りに動かしているため、記録された観測画像だけでは説明がつかない行動が生じてしまうのです。\n\n従来のデータ選別手法は、タスクの進捗度や行動の多様性、行動の予測難易度（エントロピー）などを基準にしていました。しかし、行動の予測難易度が高い原因には「操作者の気まぐれによるばらつき」と「必要な視覚情報の欠落」の両方があり、これらを区別できませんでした。\n\nそこで著者らは、情報理論に基づく選別フレームワーク「FOCUS（Framework for Observability-based Curation and Scoring）」を提案します。アイデアの要は、「補助的な観測 $O_{\\mathrm{aux}}$ を与えたときに、現在のポリシー観測 $O$ よりもデモの行動 $A$ についてどれだけ多くの情報が明らかになるか」を条件付き相互情報量（CMI）で定量化することです。補助観測として別アングルの追加カメラを使う「FOCUS-extra」と、同一カメラの過去画像を使う「FOCUS-history」の2通りを用意し、これによってスコアリングされた低品質なデモを丸ごと除外します。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "ツール挿入タスクにおける可観測性の問題点です。(a) 挿入領域が隠れていると、見た目はほぼ同じ観測に対して真逆の修正行動がペアになってしまいます。(b) 目標が見えていれば行動の理由が明確になりますが、遮蔽されていると曖昧性が残ります。(c) FOCUSは可観測性スコアによってデモをランク付けし、上位の軌道のみを残して学習します。",
+     "caption": "Figure 1: Observability in tool insertion. (a) When the insertion region is occluded in the policy’s views, two human demonstrations can pair similar observations with opposite corrections. (b) In a different pair of demonstrations, seeing the target helps explain the correction, while occlusion leaves it ambiguous. (c) FOCUS ranks demonstrations by observability and trains the policy on the highest-scoring ones.",
+     "image": "details/2612.29411/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "先行研究との違い：行動の多様性と「情報の欠落」をどう切り分けるか",
+   "summary_ja": "ロボットデータの選別手法はこれまでにも多様性や影響度を評価するものが提案されてきましたが、視覚情報の欠落を直接測るものはありませんでした。また、部分観測問題への対処法として記憶モデルや能動視覚がありますが、FOCUSはオフラインデータの選別に特化することでポリシー構造を変えずに問題を解決します。",
+   "details_ja": "### ロボットデータの選別（Data Curation）\n模倣学習においてデモの品質は極めて重要です。既存の選別手法は、人間の好み、行動の一貫性、タスクの進捗度、軌道の滑らかさ、行動の多様性やカバレッジなどを評価してきました。また、検証損失や報酬への影響度を推定する手法（QoQやCUPIDなど）や、状態行動の相互情報量を使って「多様でありながら予測可能な行動」を好むDemInfも登場しています。しかし、観測が与えられたときの行動の不確実性は、操作者のマルチモーダルな行動（やり方のバリエーション）やノイズによっても生じるため、予測可能性の指標だけでは「情報が足りないのか、単に操作者が自由気ままに動いたのか」を区別できません。FOCUSは補助観測を導入することで、まさに「ポリシー入力に欠けている情報」をピンポイントで炙り出します。\n\n### ロボット学習における部分観測性（Partial Observability）\nロボットが完全な環境状態を知ることができない部分観測マルコフ決定プロセス（POMDP）の状況では、これまでにも教師・生徒学習で特権情報を蒸留したり、能動的に視点を動かす能動知覚（Active Perception）、過去の履歴を記憶するRNNやトランスフォーマーが使われてきました。しかし、過去履歴に依存する模倣学習は、時間的な相関を過剰に学習して「前の行動をただ繰り返す」といったショートカット問題（慣性バイアス）を起こしがちです。FOCUSの大きな利点は、過去画像を利用するFOCUS-historyであっても、それは「オフラインでのデータ選別時」にしか使わない点です。下流のポリシーの入力や構造は一切変えずに済むため、推論時の計算コストやショートカット学習のリスクを増やしません。",
+   "figures": []
+  },
+  {
+   "heading": "3 Preliminaries",
+   "heading_ja": "問題の定式化：軌道単位でのデータ選別と行動予測",
+   "summary_ja": "本研究では、固定された人間のデモデータセットから軌道単位でスコア付けを行い、上位の一定割合を抽出して行動クローニングを行います。ポリシーは行動チャンクを予測する最新のVLAモデルを想定していますが、選別スコアはステップごとの観測と行動から算出します。",
+   "details_ja": "### 3.1 デモンストレーションからの模倣学習\nロボットのデモデータセットを $\\mathcal{D}=\\{\\tau_i\\}_{i=1}^{N}$ と表します。各軌道 $\\tau_i$ は、時系列の観測 $o_{i,t}$ と行動 $a_{i,t}$ のペアで構成されます。行動クローニング（Behavioral Cloning; BC）では、ポリシー $\\pi_\\theta$ が観測から将来の行動チャンク（長さ $H$ の行動系列）を予測するように学習します。最新のロボットポリシーは行動チャンクを出力しますが、FOCUSは個々のステップ $(o_t, a_t)$ の情報量を基にスコアリングを行います。\n\n### 3.2 デモデータの選別（キュレーション）\nデータ選別の目的は、各軌道にスカラーのスコア $S(\\tau)$ を割り当て、品質の高い軌道を厳選することです。全軌道をスコア順に並べ、指定した保持率（retention ratio）$\\rho \\in (0, 1]$ に応じて上位 $K_\\rho = \\operatorname{round}(\\rho N)$ 本の軌道を抽出します。下流ポリシーはこの厳選されたサブセットのみを使って学習されます。このスコアリングとフィルタリングは完全にオフラインで完結し、実機やシミュレータでの追加のオンライン試行は一切必要ありません。",
+   "figures": []
+  },
+  {
+   "heading": "4 FOCUS",
+   "heading_ja": "FOCUSの仕組み：補助観測で見抜く「見えなさ」の情報理論",
+   "summary_ja": "観測に行動決定の情報が含まれていれば、補助観測を追加しても行動分布は変わりません。FOCUSはこの性質を利用し、補助観測を加えた行動分布と元の行動分布のカルバック・ライブラー（KL）ダイバージェンスの小ささ（負のKL）を可観測性スコアとして定義し、軌道平均でデモを選別します。",
+   "details_ja": "### 4.1 補助情報を用いた可観測性の推定\nポリシーの観測 $O$ が行動 $A$ を決定するのに十分な情報を含んでいれば、追加の補助観測 $O_{\\mathrm{aux}}$ を与えても行動分布は変わらないはずです。つまり $p(A \\mid O, O_{\\mathrm{aux}}) = p(A \\mid O)$ が成り立ちます。もし情報が欠けていれば、補助観測を与えることで行動の不確実性が減り、分布が大きく変化します。\n\nこの変化の度合いは、2つの条件付き行動分布の期待カルバック・ライブラー（KL）ダイバージェンスで測ることができます。これは情報理論における「条件付き相互情報量（CMI）」$I(A; O_{\\mathrm{aux}} \\mid O)$ そのものです。CMIが大きいほど「現在の観測 $O$ には欠けているが、補助観測 $O_{\\mathrm{aux}}$ には含まれている行動関連情報が多い」ことを意味します。そこで、各タイムステップの可観測性スコア $s_t$ を、負のKLダイバージェンスとして定義します：\n$$s_t = - D_{\\mathrm{KL}}(q(A \\mid O=o_t, O_{\\mathrm{aux}}=o_{\\mathrm{aux},t}) \\parallel q(A \\mid O=o_t))$$\n分布の変化が小さい（余分な情報が必要ない）ほど、スコアは高くなります。\n\n### 4.2 補助情報の2つのバリエーション\n- **FOCUS-extra**: 同時刻 $t$ に撮影された、ポリシー入力には含まれない別の固定外付けカメラの画像 $E$ を $O_{\\mathrm{aux}}$ とします。例えば、手元カメラで隠れた目標が斜めからのカメラで見える場合、その追加視点が行動予測を助けるならスコアは下がります。\n- **FOCUS-history**: 追加カメラを使わず、ポリシー自身のカメラで $k$ ステップ前（実験では40ステップ前）に撮影された画像 $O_{\\mathrm{hist}}$ を $O_{\\mathrm{aux}}$ とします。把持の直前には見えていた目標の位置や、静止画では分からない物体の動きの情報を過去フレームから補うことができます。\n\n### 4.3 軌道単位のフィルタリングと実装の詳細\nステップごとのスコアを個別に間引くのではなく、軌道全体で平均した $S(\\tau_i)$ を用いて軌道単位でフィルタリングします。理由は、ステップごとの推定ノイズを防ぐことと、ある瞬間に「見えない状態」に陥った原因はその手前の動作にあるため、悪い挙動を生み出した軌道そのものを排除するためです。\n\n実装面では、2つの密度推定モデル $q_{\\mathrm{base}}$ と $q_{\\mathrm{aug}}$ を訓練します。どちらもResNet-18画像エンコーダと2層MLPから構成され、行動の5混合ガウスモデル（GMM）を出力します。$q_{\\mathrm{base}}$ は手先カメラ・外付けカメラ・関節状態を入力とし、$q_{\\mathrm{aug}}$ にはさらに補助画像を1枚追加します。KLダイバージェンスは $q_{\\mathrm{aug}}$ からの1,024個のモンテカルロサンプリングによって高速に近似計算されます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "FOCUSの全体フレームワークです。補助観測 $O_{\\mathrm{aux}}$ として追加カメラや過去画像を用い、負のKLダイバージェンスをスコアとします。(a) 目標がはっきり見えている場合、補助視点を加えても行動分布はほとんど変化しないため、高いスコアがついて保持されます。(b) 目標が遮蔽されている場合、補助視点によって行動分布が大きく変化するため、低いスコアがついてフィルタリング（除外）されます。",
+     "caption": "Figure 2: Overview of FOCUS. The auxiliary observation $O_{\\mathrm{aux}}$ can be an extra camera view (shown) or an earlier observation from the same trajectory. FOCUS scores each transition by the negative KL divergence from $q(A\\mid O,O_{\\mathrm{aux}})$ to $q(A\\mid O)$ . (a) In this example, the cup opening is visible, so the extra view barely changes the action distribution, yielding a high score. (b) The extra view reveals the obscured opening and substantially changes the distribution, yielding a low score. We average scores over each trajectory and filter out the lowest-scoring trajectories.",
+     "image": "details/2612.29411/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Experiments",
+   "heading_ja": "実験結果：60%のデータで学習した方が成功率が20.5%も跳ね上がる",
+   "summary_ja": "シミュレーション2種・実機4種のタスクで検証を行いました。FOCUSによるスコアは人間の可観測性判定と強く一致し、上位60%のデータに絞ってVLAモデル（$\\pi_{0.5}$）をファインチューニングしたところ、全データ学習に比べてタスク成功率が平均20.5ポイント向上しました。",
+   "details_ja": "### 5.1 実験設定とタスク\nシミュレーション2種（針の糸通し「Thread Needle」、フォーク挿入「Insert Fork」）および実機Franka Pandaを用いたDROID環境での4種（ペン立て「Place Pen in Cup」、マグカップ掛け「Hang Cup」、ツールスタンド挿入「Insert Tool into Holder」、LANケーブル挿入「Plug in Ethernet Cable」）の計6タスクで評価しました。各タスクには、目標位置が明確に見えている「完全可観測」なデモと、手先や物体で目標が隠れている「部分観測」なデモが混在しています。\n\nポリシーにはOpenPIの事前学習済みVision-Language-Actionモデル $\\pi_{0.5}$（PaliGemmaベース）を採用し、LoRAでファインチューニングしました。比較対象として、全データ学習、同数間引くランダム抽出、先行研究のDemInf、シミュレーションではQoQを用いています。\n\n### 5.2 部分観測デモの検出性能（Q1）\nFOCUSの両バリアントは、人間がラベル付けした「部分観測デモ」を一貫して低スコアと判定し、優先的に除外しました。保持率60%のとき、全6タスクにおいてランダム抽出やDemInfよりも圧倒的に高い割合で完全可観測デモを残すことができました。特にInsert Forkでは、スロット穴が見えているデモをほぼ100%残した一方、DemInfは逆に穴が見えているデモを捨ててしまう現象が見られました。状態行動の依存関係が強くても、アライメントの視覚情報が欠けていることを見抜けない既存手法の弱点が浮き彫りになりました。\n\n### 5.3 下流タスクの成功率向上（Q2）\n保持率60%において、FOCUS-extraは17.2ポイント、FOCUS-historyは23.8ポイント、平均して20.5ポイントも全データ学習から成功率を向上させました。DemInfやQoQに対しても全てのタスクで上回りました。同じデータ数に減らしたランダム抽出では逆に性能が低下しているため、この成功率向上は単なるデータ削減ではなく「質の悪いデモを的確に間引いたこと」によるものです。特にLANケーブル挿入など精密な修正が必要なタスクで顕著な改善が見られました。\n\n### 5.4 スコアが捉えている現象と補助観測の比較（Q3, Q4）\n時系列でのスコア推移を見ると、ツール把持の瞬間など一時的に物体が隠れる場面では両デモともスコアが落ちますが、その後の「穴に位置合わせをする決定的なフェーズ」で見えなくなっているデモだけが極端にスコアを落とし続けていました。FOCUSがタスクの本質的なアライメント時の情報欠落を捉えている証拠です。\n\nまた、追加カメラ（FOCUS-extra）と過去画像（FOCUS-history）の比較では、LANケーブル挿入において過去画像が優れていました。追加カメラでも端子の細部までは見えにくい一方、過去画像との比較によって「いま接近中なのか、それとも修正動作中なのか」という動きの文脈が明確になり、より正確に曖昧性を見抜けたためです。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "評価に使用した6つのタスクと可観測性の注釈例です。各タスクについて、ポリシーの外付けカメラ（左）と手先カメラ（右）の視点を示しています。オレンジ色の枠と文字は、手先カメラなどで隠れてしまっている重要な手掛かりを示しています。",
+     "caption": "Figure 3: Tasks and observability annotations. For each task, we show the policy’s exterior (left) and wrist (right) views at the same interaction phase in two demonstrations. Colored outlines indicate target visibility in each view. Orange text identifies the cue missing from the wrist view. We label each demonstration as fully or partially observable based on whether the two views together reveal enough information to infer the demonstrated action. Appendix Fig. 6 also shows the auxiliary camera view.",
+     "image": "details/2612.29411/F3.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "ツールホルダー挿入タスクにおける、タイムステップごとの可観測性スコアの推移です。把持（Grasping）の瞬間はどちらのデモもスコアが低下しますが、位置合わせ（Alignment）の段階で穴が見えなくなっているデモ（オレンジ破線）のみスコアがさらに落ち込みます。",
+     "caption": "Figure 5: Timestep-level observability. Negative KL scores are normalized to $[0,1]$ for display.",
+     "image": "details/2612.29411/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Conclusions",
+   "heading_ja": "まとめと今後の展望：マルチモーダルな可観測性へ",
+   "summary_ja": "FOCUSは、デモデータ内の「観測情報の欠落」を条件付き相互情報量によって自動検出し、効果的にフィルタリングする手法を確立しました。この考え方は、同じデモでもロボットのセンサ構成によって価値が変わることを示唆しており、今後は触覚や音響情報など他のモダリティへの拡張も期待されます。",
+   "details_ja": "本研究では、ポリシーの入力観測から行動の根拠が読み取れないデモを検出・選別するフレームワーク「FOCUS」を提案しました。追加カメラや40ステップ前の画像を用いることで、ポリシーの入力に欠けている情報を顕在化させ、下流の模倣学習性能を大幅に引き上げられることを示しました。\n\n著者らが認めている主な限界として、**「現在の観測と補助観測の両方から決定的な情報が隠れている場合、検出できない」**という点が挙げられます。例えば、マグカップ掛けタスクでカップとフックが同色で見分けがつかなかったり、両方のカメラで完全に死角に入ってしまっている場合、モデル間のKLダイバージェンスが小さくなり、見落とされてしまいます。\n\n今後の展望として、このCMIに基づくスコアリングを触覚や音響などのマルチモーダル情報へ拡張することが挙げられています。例えば、滑りが発生したことを示す触覚フィードバックや、カチッとはまったことを示す接触音などを補助情報として用いることで、視覚だけでは判断できない曖昧なデモも選別できるようになると期待されます。同じデモであっても、ロボットの装備（カメラ位置やセンサ）によって「良質なデータ」にも「有害なデータ」にもなり得るという視点は、今後のロボットデータセット構築において重要な示唆を与えています。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix A Appendix",
+   "heading_ja": "付録：実験の詳細設定と追加カメラ視点",
+   "summary_ja": "付録では、密度モデルの学習ハイパーパラメータ、ポリシー学習レシピ（Flow Matching・LoRA設定）、およびFOCUS-extraで使用した追加カメラの具体的な画角設定について詳述されています。",
+   "details_ja": "### A.1 実験の詳細設定\n- **データセット規模**: Thread Needle（400本）、Insert Fork（300本）、Place Pen in Cup（60本）、Hang Cup（96本）、Insert Tool into Holder（119本）、Plug in Ethernet Cable（85本）のデモを使用しました。\n- **密度推定モデル**: ベースライン観測 $O$ には手先カメラおよびベース外付けカメラのRGB画像、関節位置・速度、グリッパ位置が含まれます。FOCUS-extraでは追加の外付けカメラ $E$ を、FOCUS-historyでは40ステップ前のポリシーカメラ画像を1枚追加します。Adamオプティマイザ（学習率 $10^{-4}$、バッチサイズ128）で負の対数尤度を最小化するように学習しました。\n- **ポリシー学習設定**: OpenPI $\\pi_{0.5}$ のPaliGemmaバックボーンとAction Expertにそれぞれランク16と32のLoRAアダプタを適用しました。解像度 $224 \\times 224$ の画像を入力とし、16ステップの行動チャンクを出力します。Flow Matching模倣目的関数をAdamWで20,000ステップ（バッチサイズ32）更新しました。\n\n### A.2 比較手法とデータ保持率の設定\nデータ選別の保持率 $\\rho$ として 40%、60%、80% を検証しました。保持率を固定して比較することで、データセットサイズの違いによる影響を排除し、「どの軌道を選んだか」という純粋なキュレーションの質を評価しています。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "付録に掲載された、各タスクにおける補助追加カメラの視点例です。通常の外付け・手先カメラ（ポリシー入力）では目標が隠れてしまっているデモ（Partially observable）でも、FOCUS-extraで用いる追加カメラ（Auxiliary Extra cam.）からは目標がしっかりと捉えられていることが確認できます。",
+     "caption": "Figure 6: Tasks with the auxiliary extra-camera view. Each row shows a fully and a partially observable demonstration of one task at the same interaction phase in the policy’s exterior and wrist views, followed by the auxiliary extra camera for the partially observable demonstration. Outlines mark whether the task-critical target is in each view. The extra camera, used only by FOCUS-extra for scoring, still shows the target when the policy views miss it.",
+     "image": "details/2612.29411/F6.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「見た目が同じなのに操作が逆」という矛盾したデモは、ポリシー学習にとって毒になる。データを闇雲に増やすより、観測から行動が説明できないデモを間引く方がはるかに効く。",
+  "行動の不確実性をただ測るだけでは「操作者のばらつき」と「視覚の死角」を区別できない。追加カメラや過去画像を与えたときの「行動分布の変化量（条件付き相互情報量）」を見るのが極めて有効な解決策になる。",
+  "特別な追加ハードウェアがなくても、同一カメラの「少し前の過去フレーム」を補助観測として使うだけで、死角に入る前の位置情報や速度の文脈を反映した高精度なデータ選別が可能である。",
+  "デモデータの価値は絶対的なものではなく、「そのポリシーのカメラ配置から見て行動が説明可能か（可観測か）」というハードウェアとの相対関係で決まる。"
+ ],
+ "limitations_ja": [
+  "ポリシーのカメラと補助観測（追加カメラや過去画像）の「両方」にとって死角になっている情報は検出できず、誤って高スコアをつけてしまう可能性がある。",
+  "補助観測として過去画像を用いる場合、時間差（本研究では40ステップ）のハイパーパラメータ調整が必要であり、タスクの実行速度に依存する。",
+  "現時点ではオフラインの視覚情報と関節状態のみを対象としており、接触力や触覚、音響といった非視覚的な特権情報に依存した操作の選別には直接適用できない。"
+ ],
+ "keywords": [
+  "Imitation Learning",
+  "Data Curation",
+  "Partial Observability",
+  "Conditional Mutual Information",
+  "Vision-Language-Action Models",
+  "Robot Manipulation"
+ ],
+ "id": "2612.29411",
+ "title": "What Your Policy Cannot See: Robot Data Curation via Observability Estimation",
+ "authors": [
+  "Tian Gao",
+  "Zhengxu Yan",
+  "Anubha Mahajan",
+  "Rohan Tan Bhowmik",
+  "Joey Hejna",
+  "Dorsa Sadigh",
+  "Chelsea Finn"
+ ],
+ "date": "2026-12-19",
+ "group": "general",
+ "tags": [
+  "imitation-learning",
+  "dataset"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.29411",
+ "pdf_url": "https://arxiv.org/pdf/2612.29411",
+ "summary_ja": "オフラインのロボット実演データにおいて方策観測に行動決定に必要な情報が含まれているかを定量化する情報理論的フレームワークFOCUSを提案。補助的な観測情報を用いて条件付き相互情報量を推定し、成功データであっても潜在する情報欠落を検出・選別する。高品質かつ完全な観測を持つデータのみを抽出することで、模倣学習における方策性能と頑健性を大幅に向上させた。",
+ "generated": "2026-12-19",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.29411"
+}
