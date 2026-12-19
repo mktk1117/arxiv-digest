@@ -1,0 +1,155 @@
+{
+ "title_ja": "MEO-WM: ゼロショットロボットプランニングに向けた多視点効率志向ワールドモデル",
+ "tldr_ja": "カメラ視点を3つに増やしながらも、トークン圧縮機構によって単一視点ベースラインより計算量を半減させた潜在世界モデル「MEO-WM」を提案し、さらに動的な視点重み付けによって中間目標なしでのU字型タスク解決を実現しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "MEO-WMの全体像。(A) 候補行動を世界モデルで展開し、目標潜在表現との距離を比較して行動を選択するV-JEPAベースのプランニング。(B) 単一視点では3D認識や遮蔽に弱く、単純なマルチビュー化は計算負荷が跳ね上がります。(C) MEO-WMは圧縮アーキテクチャにより単一視点より低計算量化しつつ、実機・シミュレーションで高い成功率とDVWによるU字型タスク解決を両立しています。",
+  "caption": "Figure 1: Overview of MEO-WM for efficient multi-view zero-shot robotic planning . (A) V-JEPA-based zero-shot planning evaluates candidate actions by comparing predicted future latent representations with the encoded goal, then executes the selected action and repeats. (B) Many existing latent world models for zero-shot planning rely on a single view, which has limited planning capabilities. Naively extending world models to multiple views yields stronger planning capabilities but substantially increases computational cost. (C) We introduce MEO-WM, an efficient multi-view world model. …",
+  "image": "details/2612.29441/F1.jpg"
+ },
+ "overview_ja": "未知の環境やタスクに対して事前学習なしで適応するロボットマニピュレーションの手法として、潜在世界モデル（latent world model）を用いたゼロショットプランニングが注目されています。これは、現在の観測と行動から未来の潜在表現を予測し、CEM（交差エントロピー法）などのサンプリング最適化で目標状態に最も近づく行動を探索する仕組みです。しかし、既存手法の多くはカメラ1台の単一視点に頼っており、奥行きの曖昧さや遮蔽に弱いという欠点がありました。かといって視点を3つなどに増やすと、プランニングループで繰り返される予測処理の計算コスト（FLOPs）が爆発してしまい、実機でリアルタイムに動かすのが難しくなります。\n\nそこで著者らは、マルチビューの予測器（Predictor）を極限まで軽量化する新しいアーキテクチャ「MEO-WM」を考案しました。画像エンコーダ（V-JEPA）が出力した多数の視覚トークンを、最初の圧縮層でわずか64個のクエリトークンに集約し、中間22層のTransformerでは視覚トークンを完全にバイパスさせてクエリと状態・行動トークン（計66個）だけを処理します。最後に解凍層で元の視覚トークンへ情報を戻すことで、ナイーブな3視点拡張と比べて予測器のFLOPsを約6分の1に削減し、なんと元の1視点モデル（V-JEPA-AC）と比べても約半分の計算量に抑え込むことに成功しました。\n\n実機Frankaロボットやシミュレーション環境での広範な検証により、MEO-WMは遮蔽や高精度な位置合わせが求められるタスク（ペグ挿入など）でベースラインを大幅に上回る性能を示しました。さらに、一度対象物に近づいてから持ち上げるような「U字型（非貪欲）タスク」に対しても、視点ごとの目標距離の重みを動的に変える軽量な手法「Dynamic View Weighting (DVW)」を導入し、複雑な階層型プランニングなしで高成功率を達成できることを実証しました。",
+ "contributions_ja": [
+  "圧縮・解凍層を備えた新しい予測器アーキテクチャにより、3視点潜在世界モデルのFLOPsをナイーブな拡張から約6分の1、従来の1視点モデルから約2分の1に削減したこと。",
+  "大規模ロボット操作データセットDROIDを用いた行動予測やシミュレーション・実機実験において、低計算量でありながら単一視点や他のマルチビュー手法を有意に上回るプランニング精度と成功率を示したこと。",
+  "手先カメラと俯瞰カメラの誤差変化の特性を利用し、中間サブゴールなしでU字型タスクを解ける動的視点重み付け手法（DVW）を提案・実証したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "マルチビュー化と低計算量をどう両立させるか",
+   "summary_ja": "潜在世界モデルによるゼロショットプランニングは有望ですが、単一視点での3D認識不足と、マルチビュー化による計算コストの爆発というジレンマを抱えていました。また、中間ゴールを必要とするU字型タスクの直接プランニングも大きな課題でした。本論文はこれらを解決する高効率な「MEO-WM」と動的重み付け「DVW」を提案しています。",
+   "details_ja": "ロボティクスにおいて、タスクごとの追加学習やデータ収集なしで環境に適応するゼロショットプランニングは究極の目標の1つです。現在と未来の環境ダイナミクスを予測する世界モデルの中でも、画像をピクセル単位で生成するCosmosのような生成モデルは計算負荷が重すぎます。一方で、V-JEPA-ACのように潜在空間で直接予測を行う潜在世界モデルは、計算量を桁違いに削減できるため実用的です。\n\nしかし、潜在世界モデルには2つの大きな壁がありました。1つ目は、既存手法の多くが単一カメラ視点に依存している点です。これにより、遮蔽や3次元的な奥行き知覚の欠落が生じます。これらを補うためにカメラを複数台に増やすと、CEM（Cross Entropy Method）のような最適化手法で大量に繰り返されるフォワードパスの計算量が爆発してしまいます。2つ目は、ピック＆プレースのように「一度ゴールから遠ざかって物を掴んでから運ぶ」という非貪欲なU字型軌道を計画するのが極めて難しい点です。階層型世界モデルなどを組むとシステムがさらに複雑化・重量化してしまいます。\n\nこれらの課題に対し、本論文は「MEO-WM（Multi-view Efficiency-Oriented World Model）」を提案します。トークン効率に優れた予測器アーキテクチャにより、ナイーブな3視点拡張と比べてFLOPsを約6分の1、1視点ベースラインと比べても約2分の1に削減しました。さらに、プランニング時の目的関数において各視点の寄与度を適応的に変化させる「Dynamic View Weighting (DVW)」を導入し、サブゴールなしでU字型タスクを解けるようにしました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "潜在世界モデルとマルチビュー研究の潮流",
+   "summary_ja": "世界モデルはピクセル生成型から潜在空間予測型（JEPAやDINOベース）へと進化し、計算コストが低減してきました。マルチビュー化の試みも進んでいますが、多くは推論時間の大幅な増加を伴うかモデルの巨大化に焦点を当てており、本研究は「単一視点より軽量なマルチビュー」という効率性を追求している点で一線を画します。",
+   "details_ja": "### 潜在世界モデルの発展\n世界モデルは環境ダイナミクスを学習して制御に役立てる枠組みです。最近のCosmosなどの生成型モデルは高忠実度な動画を生成できますが、プランニングループで何度も呼び出すには重すぎます。そこで、DINOやJEPAといった自己教師あり学習の潜在表現空間上で未来状態を予測するアプローチ（DINO-WM、LeWM、V-JEPA-ACなど）が登場し、画像生成をバイパスして計算を大幅に節約できるようになりました。\n\n### マルチビュー世界モデルにおける本研究の立ち位置\n複数視点を活用する世界モデルやロボット方策はこれまでも提案されてきました。特に直近の関連研究であるDUET-DINOは静止カメラと手先カメラの潜在変数を予測しますが、単一視点に比べて推論時間が約2倍に増加しています。またRoboJEPAは単一・複数視点に対応するものの、モデル規模と計算資源のスケーリングに主眼を置いています。これらに対し、MEO-WMは「効率性（Efficiency）」に特化し、マルチビューの高精度な3D知覚を享受しつつ、計算量を従来の単一視点モデル未満に引き下げた点が決定的に異なります。",
+   "figures": []
+  },
+  {
+   "heading": "3 Methodology",
+   "heading_ja": "MEO-WMの構造と学習・プランニングの仕組み",
+   "summary_ja": "凍結したV-JEPAエンコーダの背後に、圧縮層・プロセッサ層・解凍層からなる効率的な予測器を配置しました。768個ある視覚トークンを64個のクエリに圧縮して大半の層を通過させることで計算量を劇的に削減し、マルチビューの未来潜在表現を一括で予測・CEMプランニングします。",
+   "details_ja": "### 3.1 高効率マルチビュー予測器のアーキテクチャ\n時刻 $t$ における $V$ 個のカメラ視点画像 $x_t^{(1)}, \\dots, x_t^{(V)}$ は、凍結されたV-JEPAエンコーダ $E$ によって独立に特徴抽出され、1視点あたり256個（$16\\times 16$）の視覚トークン $z_t^{(v)} \\in \\mathbb{R}^{N \\times d}$ に変換されます。3視点では計768個の視覚トークンとなります。\n\n本手法の肝は24層のTransformer（ViT-L）で構成される予測器 $P$ の内部構造です。\n- **圧縮層（$P_C$、1層）**: 入力された768個の視覚トークン、線形射影された状態 $s_t \\in \\mathbb{R}^7$ と行動 $a_t \\in \\mathbb{R}^7$、そして64個の学習可能クエリトークン $Q$ を結合し、アテンションによって視覚情報をクエリに凝縮します。\n- **プロセッサ層（$P_p$、22層）**: 圧縮後のクエリ（64個）と状態・行動トークン（2個）の合計66個だけを入力として処理します。768個の視覚トークンはこの22層を完全にバイパス（スキップ）するため、計算量が劇的に抑えられます。\n- **解凍層（$P_D$、1層）**: バイパスしてきた元の視覚トークンと、プロセッサ層で更新された66個のトークンを結合してアテンションをかけ、全視点の未来潜在表現 $\\hat{z}_{t+1}$ を復元・出力します。\n\n### 3.2 学習の目的関数\nエンコーダ $E$ は完全に固定し、予測器 $P$ のみを学習します。損失関数は、1ステップ先の予測誤差を測るTeacher-Forcing損失 $\\mathcal{L}_{\\mathrm{TF}}$ と、自己回帰的に予測値をフィードバックして $K$ ステップ先まで展開するRollout損失 $\\mathcal{L}_{\\mathrm{AR}}$ の和（$\\mathcal{L} = \\mathcal{L}_{\\mathrm{TF}} + \\mathcal{L}_{\\mathrm{AR}}$）で構成され、全視点のL1ノルム誤差を最小化します。\n\n### 3.3 ゼロショットプランニング\n現在と目標の観測をエンコードし、候補行動系列 $\\hat{a}$ を世界モデルに入力して予測される未来の潜在表現 $\\hat{z}_{t+H}$ と目標潜在表現 $z_g$ との全視点L1距離の合計をプランニングエネルギー $\\mathcal{E}(\\hat{a})$ とします。CEM（10イテレーション、各反復300サンプル）を用いてこのエネルギーを最小化する行動を最適化し、最初の1ステップを実行して再計画（MPC形式）を行います。",
+   "figures": []
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "行動予測、シミュレーション、実機による総合検証",
+   "summary_ja": "DROIDデータセットによる1ステップ行動予測、IsaacSimベースのシミュレーション（固定タスクおよび200のランダムシーン）、実機Frankaロボット実験（ペグ挿入など）を実施しました。MEO-WMは計算量を半減させながら、あらゆる設定でベースラインを大きく凌駕する精度と成功率を記録しました。",
+   "details_ja": "### 4.1 実装と学習条件\n公平な比較のため、全モデルは大規模データセットDROID（約76,000軌道）の同一学習スプリットで学習し、共通の凍結V-JEPA-2.1 ViT-Lエンコーダを使用しました。プランニング時は Assran et al. (2025) に従い、コンテキストは現在フレームのみ、プランニングホライズンは1ステップとし、1ステップあたり300サンプル×10イテレーションのCEMを用いました。\n\n### 4.2 1ステップ行動予測\nDROIDの検証セットから抽出した100本の軌道を用いて、0.25秒後の目標状態に至る行動をプランニングさせ、真値とのL1誤差（位置・回転・グリッパー開度）と予測器1回あたりのFLOPsを比較しました。MEO-WMは、Q-Formerやトークンドロップなどの他の効率化ベースラインや単一視点モデルと比較して、「誤差×FLOPs」のトレードオフ曲線で最も優れたパレート最適性を達成しました。\n\n### 4.3 シミュレーション実験\nDROIDのロボットアームと3カメラ配置を再現した環境で検証しました。\n- **固定タスク3種**: 大きな立方体の把持（3D位置精度）、回転したバナナの把持（手先回転制御）、左カメラから隠されたバナナの把持（遮蔽耐性）を評価。MEO-WMは隠されたバナナ把持で100%（1視点ベースラインは0%）、立方体で100%（同70%）と圧倒しました。\n- **200のランダム生成タスク**: 背景やテーブルテクスチャ、障害物をランダム配置した200環境において、MEO-WMは1視点モデルに対して成功率で+48.5ポイントという大幅な向上を達成しました。\n\n### 4.4 実機ロボット実験\n実機のFranka FR3アームとRobotiqグリッパーを用いて実験を行いました。\n- **パイナップルのおもちゃの把持**: 単一視点では奥行きが一致して見えてしまう配置（Short-range 2）では1視点モデルが失敗（0%）したのに対し、MEO-WMは100%成功しました。遠距離（Long-range）でも70%対10%で圧勝しています。\n- **六角形ペグの挿入タスク**: 穴とのクリアランスがわずか数ミリしかない高精度タスクでは、1視点モデルが全試行で失敗（0%）したのに対し、MEO-WMは80%の高い成功率を収め、微細な位置合わせ能力を証明しました。\n\n### 4.5 クエリートークンのアテンション可視化\n圧縮層のアテンションマップを分析したところ、64個のクエリートークンは静的な画素位置ではなく、「手先の直下にある物体」「ロボットアーム」「テーブル表面」といった特定の意味領域に分散して注目していることが確認され、情報が適切に集約されていることが裏付けられました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "DROID検証セットにおける1ステップ行動予測の結果（横軸: 予測器のGFLOPs、縦軸: L1誤差）。MEO-WM（★印）は、単一視点ベースラインや他のマルチビュー・軽量化手法と比較して、計算量と誤差の積（点線）が最も小さく、優れたトレードオフを実現しています。",
+     "caption": "Figure 3: Results of the one-step action prediction experiment on trajectories from the DROID validation split ( Khazatsky et al., 2024 ) . We evaluate MEO-WM against 1-view V-JEPA-AC ( Assran et al., 2025 ) baselines, multi-view baselines ( Nilavadi et al., 2026 ; Zholus et al., 2026 ) , efficiency baselines ( Li et al., 2023 ) , and ablations. Each model predicts the action given the start and target frames exactly one action apart. We measure L1 error on position, rotation and gripper states of the action, and plot them against each model’s compute on a single predictor forward pass. …",
+     "image": "details/2612.29441/F3.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "圧縮層におけるクエリートークンのアテンション可視化。クエリ19はアーム、クエリ33は右カメラの手先周辺、クエリ56は手先直下の対象物（主にリストカメラ）に強く注目しており、意味的な情報集約が行われていることが分かります。",
+     "caption": "Figure 6: Attention visualization of the compressor layer from example query tokens over visual tokens from all 3 camera views. Each query token attends to different parts of the views.",
+     "image": "details/2612.29441/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 View Reweighting for U-shaped Tasks",
+   "heading_ja": "動的重み付け（DVW）によるU字型タスクの攻略",
+   "summary_ja": "一度物体を掴みに行く動作がゴールからの潜在距離を一時的に広げてしまう「U字型タスク」に対し、各カメラ視点の誤差重みを適応的に切り替えるDVWを提案しました。軽量な決定木により手先カメラの重みを一時的に高めることで、サブゴールなしで掴んで運ぶ一連の動作を実現します。",
+   "details_ja": "### 5.1 U字型タスクの課題\nピック＆プレースのように「物体に近づいて把持し、その後に目標位置へ運ぶ」タスクでは、初期段階で物体に向かう行動を取ると、最終目標の手先姿勢からは一時的に遠ざかるため、潜在空間上の距離（エネルギー）が増加してしまいます。このようなタスクを本論文では「U字型タスク」と呼びます。単純な1ステップの貪欲プランナーでは局所解に陥り、物体を無視して目標位置へ直行するか、振動してスタックしてしまいます。\n\n### 5.2 Dynamic View Weighting (DVW) のメカニズム\n著者らは、物体に正しく近づく行動を取った場合、「左右の固定カメラの誤差は増えるが、手先（リスト）カメラから見た物体との誤差は減る」という視点ごとの非対称性に注目しました。そこで、プランニングエネルギーを $\\mathcal{E}_t(\\hat{a}) = \\sum_{j=1}^3 w_t^{(j)} |\\hat{z}_{t+H}^{(j)} - z_g^{(j)}|_1$ と重み付けし、初期段階では手先カメラの重み $w^{(wrist)}$ を5倍に引き上げ、把持後は全視点を均等（1, 1, 1）に戻すという戦略を考案しました。\n\nこの重み切り替えを自律化するため、DROIDのデータからU字型軌道を自動抽出し、「手先カメラを5倍にした方が正しい行動方向を選べるか」をラベルとして軽量な決定木分類器を事前学習しました。タスク固有の教師データや追加の中間サブゴール指定は一切不要です。\n\n### 5.3 実験結果\nシミュレーションおよび実機の「掴んで移動させる」タスク（立方体、バナナ、ボウル）で検証した結果、1視点モデルは全滅（0%）、素のMEO-WMも局所解に捕まり立方体で20%しか成功しませんでした。しかしMEO-WM+DVWを適用すると、60%〜80%という極めて高い成功率を叩き出し、1ステッププランニングの軽快さを維持したまま非貪欲軌道を完遂できることを実証しました。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "U字型タスクの課題とDVWの原理。(a) 物体を掴みに行く正しい軌道は一時的に最終目標との距離（エネルギー）が増えるため、貪欲プランナーは局所解に陥ります。(b) 正しい行動を取った際、外側カメラの誤差は増えますが手先カメラの誤差は減るため、手先カメラの重みを高めることで局所解を脱出できます。",
+     "caption": "Figure 7: (a) The challenge of U-shaped tasks: successful manipulation often requires intermediate actions that temporarily increase the distance to the final goal, causing greedy planners to favor incorrect actions. (b) Different actions affect the goal-matching errors of individual camera views differently. By dynamically adjusting their relative contributions to the planning energy, Dynamic View Weighting (DVW) enables the planner to favor task-progressing actions that would otherwise be disfavored by the unweighted objective.",
+     "image": "details/2612.29441/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Conclusions",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "MEO-WMはトークン効率的な設計により、マルチビュー潜在世界モデルを単一視点ベースラインより高速・低計算量で実現しました。DVWの導入によりU字型タスクも克服し、ゼロショットマニピュレーションにおけるマルチビュー統合の新たな実用的スタンダードを提示しました。",
+   "details_ja": "本研究で提案されたMEO-WMは、「観測視点を増やすと計算コストが跳ね上がる」というロボティクスにおける長年の常識を覆しました。独自の圧縮・解凍アーキテクチャによって、3視点の一括モデリングでありながらナイーブな拡張の6分の1、従来の1視点モデルに対しても約2分の1という極めて低いFLOPsを達成しています。\n\nまた、Dynamic View Weighting (DVW) によって、計算負荷の高い階層型プランニングや人間による中間サブゴール指定に頼ることなく、ピック＆プレースのような非貪欲なU字型軌道をゼロショットで生成可能にしました。豊富な視覚情報を取り入れることが、モデルアーキテクチャの工夫次第で計算量を増やさずに実現可能であることを示した本成果は、今後の実機ロボット制御基盤モデルの設計に大きな指針を与えるものです。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録: アテンションの網羅性とシミュレーション詳細",
+   "summary_ja": "付録では、64個のクエリートークンが全視点の重要領域を漏れなくカバーしている定性的証拠や、シミュレーション・実機実験におけるプランニング軌道の詳細な比較・失敗例の分析が記載されています。",
+   "details_ja": "### クエリートークンの空間カバレッジ\n付録Bでは、入力画像全体に対して64個すべてのクエリートークンが向けたアテンションの総和が可視化されています。背景の壁やテーブル、ロボットアーム、操作対象物など、3視点のほぼすべての有効領域がクエリによって隙間なくカバーされていることが確認されました。この高い網羅性こそが、中間22層でわずか66トークンしか処理していないにもかかわらず、高精度な未来予測が破綻しない理由です。\n\n### プランニング失敗例と軌道解析\n付録Dではシミュレーション環境における具体的な動作軌道が図示されています。立方体の把持タスクにおいて、1視点モデルは奥行き方向の認識誤差からグリッパーの片爪が立方体の上に衝突してスタックする失敗（図F12）が見られたのに対し、MEO-WMは両側の爪で正確にキューブを挟み込みました。また、左カメラから対象物が壁で隠されている「Hidden Banana」タスク（図F13）では、1視点モデルが目標を見失って手先が迷走したのに対し、MEO-WMは右カメラおよび手先カメラの情報を統合して迷わず把持を成功させています。",
+   "figures": [
+    {
+     "key": "F10",
+     "caption_ja": "入力画像に対する全64個のクエリートークンのアテンションマップ一覧。各クエリが役割分担しながら、3つのカメラ視点全体のほぼすべての意味領域を漏れなく網羅していることが確認できます。",
+     "caption": "Figure 10: We show attention visualizations of all 64 query tokens from the same input (from the DROID ( Khazatsky et al., 2024 ) dataset validation split) from the compressor layer over the visual tokens of all 3 views. We can see that all regions and most relevant semantic items are covered by attention from one or more queries. We also noticed that the patches on the top/left edges of images are covered a lot, which may be due to the V-JEPA encoder’s tendency to encode certain global semantic information in edge patch embeddings.",
+     "image": "details/2612.29441/F10.jpg"
+    },
+    {
+     "key": "F12",
+     "caption_ja": "シミュレーションでの立方体把持タスクにおける軌道比較。1視点モデル（右）は奥行き推定のズレによりグリッパーの爪が立方体の上に乗って失敗していますが、MEO-WM（左）は3視点情報を活かして正確に把持しています。",
+     "caption": "Figure 12: Example trajectories from the cube grasping experiment in the simulated environment, one from each evaluated model. Each model was tested 10 times with different CEM random seeds, and the success of each trial is determined by whether the cube is between the gripper bars at the end. The 1-view model example here failed because the right bar of the gripper is stuck on top of the cube.",
+     "image": "details/2612.29441/F12.jpg"
+    },
+    {
+     "key": "F13",
+     "caption_ja": "左カメラから対象物が遮蔽されたバナナ把持タスクの比較。左視点のみの1視点モデル（右）は目標を見失い失敗しますが、MEO-WM（左）は他視点の情報を統合して難なく把持・持ち上げに成功しています。",
+     "caption": "Figure 13: Example trajectories from the Grasping-Hidden-Banana experiment in the simulated environment, one from each evaluated model. Each model was tested 10 times with different CEM random seeds, and at the end the robot is manually programmed to close the gripper and lift up the gripper. The success of each trial is determined by whether the banana is grasped and lifted up at the end. As we can see, the 1-view model has a hard time finding the target since the banana is occluded in the left view.",
+     "image": "details/2612.29441/F13.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "ViTベースの予測器において、最初と最後の層だけでトークン圧縮・解凍を行い中間層をバイパスする設計は、潜在表現の予測精度を落とさずにFLOPsを半減以下にできる強力なパターンである。",
+  "カメラ視点を増やすことは単にロバスト性を上げるだけでなく、「手先カメラは局所目標」「俯瞰カメラは全体目標」のように視点ごとに異なる誤差特性を生むため、重み付けによる局所解回避（U字型問題の解消）という副次的メリットをもたらす。",
+  "CEMのようなサンプリングベースのMPCでは予測器の呼び出し回数がボトルネックになるため、エンコーダの軽さ以上に予測器のトークン効率が実機デプロイの成否を分ける。"
+ ],
+ "limitations_ja": [
+  "現在のプランニングホライズンは1ステップ（次アクションのみ）に限定されており、極めて長期にわたるマルチステップの先読みプランニングについては予測誤差の蓄積問題が未解決のままである。",
+  "DVWの視点重み切り替え判定に単純な決定木分類器を使用しており、現状ではあらかじめ定めた2つの重みパターン（均等 vs 手先5倍）の二値選択に依存している。",
+  "評価が静止カメラ2台＋手先カメラ1台というDROIDの固定ハードウェア構成を前提としており、カメラ台数や配置が大きく異なるロボット環境での汎化性は追加検証が必要である。"
+ ],
+ "keywords": [
+  "World Models",
+  "Zero-Shot Robotic Planning",
+  "V-JEPA",
+  "Multi-View Representation",
+  "Cross-Entropy Method"
+ ],
+ "id": "2612.29441",
+ "title": "MEO-WM: Multi-view Efficiency-Oriented World Model for Better Zero-Shot Robotic Planning",
+ "authors": [
+  "Yiwei Lyu",
+  "Stefano Ambrogio",
+  "Ziyun Li",
+  "Anxhelo Diko",
+  "Honglak Lee",
+  "Todd C. Hollon",
+  "Chiao Liu",
+  "Barbara De Salvo",
+  "Jieyu Lin"
+ ],
+ "date": "2026-12-19",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "planning",
+  "manipulation",
+  "perception"
+ ],
+ "categories": [
+  "cs.CV",
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.29441",
+ "pdf_url": "https://arxiv.org/pdf/2612.29441",
+ "summary_ja": "タスク固有訓練なしに操作計画を行うため、V-JEPAに基づく多視点効率志向ワールドモデルMEO-WMを提案。計算効率の高い潜在予測アーキテクチャにより、複数カメラ視点の将来表現を一括して予測する。従来の単一視点手法で課題だった3次元知覚の精度不足や遮蔽への脆弱性を克服しつつ、推論コストを大幅に抑制してゼロショットでのロボットプランニング精度を向上させた。",
+ "generated": "2026-12-19",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.29441"
+}
