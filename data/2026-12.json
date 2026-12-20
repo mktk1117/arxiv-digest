@@ -1,6 +1,267 @@
 {
  "entries": [
   {
+   "date": "2026-12-20",
+   "rank": 0,
+   "id": "2612.29285",
+   "group": "focus",
+   "title": "PhysPony: Physics-Aware Global Horse Motion Reconstruction from In-the-Wild Videos",
+   "title_ja": "PhysPony: 野外動画からの物理を考慮した馬の大域運動再構成",
+   "summary_ja": "単眼の野外動画から四足動物（馬）の大域運動と歩行動作を物理整合性をもって再構成するフレームワークPhysPonyを提案。大域軌道推定と局所関節推論を組み合わせ、物理ベースの運動精密化を行うことで、四足歩行特有の四肢の曖昧さや不整合な接地接触を解消する。脚ロボットの模倣学習や動作生成に寄与する手法である。",
+   "summary_en": "The authors propose PhysPony, a framework that reconstructs global horse locomotion from in-the-wild monocular videos with physical plausibility. By unifying global trajectory estimation, local articulation reasoning, and physics-based motion refinement, it resolves limb ambiguity and inconsistent foot contacts. This approach advances physically consistent motion extraction for legged robot learning.",
+   "authors": [
+    "Yiming Huang",
+    "Siyu Li",
+    "Qiao Feng",
+    "Lingjie Liu"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.GR"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29285",
+   "image": "figures/2026-12-20/2612.29285.jpg"
+  },
+  {
+   "date": "2026-12-20",
+   "rank": 1,
+   "id": "2612.28983",
+   "group": "focus",
+   "title": "Pelican-Sim 2.0: A Unified World Model Simulator for Open-World Embodied Interaction",
+   "title_ja": "Pelican-Sim 2.0: オープンワールド身体的相互作用のための統一ワールドモデルシミュレータ",
+   "summary_ja": "ナビゲーション、自動運転、ロボット操作など多様な領域に対応する統一型ワールドモデルシミュレータPelican-Sim 2.0を提案。異種の大規模行動データから学習し、大域的移動を離散軌道として表現することで、指示や行動に応じた視覚的結果を持続的なシーン文脈を保ちながら高精度に予測する。実機検証のコストを大幅に下げる身体知能基盤として期待される。",
+   "summary_en": "The authors present Pelican-Sim 2.0, a unified world model simulator that predicts visual outcomes across navigation, driving, and manipulation tasks. By learning from heterogeneous supervision and representing global motion as discrete trajectories, it generates persistent open-world visual rollouts conditioned on actions or instructions, offering a scalable simulator for embodied AI.",
+   "authors": [
+    "Shilong Zou",
+    "Qinghua Xing",
+    "Guoze Sun",
+    "Shilin Zhang",
+    "Zeyuan Ding",
+    "Yi Zhang",
+    "Yuhang Huang",
+    "Lingfeng Tan",
+    "Junwei Liao",
+    "Zebin Huang",
+    "Wei Li",
+    "Ke Cheng",
+    "Han Dong",
+    "Yijie Tang",
+    "Yong Dai",
+    "Jian Tang",
+    "Xiaozhu Ju"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "simulation",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.28983",
+   "image": "figures/2026-12-20/2612.28983.jpg"
+  },
+  {
+   "date": "2026-12-20",
+   "rank": 2,
+   "id": "2612.29249",
+   "group": "focus",
+   "title": "Closed-Loop Post-Training of Flow-Matching Policies for Autonomous Driving",
+   "title_ja": "自動運転のためのFlow-Matching方策の閉ループ・ポストトレーニング",
+   "summary_ja": "大規模なEnd-to-End方策向けに、高スループットな閉ループ強化学習・ポストトレーニング基盤を開発。従来主流のFlow-Matching行動ヘッドは閉ループ強化学習が困難だったが、オフポリシーRLを安定化させる損失関数設計とレシピを確立した。開ループ模倣学習で発生する誤差の累積を克服し、閉ループ評価での安全かつロバストな運転性能を実証した。",
+   "summary_en": "This work develops a scalable, model-agnostic infrastructure for high-throughput closed-loop post-training of large end-to-end driving policies. The authors address the training instability of flow-matching action heads in closed-loop setups by introducing a specialized RL recipe. This framework overcomes the compounding error of imitation learning and achieves robust closed-loop driving performance.",
+   "authors": [
+    "Yuxiao Chen",
+    "Maximilian Igl",
+    "Peter Karkus",
+    "Alexander Naumann",
+    "Jef Packer",
+    "Bertrand Douillard",
+    "Michael Watson",
+    "Lan Feng",
+    "Boris Ivanovic",
+    "Marco Pavone"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "autonomous-driving",
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29249",
+   "image": "figures/2026-12-20/2612.29249.jpg"
+  },
+  {
+   "date": "2026-12-20",
+   "rank": 3,
+   "id": "2612.29037",
+   "group": "general",
+   "title": "DirectAct: Action Experts Can Just Predict the Action Chunk without Denoising",
+   "title_ja": "DirectAct: アクションエキスパートはデノイジングなしで直接アクションチャンクを予測できる",
+   "summary_ja": "WAMやVLAモデルにおいて、反復デノイジングを排除し行動チャンクを1回の順伝播で直接予測する手法DirectActを提案。条件付けバックボーンと行動エキスパートの構造を維持したまま、デモデータを用いて全アクションチャンクを直接教師あり学習する。余分なノイズサンプリングや蒸留なしに計算コストを大幅に削減しつつ、制御性能を維持することを実証した。",
+   "summary_en": "This paper introduces DirectAct, an approach that eliminates iterative denoising in WAMs and VLAs by predicting the entire action chunk in a single forward pass. By retaining existing architectures and supervising the full action chunk with demonstrations, it avoids noise sampling and distillation. Experiments show it drastically reduces inference latency while maintaining competitive control performance.",
+   "authors": [
+    "Yuanhao Guo",
+    "Junhao Tan",
+    "Hejun Zhang",
+    "Boxuan Dong",
+    "Bin Xiao",
+    "Junyi Hu",
+    "Zhenxiong Tan",
+    "Weihao Yu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "vision-language-action",
+    "imitation-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29037",
+   "image": "figures/2026-12-20/2612.29037.jpg"
+  },
+  {
+   "date": "2026-12-20",
+   "rank": 4,
+   "id": "2612.29342",
+   "group": "general",
+   "title": "SwiftWAM: Rolling Multi-Horizon Latent World-Action Models from Scratch for Real-Time Manipulation",
+   "title_ja": "SwiftWAM: リアルタイム操作に向けたスクラッチ学習によるローリング潜在ワールドアクションモデル",
+   "summary_ja": "消費者向けGPUで高周波な閉ループ制御を可能にする軽量潜在ワールドアクションモデルSwiftWAMを提案。大規模基盤モデルに依存せず、凍結したコンパクトな視覚特徴量を用いてスクラッチからフロー・マッチングWAMを学習する。密な近未来と疎な遠未来のスロットを単一のローリングノイズ除去ステップで更新し、極めて低い推論遅延でのリアルタイムマニピュレーションを実現した。",
+   "summary_en": "The authors introduce SwiftWAM, a lightweight latent flow-matching world-action model trained from scratch on compact visual features for real-time manipulation. It updates dense near-term and sparse far-horizon slots with a single rolling denoising step, avoiding reliance on multi-billion parameter backbones. The method achieves minimal inference latency, enabling high-frequency closed-loop execution on consumer GPUs.",
+   "authors": [
+    "Hao Chen",
+    "Guodong Lv",
+    "Kewei Zhang",
+    "Wenbo Huang",
+    "Yintianrun Zhang",
+    "Daquan Zhou"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "world-model",
+    "manipulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29342",
+   "image": "figures/2026-12-20/2612.29342.jpg"
+  },
+  {
+   "date": "2026-12-20",
+   "rank": 5,
+   "id": "2612.29351",
+   "group": "general",
+   "title": "EgoCraft: A Recipe for Turning Human Experience into Robot Skills",
+   "title_ja": "EgoCraft: 人間の経験をロボットスキルへ変換するレシピ",
+   "summary_ja": "一人称視点の人間の日常動画からロボットの操作スキルを獲得するための統合パイプラインEgoCraftを提案。視覚シーケンス、3Dハンドポーズ、オブジェクトアフォーダンスなど多次元の教師信号を自動抽出し、視覚的視点やエンドエフェクタの運動学的差異を克服する。実機マニピュレーション実験において、限られたロボット実データからの汎用スキル学習を効果的にブートストラップすることを示した。",
+   "summary_en": "This paper proposes EgoCraft, an automated pipeline that transforms in-the-wild egocentric human videos into robot manipulation skills. It extracts multi-dimensional supervision, including visual sequences, 3D hand poses, and affordances, to bridge embodiment and viewpoint gaps. Real-world experiments demonstrate that human experience effectively bootstraps robotic policy learning with minimal robot demonstrations.",
+   "authors": [
+    "Yan Huang",
+    "Linqing Zhong",
+    "Yang Zhao",
+    "Yingqiao Wang",
+    "Xinyue Zhang",
+    "Yuan Xu",
+    "Ziyu Xiong",
+    "Jing Wu",
+    "Renxue Wan",
+    "Bingcheng Peng",
+    "Aogelijiang Niyazi",
+    "Daizhen Lv",
+    "Lianjin Ye",
+    "Zhiwen Hou",
+    "Bowen Jiang",
+    "Kunyu Yu",
+    "Guanghui Ren",
+    "Xuan Hu",
+    "Zhikai Cai",
+    "Geng Xi",
+    "Wenbo Ding",
+    "Maoqing Yao"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "imitation-learning",
+    "dataset"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29351",
+   "image": "figures/2026-12-20/2612.29351.jpg"
+  },
+  {
+   "date": "2026-12-20",
+   "rank": 6,
+   "id": "2612.29261",
+   "group": "general",
+   "title": "Imitative Autonomous Play for Robotic World Model Data Collection",
+   "title_ja": "ロボットワールドモデルデータ収集のための模倣型自律プレイ",
+   "summary_ja": "ロボットのワールドモデル学習に必要な多様な相互作用データを自動収集するため、模倣型自律プレイを提案。少量の人間による遠隔操作プレイデータから行動クローニングによって自律プレイ方策を学習し、人間の介入なしに物理インタラクションデータを継続収集する。収集データで学習したワールドモデルは環境ダイナミクスを高精度に予測可能であることを確認した。",
+   "summary_en": "The authors investigate imitative autonomous play to collect diverse physical interaction data for robotic world models without heavy human labor. By training an autonomous play policy via behavior cloning on a small set of teleoperated play data, the robot autonomously explores and interacts with objects. The resulting dataset effectively trains accurate dynamics world models for downstream robotic tasks.",
+   "authors": [
+    "Albert J. Zhai",
+    "Huang Huang",
+    "Yide Shentu",
+    "Philipp Wu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "world-model",
+    "teleoperation",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29261",
+   "image": "figures/2026-12-20/2612.29261.jpg"
+  },
+  {
+   "date": "2026-12-20",
+   "rank": 7,
+   "id": "2612.29393",
+   "group": "general",
+   "title": "Benchmarking Embodied Fluid Intelligence",
+   "title_ja": "身体的流動知能のベンチマーキング",
+   "summary_ja": "未知の環境構造を視覚情報から推論し物理パズルを解く「身体的流動知能」を評価するベンチマークFlintを提案。特権情報のない一人称視点から環境の目標を自律推論し、メカニズムを物理的に操作して目的を達成する283種類の課題で構成される。最先端のエージェントモデルでも依然として成功率が低く、未知の環境における適応・推論能力の重要課題を浮き彫りにした。",
+   "summary_en": "This work introduces Flint, a benchmark comprising 283 physical puzzles designed to evaluate embodied fluid intelligence in unfamiliar 3D environments. Agents must infer environmental objectives purely from first-person vision without privileged state and manipulate mechanisms to achieve them. Evaluation reveals that frontier embodied models still struggle, highlighting a key bottleneck in physical reasoning and adaptation.",
+   "authors": [
+    "Boyang Deng",
+    "Carl Vondrick",
+    "Raja Giryes",
+    "Santhosh Kumar Ramakrishnan",
+    "Kevin Chen",
+    "Gordon Wetzstein",
+    "Philipp Krähenbühl",
+    "Vladlen Koltun"
+   ],
+   "categories": [
+    "cs.AI",
+    "cs.CV"
+   ],
+   "tags": [
+    "benchmark",
+    "manipulation",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29393",
+   "image": "figures/2026-12-20/2612.29393.jpg"
+  },
+  {
    "date": "2026-12-19",
    "rank": 0,
    "id": "2612.29337",
