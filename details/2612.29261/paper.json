@@ -1,0 +1,141 @@
+{
+ "title_ja": "ロボットワールドモデルデータ収集のための模倣型自律プレイ",
+ "tldr_ja": "わずか1〜2時間の人間によるテレオペレーション（遠隔操作）の「遊び」データを模倣学習し、ロボット自身に自律的な試行錯誤（Auto-play）を行わせることで、視覚的ワールドモデルの学習効率と予測精度を大幅に向上させました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "提案手法「Imitative Autonomous Play (IAP)」の全体像です。少量の人間による「遊び」データから振る舞いを模倣学習（BC）し、学習したポリシーを環境内で自律展開して接触を伴う相互作用データを大量に集め、ワールドモデルの学習に活用します。",
+  "caption": "Figure 1 : Imitative Autonomous Play. We propose a pipeline for autonomous data collection for robotic world models. We start from a small amount of human-teleoperated play data (1-2 hours) and use behavior cloning techniques to learn a robot policy that imitates the play behavior. This policy can be rolled out in the environment to autonomously gather more interaction data that can be combined with the human-play data for world model learning.",
+  "image": "details/2612.29261/F1.jpg"
+ },
+ "overview_ja": "ロボットが賢く計画を立てるためには、環境の物理法則をシミュレートできる「行動条件付きワールドモデル」が欠かせません。しかし、このモデルを高精度に鍛えるには、ロボットが物体に触れたり動かしたりする「接触が豊富な多様なデータ」が大量に必要になります。従来は人間がタスクの成功例をお手本として集めたり、ひたすら遠隔操作で「遊び（自由な探索）」を行ったりしていましたが、人間が何十時間も操作し続けるのはコストも疲労も限界があります。\n\nそこで著者たちが考えたのが、「人間の遊び方をロボットに模倣させ、あとはロボット自身に勝手に遊ばせればよいのではないか？」というシンプルな発想です。本論文では、現代の行動クローニング（Behavior Cloning: BC）技術を用いて、わずか1〜2時間の人間による「遊び」データから自律プレイポリシーを学習し、データを自動収集させるフレームワーク「Imitative Autonomous Play (IAP)」を構築しました。\n\nシミュレータ環境3種と実機環境1種で検証したところ、ロボット自身が集めた自律プレイデータ（Auto-play）を追加することで、人間だけで集めた同量のデータに匹敵、あるいはそれを上回る精度で将来の観測予測が可能になることが分かりました。人手をほとんどかけずに高品質な物理インタラクションデータをスケールさせる、非常に実践的なデータ収集のアプローチです。",
+ "contributions_ja": [
+  "少量の人間による自由探索（1〜2時間）を模倣学習して自律的な「遊び」ポリシーを獲得し、ワールドモデル用のデータを自動収集するパイプライン「IAP」を提案・実証したこと",
+  "収集した自律プレイデータを追加することで、未見の動作に対するワールドモデルの予測品質（PSNRやSSIM等）やモデルベースプランニング性能が一貫して向上することを示したこと",
+  "シミュレータ（3環境）だけでなく実機マニピュレーション環境（1環境）でも実証し、実機環境において特に自律プレイデータの恩恵が大きいことを明らかにしたこと",
+  "自律プレイ中の物体の移動量・回転量やロボットの軌跡長などの運動メトリクスを計測し、ワールドモデルの性能との相関や時間経過に伴う探索の劣化（ドリフト）を分析したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "ワールドモデルが欲しいけれど、データ集めに疲れていませんか？",
+   "summary_ja": "視覚的ワールドモデルには多様で接触の多いデータが不可欠ですが、人間の遠隔操作だけに頼る手法は疲労とコストの壁にぶつかります。そこで本研究では、わずかな人間の「遊び」を模倣して自律的にデータ収集を行わせる枠組み「IAP」を検証します。",
+   "details_ja": "ロボットが将来の結果を予測しながら動くための「ワールドモデル」は、モデル予測制御（MPC）による直接的な行動計画や、モデルベース強化学習での方針学習など、あらゆる賢い行動の基盤になります。ここでモデルが正しく物理現象を捉えられるかどうかは、偏りのない多様な訓練データをどれだけ集められたかに強く依存します。\n\nしかし、現在のロボット学習で一般的な「タスク達成のデモデータ」は、成功経路という非常に狭い状態・行動空間しかカバーしていません。これでは未知の状況に汎化できないため、近年では人間がロボットを自由に遠隔操作して多様な状態を巡る「遊びデータ（Play data）」が注目されています。とはいえ、何時間も人間がコントローラを握り続けるのは大変です。\n\nそこで本研究が提案するのが、最もシンプルで直接的な解決策である「模倣による自律的な遊び（Imitative Autonomous Play: IAP）」です。ほんの1〜2時間だけ人間が遊んでみせ、それをロボットが真似して自律的に遊び続けたらどうなるでしょうか。この素朴なアイデアを現代的なディフュージョンベースの模倣学習で実装し、その有効性をシステマティックに検証しています。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "提案するIAPのデータ収集フローです。1〜2時間の人間によるテレオペレーションから振る舞いクローニング（BC）で遊びポリシーを学習し、環境内でループ展開して得たデータを元の人間データと混ぜてワールドモデルを訓練します。",
+     "caption": "Figure 1 : Imitative Autonomous Play. We propose a pipeline for autonomous data collection for robotic world models. We start from a small amount of human-teleoperated play data (1-2 hours) and use behavior cloning techniques to learn a robot policy that imitates the play behavior. This policy can be rolled out in the environment to autonomously gather more interaction data that can be combined with the human-play data for world model learning.",
+     "image": "details/2612.29261/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "強化学習の探索は危なすぎる、だから「模倣」から始める",
+   "summary_ja": "ロボティクス向けワールドモデル、遊びデータからの学習、強化学習における自律探索という3つの関連分野を整理します。実機への適用が危険で非効率な強化学習に代わり、人間の安全かつ多様な探索パターンを直接模倣する現実的なアプローチを位置づけています。",
+   "details_ja": "関連する研究の流れは大きく3つに分かれます。\n\n### ロボティクスにおける行動条件付きワールドモデル\n近年「ワールドモデル」という言葉が広まっていますが、本論文が対象とするのは「現在の観測と取った行動から、次の状態がどう変化するか」を予測する行動条件付きモデルです。潜在空間の表現には画像オートエンコーダ（RGB AE）やJEPA、3D点群など様々なものがありますが、いずれも質の高い観測・行動の系列データを大量に必要とします。\n\n### 遊びデータ（Play Data）からの学習\n成功の定義があいまいなまま自由にいじくり回す「遊びデータ」は、タスクデモよりも接触のバリエーションが豊かです。最近では視覚言語モデル（VLM）や基底モデル（VLA）を組み合わせて自動で遊ばせる手法も登場していますが、新規のセットアップごとに高性能なVLAを用意するのは困難です。IAPは、少量の人間データから直接学習するため、どんな新しい環境にも手軽に適用できます。\n\n### 強化学習における探索問題\n強化学習（RL）で内発的動機づけなどを用いて自律探索させる手法も盛んに研究されていますが、実機ロボットでゼロから探索させるにはサンプル効率が悪すぎますし、激しい衝突などの危険が伴います。人間のお手本を模倣するIAPなら、人間が持つ「安全に、かつ面白そうにいじり回す」性質をそのまま引き継げるため、実機でもすぐに安全に動かせます。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "赤ちゃんのように遊ばせて、Latent Diffusionで世界を予測する",
+   "summary_ja": "ワールドモデルには事前学習済み画像エンコーダ（DC-AE）とDiTによる潜在拡散モデルを採用しています。人間の遠隔操作では「赤ちゃんのようにおもちゃで遊んで」という直感的な指示を与え、学習したポリシーを5分区切りのエピソードで自律実行します。",
+   "details_ja": "### 3.1 行動条件付きワールドモデルの定式化と構造\nワールドモデルは、過去 $T$ ステップの状態系列 $s_{t-T+1:t}$ と現在のアクション $a_t$ から、次の状態 $s_{t+1}$ の確率分布 $p(s_{t+1}|s_{t-T+1:t}, a_t)$ をサンプリングする生成モデルです。状態 $s$ は複数台のRGBカメラ画像と関節角度（自己受容感覚）、行動 $a$ は関節指令値です。\nモデル構造には標準的な潜在拡散トランスフォーマーを採用しました。カメラ画像はフリーズした高圧縮オートエンコーダ「DC-AE」で潜在特徴（$7 \\times 7 \\times 32$）に変換され、関節角度の埋め込みと連結してトークン化されます。これらを時間方向の因果的アテンション（block-causal-by-timestep attention）を持つDiT（Diffusion Transformer）に入力し、行動や拡散ノイズ量をAdaLN-zeroで条件付けしながら、次のフレームを予測します。\n\n### 3.2 人間のテレオペレーションによる「遊びデータ」収集\n最初のステップとして、GELLOインターフェースを用いた遠隔操作で少量の遊びデータを収集します。操作者への指示は驚くほどシンプルで、「物理法則を学ぶためのデータを集めて」「物体をできるだけ多様な位置や向きに動かして」「赤ちゃんが遊んでいる様子をイメージして」の3点だけです。これだけで、どの操作者も似たような探索的振る舞いを行ってくれます。把持（持ち上げる・落とす）と非把持（押す・転がす）はバランスよく分けて収集しました。\n\n### 3.3 模倣自律プレイ（IAP）ポリシーの学習とデータ収集\n集めたデータをもとに、標準的なディフュージョンポリシー（DiTベース）を行動クローニングで学習します。ポリシーはカメラ画像と現在の関節角度から、関節空間の行動チャンクを出力します。学習後はロボットを閉ループで走らせるだけですが、長時間動かし続けると分布外（OOD）の状態に陥って動きが止まるリスクがあります。そこで本手法では、5分ごとに人間の手で約10秒かけて初期位置にリセットする「5分エピソード形式」を採用し、常に効率的な接触が起きるように工夫しています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "遊びポリシー（左）とワールドモデル（右）のアーキテクチャです。ポリシーはResNet18で画像を特徴量化して行動を出力する一方、ワールドモデルはDC-AEでエンコードした潜在空間上でDiTを用いて自己回帰的に未来の状態を予測します。",
+     "caption": "Figure 2 : Policy and world model architectures. Both the auto-play policy and the world model that we evaluate follow standard diffusion transformer architectures. The policy encodes the camera observations using a per-view ResNet18 [ 24 ] encoder, while the world model’s predictor operates in the latent space of a per-view DC-AE [ 8 ] autoencoder. Predictions are rolled out in an autoregressive manner.",
+     "image": "details/2612.29261/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "自律プレイデータは本当に効くのか？ シミュレータと実機での徹底検証",
+   "summary_ja": "シミュレータ3種と実機1種で検証を行い、自律プレイデータを加えることで予測品質やゴール到達プランニングの成功度が向上することを確認しました。また、運動量メトリクスからデータの有効性と時間経過による性能低下（ドリフト）のメカニズムを解明しました。",
+   "details_ja": "### 4.1 実験セットアップ\n検証には双腕ロボット（I2RT YAM）によるシミュレータ3環境（Mug：マグカップを起こす、Bottle：ボトルをゴミ箱に入れる、Sweep：ちりとりへゴミを掃き入れる）と、単腕ロボットによる実機1環境（Stir：ヘラで鍋をかき混ぜる）を用いました。評価用には、テスト用の未見自律プレイデータと、人間のお手本デモから学習した「実用タスクポリシーの実行データ」の2種類を用意しています。\n\n### 4.2 予測品質に対するデータの影響\n自律プレイデータ自身に対する評価では、人間のデータ2時間に自律プレイデータを追加すると、ワールドモデルの予測品質（PSNR、SSIMなど）が明確に向上しました。さらに実タスクポリシーのロールアウトに対する予測でも、自律プレイデータを足すことで精度が上がることが確認できました。特に実機環境（Stir）では、人間データ2時間単体よりも「人間1時間＋自律2時間」の方が高い予測精度を達成しました。実機の自律走行データは人間操作のデータに比べてポリシー特有の制御ダイナミクスを含んでいるため、タスクポリシーの挙動予測に良い影響を与えたと考えられます。\n\n### 4.3 モデルベースプランニングへの応用\nワールドモデルを用いたベストオブNサーチ（複数サンプリングした行動候補の中から潜在空間上のゴール距離が最小になるものを選択）を実施しました。その結果、プランニングを行うことでランダム行動に比べて目標への距離（関節角度、物体の位置・姿勢）を大きく縮められることが確認できました。「人間2時間＋自律4時間」で学習したモデルが概して最も良好な結果を示しています。\n\n### 4.4 追加分析：運動量と時間劣化\n物体の移動量・回転量やロボットの軌跡長を調べると、ワールドモデルの性能と強い正の相関がありました。一方で、エピソード開始から時間が経つにつれて1分あたりの物体移動量が徐々に低下する現象（分布外ドリフト）も確認され、5分ごとの定期リセットの妥当性が裏付けられました。また、遊びポリシーを鍛えるための人間データを2時間から4時間に増やしても自律データの質は大きく変わらず、初期データは1〜2時間で十分であることが示されています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "実タスクのロールアウトに対する未来予測の比較です（上：シミュレータのMug、下：実機のStir）。自律プレイデータ（Auto）を追加して学習したモデルは、予測ステップが進んでも物体の輪郭やロボットアームの接触関係が崩れず、より長期にわたって正確な画像を生成できています。",
+     "caption": "Figure 3 : Qualitative prediction results. We compare world model predictions on task-policy rollout data (Mug, Stir) with different training data combinations. We find that auto-play training data yields noticeable improvements in prediction accuracy over longer horizons.",
+     "image": "details/2612.29261/F3.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "ゴール到達タスクにおけるモデルベースプランニングの結果例です（Bottle環境）。自律プレイデータを含めて訓練したモデル（下段）は、人間データのみ（上段）に比べて予測画像が破綻せず、目標状態（Goal）に近い正確なアーム動作を選択できています。",
+     "caption": "Figure 6 : Model-based planning results. We evaluate planning performance via best-of-N search on goal-reaching tasks. Here we visualize examples of the end state of the predicted best action and its actual rollout result (right-wrist view). The model trained with auto-play data gives a more coherent prediction and selects a slightly better action than the model trained without it.",
+     "image": "details/2612.29261/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：泥臭い遠隔操作からロボットの「ひとり遊び」へ",
+   "summary_ja": "模倣学習を用いた自律的な遊びデータ収集（IAP）の有効性を体系的に明らかにしました。少量の人間データからでも十分に機能する遊びポリシーが作れ、集めたデータがワールドモデルの学習を大きく後押しすることを示しました。",
+   "details_ja": "本研究は、視覚的ワールドモデルの学習データ収集において、模倣による自律プレイ（IAP）が極めて有望でスケーラブルなアプローチであることを実証しました。大がかりな強化学習や巨大なVLAモデルを用意しなくても、わずか1〜2時間のテレオペレーションを最新のBC手法で真似させるだけで、ロボットは自律的に価値ある接触データを集めてくれます。\n\nもちろん、下流タスクの種類や環境によって自律プレイデータの恩恵度合いに差があることも浮き彫りになりました。今後は、自律プレイポリシーの中に不確実性の最大化や新奇性探索のメカニズムを組み込んだり、エージェント的なタスク発見手法と組み合わせたりすることで、より効率的で偏りのないデータ収集へ発展することが期待されます。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：モデルの詳細設定と長期予測のリアルな限界",
+   "summary_ja": "オートエンコーダやワールドモデルのDiTハイパーパラメータの詳細を補足します。また、追加の可視化実験を通して、自己回帰予測における長期的な一貫性の維持という視覚的ワールドモデル共通の課題を浮き彫りにしています。",
+   "details_ja": "### モデルアーキテクチャと学習パラメータ\n- オートエンコーダ：事前学習済みDC-AE（mit-han-lab/dc-ae-f32c32）をファインチューニングして使用。画像解像度は $224 \\times 224$ で、潜在空間の次元は $7 \\times 7 \\times 32$ です。シミュレータ用は全環境共通で100Kステップ、実機用は50Kステップ学習しています。\n- ワールドモデル：12層、8ヘッドのDiTを採用（視覚特徴量次元768、コンテキスト長 $T=2$）。シグモイド $\\beta$-スケジュールの拡散モデルで、DDIMサンプラーによる4ステップ推論を行います。バッチサイズ64で300Kステップ学習しました。\n- 遊びポリシー：8層、8ヘッドのDiTを採用（特徴量次元256）。コサイン $\\beta$-スケジュールの拡散モデルで、16ステップ推論で行動チャンクを生成します。\n\n### 長期予測における定性的結果と限界\n付録の追加可視化（BottleおよびSweep環境）でも、自律プレイデータを追加したモデルの優位性が確認されました。ただし、自己回帰的なロールアウトが10ステップを超えると、どのモデルでも予測画像に滲みや物体の崩れといったエラーが目立ち始めます。物体の永続性や3次元的な幾何の一貫性、接触時の微細なダイナミクスを長期にわたって正確に予測し続けることは、依然として視覚的ワールドモデル全体の大きな課題です。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "追加の定性的な予測結果です（上：Bottle、下：Sweep）。自律プレイデータを加えて学習することで長期予測の崩れが抑制されていますが、10ステップを超えると接触部分の曖昧さや形状の歪みが生じるなど、自己回帰生成特有の難しさも見て取れます。",
+     "caption": "Figure 7 : Additional qualitative prediction results. We compare additional world model predictions on task-policy rollout data (Bottle, Sweep). The results continue to show that auto-play training data yields improvements in prediction accuracy over longer horizons.",
+     "image": "details/2612.29261/F7.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "ワールドモデルの学習データ集めには、わずか1〜2時間のテレオペによる「適当な遊び」を模倣学習して自走させるだけでも十分効果がある",
+  "ロボット自身が生成したデータ（Auto-play）は、実機ポリシー特有の制御ダイナミクスを含んでいるため、人間データ単体よりも下流ポリシーの予測に適している場合がある",
+  "自律プレイを長時間放置すると徐々に接触頻度が落ちて挙動が停滞するため、5分程度の間隔で初期状態へリセットする運用が極めて実用的である",
+  "ワールドモデルの予測精度は物体の移動・回転量と正の相関があるため、データ収集ポリシーがいかに物体と積極的に接触できているかが鍵になる"
+ ],
+ "limitations_ja": [
+  "ワールドモデルのアーキテクチャやハイパーパラメータを固定して検証しているため、データ量増加に応じたモデルサイズのスケーリング則までは検証されていない点",
+  "「遊び」の定義が操作者の主観に依存するため、収集者によって集まるデータの質やその後の自律プレイの振る舞いにばらつきが出る可能性がある点",
+  "10ステップを超える長期の自己回帰予測になると、依然として物体の形状崩壊や3D一貫性の喪失が起きる点"
+ ],
+ "keywords": [
+  "World Models",
+  "Behavior Cloning",
+  "Autonomous Data Collection",
+  "Play Data",
+  "Diffusion Transformer",
+  "Robot Manipulation"
+ ],
+ "id": "2612.29261",
+ "title": "Imitative Autonomous Play for Robotic World Model Data Collection",
+ "authors": [
+  "Albert J. Zhai",
+  "Huang Huang",
+  "Yide Shentu",
+  "Philipp Wu"
+ ],
+ "date": "2026-12-20",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "teleoperation",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV",
+  "cs.LG"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.29261",
+ "pdf_url": "https://arxiv.org/pdf/2612.29261",
+ "summary_ja": "ロボットのワールドモデル学習に必要な多様な相互作用データを自動収集するため、模倣型自律プレイを提案。少量の人間による遠隔操作プレイデータから行動クローニングによって自律プレイ方策を学習し、人間の介入なしに物理インタラクションデータを継続収集する。収集データで学習したワールドモデルは環境ダイナミクスを高精度に予測可能であることを確認した。",
+ "generated": "2026-12-20",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.29261"
+}
