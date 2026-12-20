@@ -1,0 +1,136 @@
+{
+ "title_ja": "PhysPony: 野外動画からの物理を考慮した馬の大域運動再構成",
+ "tldr_ja": "単眼の野外動画から、カメラ座標系にとどまらない馬の実スケールな大域的移動軌道と関節運動を同時に推定し、物理シミュレーションと強化学習を用いて足の滑りや浮きのないリアルな動きへと洗練するフレームワークを提案しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "PhysPonyの全体概要です。野外で撮影された単眼動画から、まず大域的な軌道と関節の動きを幾何学的に復元し、その後に物理シミュレータ内の追従コントローラによって動力学的に妥当で接地が安定した運動へと洗練します。",
+  "caption": "Figure 1. Given an in-the-wild video, PhysPony first reconstructs the horse’s global trajectory and local body articulation, and then performs physics-based motion refinement through a tracking controller that enforces dynamic consistency, smooth contact patterns, and physically realistic movement. Video frames proceed from right to left. teaser",
+  "image": "details/2612.29285/F1.jpg"
+ },
+ "overview_ja": "動物の動画から3次元の動きを復元する技術は、動物の生態理解だけでなく、4脚歩行ロボットの運動学習にとっても極めて魅力的なデータ源です。しかし、人間のように大規模なモーションキャプチャ（MoCap）環境を整えることが難しい四肢動物では、野生や日常で撮影された野外動画（in-the-wild videos）に頼らざるを得ません。従来の単眼動画ベースの手法は、カメラから見た局所的な姿勢の推定に終始しており、ワールド座標系での大域的な移動軌道が抜けていたり、足が地面を滑ったりめり込んだりといった物理的な破綻が起きがちでした。\n\nそこで著者らは、最新のビジョン基盤モデル、骨格形状の事前知識、そして物理シミュレーションによるテスト時最適化を融合させた新しい枠組み「PhysPony」を構築しました。まず、動画基盤モデルと深度推定モデルを組み合わせて実メートル単位の大域的なカメラ・ルート軌道を推定し、同時にテンプレート姿勢モデルからの知識蒸留によって足の左右対称性などの曖昧さを解消した関節運動を求めます。さらに、少量のMoCapデータで事前学習した追従ポリシーを物理シミュレータ上で動かし、推定された運動の「トレンド」を滑らかに追従させることで、物理的に無理のない接触動力学を獲得させました。\n\n実験では、実際の野外動画データセットや未知のMoCapデータを用いて評価を行いました。その結果、従来手法で頻発していた不自然な足の滑りや体の激しいジッター（震え）が劇的に抑えられ、滑らかで現実に即した移動軌道が得られることを実証しました。単眼野外動画から大域軌道の復元と物理的洗練を統合した、初の四肢動物モーション復元システムです。",
+ "contributions_ja": [
+  "最新のビジョン基盤モデルを活用し、野外動画から実スケールの大域的ルート軌道と詳細な四肢関節運動を順伝播で安定して推定する手法を提案したこと。",
+  "テンプレート形状モデル（hSMAL）に基づく姿勢事前知識の蒸留、微分可能レンダリング、時間平滑化損失を統合し、3Dラベルなしで動画から一貫した運動を復元する学習枠組みを設計したこと。",
+  "物理シミュレータとMoCap事前学習済み追従ポリシーを用い、軟体的な軌道報酬によって視覚ノイズを吸収しながら足の滑りや浮きを補正するテスト時物理洗練パイプラインを確立したこと。",
+  "既存手法と比較して大域的な軌道の整合性と物理的リアリズム（接地安定性や加速度の滑らかさ）を大幅に向上させたこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1. Introduction",
+   "heading_ja": "なぜ野外動画からの動物モーション復元は難しいのか？",
+   "summary_ja": "4脚ロボットへのスキル転移などに動物の動画解析は重要ですが、動物の3Dモーションキャプチャデータは非常に希少です。従来の単眼動画手法はカメラ座標系の局所姿勢にとどまり、大域軌道の欠如や物理的な不整合（足の浮きや滑り）に悩まされていました。",
+   "details_ja": "四肢動物の関節運動を単眼動画から復元することは、生物の行動理解だけでなく、4脚ロボットの歩行制御学習（模倣学習や強化学習）にとっても長年の夢です。人間の場合はスタジオで取得した大規模なモーションキャプチャ（MoCap）データセットが発展を支えていますが、馬などの大型動物をスタジオに連れてきて全身マーカーを装着するのは非常に困難です。そのため、インターネット上などに豊富に存在する野外動画（in-the-wild videos）を活用することが必須となります。\n\nしかし、野外動画からの4D復元には大きな壁があります。これまでの研究は、計算負荷の高い最適化アプローチ（BANMoなど）か、画像単位で形状を復元する順伝播モデル（MagicPonyなど）が主流でした。最近ではPonymationのように動画から直接運動を生成する試みもありますが、依然としてカメラ座標系での姿勢推定に留まっており、世界座標系での大域的な移動軌道（Global Trajectory）を捉えられていません。その結果、左右の脚が交差するような曖昧さや、歩行パターンの破綻、足が空中に浮く「空中浮遊」、地面へのめり込みといった物理的矛盾が頻発していました。\n\nこの課題を打破するために本論文が着目したのは、3つの相補的な事前知識の統合です。具体的には、(1) 幾何的な大域運動を捉える4Dビジョン基盤モデル、(2) 馬の解剖学的構造を制約するテンプレートベースの静的姿勢事前知識、そして(3) テスト時に動力学的な整合性を担保する物理シミュレーションによる洗練です。これらを融合することで、知覚的にも動力学的にも破綻のない大域運動の復元を実現しました。",
+   "figures": []
+  },
+  {
+   "heading": "2. Related Work",
+   "heading_ja": "姿勢推定から運動復元、そして物理的洗練へ",
+   "summary_ja": "四肢動物の3D復元は静止画の形状推定から始まり、動画からの運動復元へと発展してきました。さらにロボティクスやCG分野で培われた物理ベースの運動最適化や強化学習アプローチが、本手法の基礎となっています。",
+   "details_ja": "### 2.1 四肢動物の姿勢復元\n初期の研究は単一画像からのカメラ空間姿勢推定が中心でした。MagicPonyやLassieのようなテンプレートフリー手法は柔軟な形状を表現できますが、構造的な制約がないためメッシュのトゲ状ノイズなどが発生しやすい弱点がありました。一方、SMALや馬に特化したhSMALのようなパラメトリックな骨格テンプレートを用いる手法（Dessieなど）は、幾何学的な安定性をもたらしました。ただし、これらは基本的に静止画ベースであり、時間的な動力学までは扱っていませんでした。\n\n### 2.2 四肢動物の運動復元\n動画から一貫した運動を復元する試みとしてBANMoなどの時系列最適化がありますが、初期値依存性が高く計算時間も膨大でした。近年はPonymationのように動画から順伝播で動きを予測する生成モデルが登場したものの、予測はカメラ基準に閉じこもっており、実世界スケールでの移動軌道の追跡や物理的リアリズムの保証はありませんでした。\n\n### 2.3 物理ベースの運動洗練\n物理制約を用いて運動のアーティファクトを修正する研究は、骨格運動を最適化する手法（PPRやAKDなど）が存在しますが、ノイズが多い入力に対しては局所解に陥りやすい問題がありました。一方でヒューマノイドロボットの分野では、DeepMimicをはじめとする強化学習ベースの模倣ポリシーが、物理シミュレータ内で非常に安定したリアルな動作を生成できることを証明してきました。本研究はこの発想を馬に応用し、限られた馬のMoCapデータで事前学習した追従ポリシーを、動画から復元した運動のテスト時補正に再利用するというアプローチを採っています。",
+   "figures": []
+  },
+  {
+   "heading": "3. Preliminaries",
+   "heading_ja": "物理シミュレーションエージェントと模倣学習の枠組み",
+   "summary_ja": "馬の解剖学的テンプレートモデル「hSMAL」をベースに、IsaacGym上で動作する35関節アクチュエータ・105自由度を持つシミュレーションエージェントを構築しました。これを用いて参照動作に追従する強化学習ポリシーを定義します。",
+   "details_ja": "### 3.1 hSMALテンプレートモデル\n動物の身体構造を扱いやすくするため、四肢動物向けパラメトリックモデルSMALを馬向けに高度化した「hSMAL」を採用しています。著者らは平均的なhSMAL形状を元に、物理シミュレータIsaacGym内で動作可能な馬のキネマティクスモデルを構築しました。\n\nこのエージェントは首、背骨、尾、四肢を含む36個の関節を持ち、そのうち35関節が駆動可能で、合計105の自由度（DoF）を備えています。高度に並列化された物理シミュレーション環境に組み込むことで、強化学習（RL）を高速に回す基盤を整えました。\n\n### 3.2 運動模倣学習\n物理環境下で目標の参照動作 $\\{\\hat{q}_{1:T}\\}$ をエージェントに追従させるため、マルコフ決定プロセス（MDP）に基づく強化学習を定式化します。エージェントの状態 $s_t$ は、現在の関節角度 $\\theta_t$ やルート位置 $p_t$、速度 $v_t, \\omega_t$ などの自己受容感覚 $s_t^p$ と、次フレームの目標状態との差分を表す参照状態 $s_t^r$ から構成され、エージェントのローカル座標系に正規化されます。行動 $a_t$ は各関節のPD制御の目標値です。ポリシーの学習にはPPO（Proximal Policy Optimization）アルゴリズムが用いられます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "構築されたhSMALシミュレーションエージェントです。右側がメッシュの外見、左側が関節位置と骨格カプセルを表しています。35個の駆動関節によって全身のしなやかな動きを再現します。",
+     "caption": "Figure 2. The hSMAL simulation agent. Right: mesh appearance. Left: articulated skeleton with joint locations.",
+     "image": "details/2612.29285/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4. Method",
+   "heading_ja": "PhysPonyの3段階パイプライン：大域軌道・局所運動・物理洗練",
+   "summary_ja": "第1段階で基盤モデルからメートル単位の大域軌道を推定し、第2段階でトランスフォーマーと蒸留損失によりカメラ空間の関節運動を復元します。最後の第3段階で、新提案の「ソフト軌道報酬」を用いた強化学習により物理的な整合性を担保します。",
+   "details_ja": "PhysPonyは単眼動画 $\\{I_t\\}_{t=1}^T$ を入力とし、hSMALの形状パラメータ $\\beta$、各フレームの関節回転 $\\theta_t$、カメラ座標系ルート姿勢 $\\pi_t$、およびワールド座標系への変換行列 $\\{g_t\\}$ を出力します。\n\n### 4.1 大域軌道の推定\nまず、動画ベースの3次元幾何復元モデル「FastVGGT」を用いてカメラの回転・並進を推定します。時間的一貫性を保つため、動画をウィンドウ幅20フレーム、ストライド5の重複セグメントに分割し、ICP（反復最近接点）アルゴリズムで接続します。しかしFastVGGTはスケールが不定なため、「UniDepthV2」による絶対深度マップとスケール・回転・並進をアライメントすることで、実世界スケール（メートル単位）の大域軌道変換 $\\{g_t\\}$ を決定します。\n\n### 4.2 姿勢事前知識の蒸留による局所運動の復元\n次に、馬の局所的な関節運動を推定します。野生動物の動画は遮蔽や視点変化が激しいため、単一画像姿勢推定モデル「Dessie」の事前知識を蒸留します。Dessieの画像エンコーダ特徴を入力とする「Motion Fusion Transformer」を学習させ、時系列特徴を集約してシーケンス共通の形状 $\\hat{\\beta}$ とフレームごとの関節姿勢 $\\hat{\\theta}_t$ を求めます。\n\n損失関数には、Dessieの予測に近づける教師損失 $\\mathcal{L}_{\\text{teacher}}$、微分可能レンダラーを介した画像・シルエット・DINO特徴量の一致を測るレンダリング損失 $\\mathcal{L}_{\\text{render}}$、そして急激な位置飛びや不自然な速度を抑える時間平滑化損失 $\\mathcal{L}_{\\text{smooth}}$ を組み合わせ、3Dアノテーションなしでの学習を可能にしました。\n\n### 4.3 物理ベースのテスト時運動洗練\nここまでの復元結果は幾何学的なものに過ぎず、足の滑りや空中浮遊が含まれます。そこで、IsaacGym上で追従ポリシーをテスト時にファインチューニングします。ここで重要なのが新提案の「ソフト軌道報酬（Soft Trajectory Reward, $r_{\\text{traj}}$）」です。視覚復元結果の座標を厳密に追従させようとすると、ノイズに過剰適合して転倒してしまいます。そのため、進行方向の一致を促すヘディング項 $r_{\\text{head}}$、局所ノイズを許容しながら速度の大きさを揃えるスピード項 $r_{\\text{spd}}$、少し先の未来位置 $\\hat{p}_{t+\\Delta}$ を見て軌道の曲率トレンドを合わせるトレンド項 $r_{\\text{trend}}$ を設計しました。これにより、幾何学的なノイズを自然にいなしつつ、物理的に安定した運動へと補正されます。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "PhysPonyのシステム構成全体図です。上段で基盤モデルにより実スケールの大域軌道を推定し、下段でトランスフォーマーにより局所姿勢を復元。右側の物理シミュレータ環境で追従ポリシーを動かし、物理的に矛盾のない滑らかな運動へと洗練します。",
+     "caption": "Figure 3. Given a video of a horse, PhysPony first leverages 4D vision foundation models ( Shen et al., 2025 ; Piccinelli et al., 2025 ) to recover a metric-scale camera pose sequence (Sec. 4.1 ) A motion fusion transformer then aggregates per-frame features from a pretrained image encoder ( Li et al., 2024d ) to estimate shape and local motion in camera space (Sec. 4.2 ). Combining global trajectory with local articulation yields a full motion reconstruction. …",
+     "image": "details/2612.29285/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5. Evaluation",
+   "heading_ja": "野外動画とMoCapデータによる徹底検証",
+   "summary_ja": "野外動画データセット（AnimalMotion, PASCAL）とMoCapデータセット（PFERD）を用いて評価を行いました。PhysPonyは既存手法と比べて足の滑りや浮きを劇的に抑え、軌道追従精度と物理的リアリズムの両面で最高性能を達成しました。",
+   "details_ja": "### 実験設定とデータセット\n比較対象として、単一画像メッシュ復元の「MagicPony」および動画ベース復元の「Ponymation」を用いました。評価には、キーポイント注釈のある「PASCAL」、制約のない野外動画を集めた「AnimalMotion」、そして評価用グラウンドトゥルース（GT）を持つ「PFERD」の未学習MoCapシーケンス（37本）を使用しました。\n\n### 野外動画での定量・定性評価\n3D GTのない野外動画では、足の浮きや沈み込みの指標として最低頂点高さの分散（FHV: Foot Height Variance）を測定しました。PhysPonyの全パイプライン（Ours w/ RL）は、Ponymationと比較してFHVを43%以上削減しました。定性的な可視化（図F4）でも、従来手法が陥りがちだった巨大化アーティファクト（large-pony）や足の滑りが発生せず、安定した歩行パターンを維持できています。\n\n### MoCapデータでの定量的検証\nPFERDデータセットによる評価では、強化学習による物理洗練（Ours w/ RL）を適用することで、幾何復元のみ（Ours w/o RL）に比べて加速度の激しい揺れ（Acceleration Jitter）や足の滑り（Foot Sliding）、地面貫通（Ground Penetration）が劇的に改善しました。また、シミュレーションが安定した接触動力学を強制することにより、ルート軌跡の並進誤差（RTE）も改善し、より真値に近い滑らかな軌道が得られました（図F5）。\n\n### アブレーションとシマウマへのゼロショット適用\nソフト軌道報酬のアブレーション（図F6）では、厳密な位置追従を行わせると視覚復元のノイズによってエージェントがバランスを崩して転倒してしまうことが確認され、提案報酬の有効性が実証されました。さらに、hSMALのウマ科共通の骨格構造を活かし、シマウマの野外動画に対しても追加学習なし（ゼロショット）で大域運動を綺麗に復元できる汎用性を示しました（図F7）。\n\n### 実行時間\nNVIDIA L40 GPU 1枚で、順伝播復元はFastVGGTが約0.92秒/フレーム、UniDepthV2による位置合わせが0.47秒/フレーム、局所復元が0.50秒/フレームでした。物理シミュレーションは初期化に25.1秒かかりますが、その後のポリシー推論は約0.14秒/フレームで動作します。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "野外動画における大域運動復元の定性比較です。Ponymation（左）は形状が肥大化し足が地面を滑っていますが、提案手法のOurs w/ RL（右）は整った形状とリアルな大域軌道、安定した接地を維持しています。",
+     "caption": "Figure 4. Qualitative comparison for in-the-wild global motion reconstruction. PhysPony yields realistic, metric-scale global trajectories, and physics-based refinement further enhances smoothness and contact fidelity. In contrast, prior vision-only methods ( Sun et al., 2024 ) often produce “large-pony” artifacts arising from weak structural constraints and lack of global awareness. Video frames proceed from right to left.",
+     "image": "details/2612.29285/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "MoCapデータにおける大域ルート軌道の上面図比較です。幾何復元のみ（青）では視覚ノイズにより軌道がふらついてドリフトしていますが、物理洗練後（オレンジ）は真値（黒）に沿った滑らかな軌道に修正されています。",
+     "caption": "Figure 5. Top-down visualization of metric-space global root trajectories after rigid alignment without scale. The raw kinematic reconstruction (blue) exhibits noisy and drifting motion, while physics refinement (orange) produces smoother trajectories that better align with the ground-truth (black). Video frames proceed from left to right.",
+     "image": "details/2612.29285/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "ソフト軌道報酬の効果を示したアブレーション結果です。上段は軌道の上面図、下段はルート高さの時間変化です。ソフト報酬がない場合（赤）、復元ノイズに無理に追従しようとしてエージェントが途中で転倒しています。",
+     "caption": "Figure 6. Effect of the Soft Trajectory Reward on Global Trajectory Tracking. The first row shows the top-down view of the metric global trajectory. Circular and square markers indicate the start and end points of the trajectory, respectively. The second row plots root height over time. Without the soft trajectory reward, the agent becomes unstable and tends to fall over during tracking.",
+     "image": "details/2612.29285/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6. Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "PhysPonyは、基盤モデル・姿勢蒸留・物理シミュレーションを融合し、単眼動画から物理的に妥当な馬の大域運動復元を可能にしました。今後は固定テンプレートへの依存脱却や、平坦地形以外の不整地への拡張が期待されます。",
+   "details_ja": "本研究では、野外の単眼動画から馬の物理的に妥当な運動を復元する統合フレームワーク「PhysPony」を提案しました。実スケールの大域軌道推定、テンプレートベースの姿勢蒸留、そして強化学習を用いたテスト時動力学洗練という3つの要素を美しく組み合わせることで、3D教師ラベルが一切ない野外環境からでも、高品質な運動軌道を取り出すことに成功しました。\n\n### 限界と今後の課題\n- **テンプレートモデルへの依存**: 現在はhSMALモデルに固定されているため、ウマ科以外の体型や骨格トポロジーを持つ動物種にはそのまま適用できません。将来的には骨格の自動獲得や種間適応技術との統合が望まれます。\n- **ビジョン基盤モデルのロバスト性**: 激しいカメラワークや深刻なオクルージョン、強いモーションブラーがある場合、基盤モデル自体の推定が狂い、復元結果がMoCapの分布から大きく外れて物理洗練が破綻することがあります。\n- **平坦地盤の仮定**: 本手法ではシーン全体の3D復元までは行っておらず、シミュレータ環境を平坦な地面としています。今後は地形形状の復元と連動させ、起伏に富んだ不整地での動物運動復元へと発展させることが重要なステップとなります。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "動画からの動物運動復元において、視覚モデル単体ではなく「物理シミュレータによる追従制御」を挟むことで、足の滑りや浮きといった動力学的破綻を劇的に解消できる。",
+  "ノイズを含む不完全な幾何復元結果を強化学習で追従させる際は、厳密な座標一致ではなく、進行方向や速度トレンドを合わせる「ソフト軌道報酬」の設計が転倒を防ぐ鍵になる。",
+  "最新の幾何基盤モデル（FastVGGT＋UniDepthV2）とドメイン特化のパラメトリック骨格（hSMAL）を組み合わせることで、単眼動画からでも実メートル単位の大域移動軌跡を切り出せる。"
+ ],
+ "limitations_ja": [
+  "hSMALテンプレートに依存しているため、ウマ科以外の異なる骨格構造を持つ四肢動物にはそのまま適用できない点。",
+  "シミュレーション環境が平坦な地面を前提としており、傾斜や段差などの不整地シーンにおける接触動力学を正確に扱えない点。",
+  "動画内の激しいブレやオクルージョンによってビジョン基盤モデルの軌道推定が大きく破綻した場合、物理ポリシーがリカバリしきれず追従に失敗する点。"
+ ],
+ "keywords": [
+  "Motion Reconstruction",
+  "Physics-based Character Animation",
+  "Reinforcement Learning",
+  "Quadruped Locomotion",
+  "In-the-wild Video"
+ ],
+ "id": "2612.29285",
+ "title": "PhysPony: Physics-Aware Global Horse Motion Reconstruction from In-the-Wild Videos",
+ "authors": [
+  "Yiming Huang",
+  "Siyu Li",
+  "Qiao Feng",
+  "Lingjie Liu"
+ ],
+ "date": "2026-12-20",
+ "group": "focus",
+ "tags": [
+  "quadruped",
+  "locomotion"
+ ],
+ "categories": [
+  "cs.CV",
+  "cs.GR"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.29285",
+ "pdf_url": "https://arxiv.org/pdf/2612.29285",
+ "summary_ja": "単眼の野外動画から四足動物（馬）の大域運動と歩行動作を物理整合性をもって再構成するフレームワークPhysPonyを提案。大域軌道推定と局所関節推論を組み合わせ、物理ベースの運動精密化を行うことで、四足歩行特有の四肢の曖昧さや不整合な接地接触を解消する。脚ロボットの模倣学習や動作生成に寄与する手法である。",
+ "generated": "2026-12-20",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.29285"
+}
