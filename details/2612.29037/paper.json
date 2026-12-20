@@ -1,0 +1,123 @@
+{
+ "title_ja": "DirectAct: アクションエキスパートはデノイジングなしで直接アクションチャンクを予測できる",
+ "tldr_ja": "ワールドアクションモデル（WAM）やVLAのアクション生成で行われている複数ステップのFlow Matchingによるノイズ除去を廃止し、アクションチャンクを直接回帰予測する「DirectAct」を提案した論文です。1回のフォワードパスで10ステップFlow Matchingと同等の制御成功率を達成し、Action Expertの推論を約7.7〜9.5倍高速化しました。",
+ "hero_figure": {
+  "key": "F3",
+  "caption_ja": "",
+  "caption": "Figure 3: Four manipulation tasks on a Franka robot. From left to right, the robot turns an inverted bracket upright, inserts a cylinder into a circular hole in a wooden base, places produce from the tabletop into a basket, and stacks a red block on a blue block. Arrows indicate the intended motion and translucent objects show the target poses.",
+  "image": "details/2612.29037/F3.jpg"
+ },
+ "overview_ja": "近年注目されているFast-WAMやπ₀などのロボット制御基盤モデルでは、視覚・言語バックボーンとは別にFlow Matchingに基づくAction Expert（動作生成器）を用意し、ランダムノイズから複数回の数値積分（デノイジング）を経て一連のアクション（アクションチャンク）を生成するのが標準的です。しかし、リプランニングのたびにExpertを何度も呼び出すため、推論遅延が大きくなるという課題がありました。\n\nそこで著者らは、「そもそもAction Expertに反復的なデノイジングは本当に必要なのか？」という疑問を投げかけ、Expertのモデル構造を一切変えずにアクションチャンクを単一のフォワードパスで直接回帰予測する「DirectAct」を提案しました。入力ノイズをゼロ埋め埋め込みに置き換え、教師デモのアクションチャンクを直接ターゲットとして学習させます。蒸留や複雑な損失関数は一切不要です。\n\nFast-WAM（RoboTwinベンチマーク）とπ₀.₅ベースのVLA（LIBEROベンチマーク）、さらに実機Frankaでの4タスクを用いて検証したところ、DirectActは10ステップのFlow Matchingに対して成功率の差が0.25〜0.50ポイント未満にとどまり、実機でも同等の性能を示しました。さらにAction Expertの推論を最大9.5倍、ポリシー全体を最大2倍近く高速化できることを示しました。",
+ "contributions_ja": [
+  "WAMやVLAのAction Expertの構造を保ったまま、反復デノイジングや蒸留を行わずに1回のフォワードパスでアクションチャンクを直接予測する「DirectAct」を提案したこと。",
+  "2つのMoTアーキテクチャ、2つのシミュレーションベンチマーク、実機Frankaでの4タスクにおいて、10ステップFlow Matchingと同等の制御成功率を大幅に低い推論コストで達成できることを示したこと。",
+  "同じ観測から複数の解法ルートが存在するマルチルート条件下において、決定論的な直接予測モデルがどのような振る舞いを示し、どの条件下で破綻・成功するのかを体系的に解明したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "デノイジングは本当に必要？1回で出し切るDirectActの登場",
+   "summary_ja": "WAMやVLAではFlow Matchingによる反復的なノイズ除去が主流ですが、計算コストがボトルネックになっています。著者らは既存のExpert構造をそのまま使い、1パスで直接アクションチャンクを予測する「DirectAct」を提案し、多段階生成と同等の性能をはるかに低遅延で出せることを明らかにしました。",
+   "details_ja": "近年のFast-WAMや$\\pi_0$、$\\pi_{0.5}$といった先端モデルでは、バックボーンとAction Expertを分けたMixture-of-Transformers（MoT）構造を採用しています。バックボーンの特徴量をキャッシュして再利用する工夫はあるものの、プランニングごとにExpertを10回前後評価して数値積分を行う必要があり、計算負荷が高いままでした。\n\nこれまでにもステップ数を減らす試みや蒸留による1ステップ化（Consistency Policyなど）、MeanFlowのような時間平均速度を学ぶ手法が提案されてきましたが、モデル構造や学習データがバラバラで「反復生成そのものがどれだけ寄与しているのか」が厳密に検証されていませんでした。また、同じタスクに対して複数の解法ルートがある場合、決定論的な予測器が閉ループ制御でどう振る舞うのかも未解明でした。\n\nここがポイントなのですが、DirectActのアプローチは驚くほどシンプルです。アクション入力のノイズを取り除いてゼロベクトルで固定し、Expertの出力を速度場ではなく「実機デモのアクションチャンクそのもの」に直接回帰させます。これにより、追加の蒸留や複雑なサンプリングを一切使わず、たった1回のフォワードパスでアクションチャンクを出力できるようになります。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related work",
+   "heading_ja": "動作生成手法の系譜とDirectActの立ち位置",
+   "summary_ja": "拡散モデルやFlow Matchingによるマルチステップ生成から、蒸留やMeanFlowによる高速化、直接回帰モデルまでの先行研究を整理しています。本研究は、既存の洗練されたExpert構造と動画予測タスクを保持したまま、厳密な統制環境下で直接予測の真価を評価しています。",
+   "details_ja": "ロボットのアクション生成には、エネルギーベースモデル（EBM）や離散ビニング、Diffusion Policy、そしてFlow Matchingを用いた$\\pi_0$やFast-WAMなど、多様な手法が使われてきました。これらは複数ステップの数値積分によってアクションチャンクを生成します。\n\n生成を高速化するアプローチとしては、積分ステップの削減やMeanFlow（時間区間の平均速度を学習する手法）、教師モデルから蒸留するConsistency PolicyやOneDP、OSWAMなどが存在します。一方で、OpenVLA-OFTやLight-WAMのように直接回帰の可能性を示す研究も現れ始めていました。\n\n本研究がこれらと一線を画す点は、Fast-WAMや$\\pi$-style VLAの洗練されたExpertアーキテクチャや動画予測目的関数を一切崩さず、学習データと計算予算を完全に揃えた上で、「反復Flow Matching」「MeanFlow」「直接回帰」を公平に比較・分析した点にあります。",
+   "figures": []
+  },
+  {
+   "heading": "3 Methodology",
+   "heading_ja": "アーキテクチャはそのまま、予測ターゲットだけを差し替える",
+   "summary_ja": "Fast-WAMとπ-style VLAを対象に、従来の10ステップFlow Matching、直接回帰のDirectAct、さらに1パスベースラインであるMeanFlowとEndpoint FMの定式化と実装の違いを詳しく解説しています。",
+   "details_ja": "### 3.1 問題設定とアーキテクチャ\nロボットは観測と指示文 $\\mathbf{c}$ から、長さ $H$（予測ホライズン）、次元 $d_a$ の正規化されたアクションチャンク $\\mathbf{a} \\in \\mathbb{R}^{H \\times d_a}$ を予測し、最初の $K$ ステップを実行した後に再度プランニング（リプラン）を行います。Expertの呼び出し回数を $N$ と置きます。Fast-WAMと$\\pi_{0.5}$ベースの$\\pi$-style VLAはいずれもMoT構造であり、バックボーンがコンテキストをエンコードした後は、キャッシュされたKey/Valueを参照しながらExpertがアクションを生成します。\n\n### 3.2 FlowMatchingとDirectAct\n- **FlowMatching（$N=10$）**: データ $\\mathbf{a}$ とガウスノイズ $\\epsilon$ の間の線形補間経路 $\\mathbf{x}_t$ を定義し、瞬時速度を予測するように学習します。推論時は $t=1$ のノイズからオイラー法などで10ステップ積分します。\n- **DirectAct（$N=1$）**: ノイズ入力を廃止し、アクション埋め込みをゼロに固定します。時間条件付けモジュールの入力は $t=0$ に固定し、予測器 $f_{\\theta}$ をデモチャンク $\\mathbf{a}$ に対するHuber損失（$\\delta=1$）で直接教師あり学習します。蒸留も積分も不要で、1回のフォワードパスですべての予測が完了します。\n\n### 3.3 1パスベースライン\nDirectActとの比較のため、1パス（$N=1$）で動作する2つの手法を用意しています。\n- **MeanFlow**: 区間 $[r, t]$ における平均速度を学習する手法です。学習時に入出力のヤコビアンベクトル積（方向微分）を計算する必要があり、推論時は区間 $[0, 1]$ の平均速度から1発でアクションを復元します。\n- **Endpoint FM**: $t=1$（ノイズ終端）のみで学習させたFlow Matchingです。これは実質的に「純粋なランダムノイズを入力とした残差アクション回帰」と数学的に等価になります。ノイズ条件付けが直接回帰に及ぼす影響を調べるための重要な比較対象です。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "実機Frankaロボットで評価した4つのマニピュレーションタスクです。左から順に、ブラケット起こし、円柱の穴への挿入、野菜のバスケット詰め、ブロック積みを示しており、正確な把持と位置合わせが要求されます。",
+     "caption": "Figure 3: Four manipulation tasks on a Franka robot. From left to right, the robot turns an inverted bracket upright, inserts a cylinder into a circular hole in a wooden base, places produce from the tabletop into a basket, and stacks a red block on a blue block. Arrows indicate the intended motion and translucent objects show the target poses.",
+     "image": "details/2612.29037/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "シミュレーションと実機で検証：1パスでも精度は落ちないのか？",
+   "summary_ja": "RoboTwin、LIBERO、および実機Frankaの計3環境で徹底的な比較実験を行いました。DirectActは10ステップFlow Matchingと同等の成功率を達成しつつ、Action Expertを約8〜9.5倍高速化し、学習の収束も極めて速いことが実証されました。",
+   "details_ja": "### 4.1 実験設定\n双腕操作ベンチマーク「RoboTwin 2.0」（50タスク、計27,225軌道）と単腕操作ベンチマーク「LIBERO」（4スイーツ計40タスク、1,712軌道）を使用しました。実機ではFrankaロボットを用い、4タスク計1,000デモを収集して検証しています。\n\n### 4.2 シミュレーション結果\n- **Fast-WAM / RoboTwin**: 10ステップFlow Matchingの成功率91.26%に対し、ステップ数を減らすと4ステップで90.61%、2ステップで88.73%、1ステップでは79.06%まで急落します。MeanFlowも79.14%と低迷しました。しかしDirectActは91.03%を達成し、10ステップ版との差はわずか0.23ポイントでした（8ステップFlow Matching相当）。\n- **$\\pi$-style VLA / LIBERO**: MeanFlowが最高値94.65%を記録しましたが、DirectActも94.15%を達成し、10ステップFlow Matching（93.48%）を上回りました。\n\n### 4.3 詳細分析（収束速度とマルチルート問題）\n- **収束速度**: 検証損失の低下はDirectActが最も速く、約8,000ステップで10ステップFlow Matchingの学習終了時レベルに到達しました。閉ループ評価でも、学習半分の15,000ステップ時点で88.24%に達し、Flow Matching（約83.5%）を大きく引き離しました。\n- **マルチルート学習**: 1つのシーンに対してデモの解法ルートが1種類であれば、データセット全体でルートが混ざっていてもDirectActは10ステップ版と同等以上の成功率を維持しました。しかし「同一シーン・同一観測から複数のルートが分岐する」デモ（Recipe 4）を与えると、直接回帰ゆえに中間的な動作を予測してしまい成功率が低下しました（特にブロック積みで95.96%→60.35%）。\n- **初期アクション介入**: このマルチルートの分岐部分（最初の24ステップ）だけエキスパートの動作に置き換えてやると、DirectActの成功率は74.00%から91.42%へと跳ね上がり、10ステップ版との差が0.75ポイントまで縮まりました。つまり、ルート選択さえ決まればその後の閉ループ追従は決定論的回帰で十分であることがわかりました。\n\n### 4.4 実機評価\nFranka実機での4タスク（各50試行）において、DirectActの平均成功率は88.5%を記録し、10ステップFlow Matchingの89.5%とほぼ同等でした。ブラケット起こし（86% vs 74%）やバスケット詰め（90% vs 84%）ではDirectActが上回る一方、精密な位置合わせが必要な円柱挿入（41/50 vs 50/50）ではFlow Matchingに分がありました。\n\n### 4.5 学習と推論の効率\nDirectActは微分計算が必要なMeanFlowに比べて学習更新時間が11〜39%短縮されます。推論では、10ステップFlow Matchingと比較してAction Expertが7.74〜9.47倍、ポリシー全体でも1.19〜1.98倍高速化されました。",
+   "figures": []
+  },
+  {
+   "heading": "5 Discussion",
+   "heading_ja": "直接予測が成功した理由とマルチモーダル問題への示唆",
+   "summary_ja": "なぜ直接回帰がこれほど上手くいくのか、ノイズ条件付けの役割、そしてロボティクスにおけるデータ収集戦略への重要な示唆を議論しています。",
+   "details_ja": "### 直接予測 vs デノイジング\nFlow Matchingの推論ステップ数を1に減らすだけでは、学習目的（瞬時速度の予測）と推論動作（1ステップでのアクション復元）の間にミスマッチが生じます。DirectActはアクションチャンクの直接回帰として目的関数を推論形式に完全に一致させたため、1パスでも高い制御精度と速い収束を実現できました。\n\n### ノイズ条件付けの役割\nノイズを入力したまま1ステップ予測を行うEndpoint FMは、DirectActよりも閉ループ性能が劣りました。観測が与えられている状況では無相関なノイズはノイズでしかなく、最初から固定のゼロ埋め込みを与えた方が回帰学習が安定することが示唆されます。\n\n### データ収集と実用への示唆\nマルチルート実験から得られた実践的な教訓として、「同じシーンでの解法ルートのブレ（曖昧性）を減らし、シーンの多様性を広げること」が決定論的ポリシーにとって極めて重要です。また、ハイレベルなルート選択とローレベルな決定論的制御を組み合わせる設計が今後の有望な方向性として挙げられています。",
+   "figures": []
+  },
+  {
+   "heading": "6 Conclusion",
+   "heading_ja": "まとめ：デノイジングを捨てて、軽快なロボット制御へ",
+   "summary_ja": "本研究は、既存のWAMやVLAにおいて反復的なデノイジングが必須ではないことを明確に示しました。DirectActは極めてシンプルな設計でありながら、高い制御性能、高速な推論、そして迅速な学習収束を同時に達成します。",
+   "details_ja": "本論文では、WAMおよびVLAのAction Expertにおいて反復的なデノイジングが本当に不可欠なのかを問い直しました。\n\nDirectActは、モデル構造をそのまま活かしながら、1回のフォワードパスによる直接アクション回帰を行うだけで、10ステップFlow Matchingと同等の制御成功率を達成しました。推論速度はExpert単体で最大9.5倍、ポリシー全体で約2倍に達し、学習の収束も加速します。\n\n「生成モデルだからとりあえずデノイジングさせる」という常識を疑い、シンプルな直接回帰のポテンシャルを実証した本研究は、今後のリアルタイムロボット制御基盤モデルの設計に大きな影響を与えるはずです。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：詳細な実験設定とマルチルート解析の補足",
+   "summary_ja": "損失関数の比較（MSE vs Huber）や、マルチルート実験における詳細なレシピ定義、初期アクション介入による効果の内訳について補足しています。",
+   "details_ja": "- **回帰損失の選択**: DirectActにおいてMSE損失とHuber損失を比較したところ、RoboTwinではMSEが0.15ポイント高く、LIBEROではHuberが0.02ポイント高いという結果になり、DirectActは損失関数の選択に対して極めて頑健であることが確認されました。\n- **マルチルート介入の詳細**: レシピ4（同一シーンで複数ルートが分岐）において、最初の12アクションだけエキスパートに頼り、以後はDirectActで自律制御させた場合でも、成功率が9.42ポイント大幅に改善しました。これにより、DirectActの苦手分野が「最初のモード選択」に局在していることがより明確になりました。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "WAMやVLAのAction Expertは、反復デノイジングを行わずとも1回のフォワードパス（直接回帰）でマルチステップFlow Matchingと同等の制御性能を発揮できる。",
+  "DirectActを採用することで、モデル構造を変えることなくAction Expertを約8〜9.5倍、ポリシー全体を約1.2〜2倍高速化できる。",
+  "直接予測モデルの学習収束はFlow Matchingよりも大幅に速く、学習途中（半分程度）でほぼ最終性能に近い成功率に到達する。",
+  "同一の観測状態から複数の異なる動作ルートが分岐するデータに対しては、直接回帰モデルは平均化を起こして失敗しやすい。データ収集時はシーンごとの動作方針を一貫させることが重要である。"
+ ],
+ "limitations_ja": [
+  "同一の初期状態から完全に異なる動作が分岐するような、極めて強いマルチモーダル性を持つタスクでは、明示的なモード選択機構がないと中間的な動作を出力して破綻する。",
+  "円柱挿入のようなミリ単位の極めて精密な位置合わせが求められるタスクにおいて、10ステップFlow Matchingにわずかに及ばないケースが見られた。",
+  "検証が50タスク規模のベンチマークや4つの実機タスクにとどまっており、超大規模なマルチロボット・クロスエンボディメント事前学習において同様の結論が成立するかは今後の検証が必要である。"
+ ],
+ "keywords": [
+  "World Action Models",
+  "Vision-Language-Action Models",
+  "Flow Matching",
+  "Action Chunking",
+  "Direct Action Regression",
+  "Robot Manipulation"
+ ],
+ "id": "2612.29037",
+ "title": "DirectAct: Action Experts Can Just Predict the Action Chunk without Denoising",
+ "authors": [
+  "Yuanhao Guo",
+  "Junhao Tan",
+  "Hejun Zhang",
+  "Boxuan Dong",
+  "Bin Xiao",
+  "Junyi Hu",
+  "Zhenxiong Tan",
+  "Weihao Yu"
+ ],
+ "date": "2026-12-20",
+ "group": "general",
+ "tags": [
+  "vision-language-action",
+  "imitation-learning",
+  "control"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.LG"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.29037",
+ "pdf_url": "https://arxiv.org/pdf/2612.29037",
+ "summary_ja": "WAMやVLAモデルにおいて、反復デノイジングを排除し行動チャンクを1回の順伝播で直接予測する手法DirectActを提案。条件付けバックボーンと行動エキスパートの構造を維持したまま、デモデータを用いて全アクションチャンクを直接教師あり学習する。余分なノイズサンプリングや蒸留なしに計算コストを大幅に削減しつつ、制御性能を維持することを実証した。",
+ "generated": "2026-12-20",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.29037"
+}
