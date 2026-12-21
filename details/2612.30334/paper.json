@@ -1,0 +1,148 @@
+{
+ "title_ja": "ForceWorld: 視覚および力フィードバックを備えた力ワールドシミュレータ",
+ "tldr_ja": "映像生成用のDiffusion Transformerを拡張し、ロボットの視覚情報と関節トルクを同時に予測する世界モデル「ForceWorld」を構築しました。力覚フィードバックを伴う閉ループ評価において、シミュレーション上の成功率と実機での成功率が極めて高い相関（Pearson r = 0.956）を示すことを実証しています。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "ForceWorldの全体アーキテクチャです。(a)では映像トークンと力（トルク）トークンを共通のWan DiTに流し込み、現在の観測とアクションを条件として同時デノイズします。(b)では共有の自己アテンションに加えて、アクションから力トークンへ直接変調をかけるAMP（Action Modulation Path）を備えています。",
+  "caption": "Figure 2 : ForceWorld architecture. (a) Video and force tokens are jointly denoised in a shared Wan DiT, conditioned on the current observation and actions. TARE adds temporal context to force embeddings; the observed force remains a clean anchor. (b) Video and force tokens share attention and FFN weights, with separate action modulation; AMP directly conditions force tokens on actions. Snowflakes denote frozen modules, stars mark added or modified components.",
+  "image": "details/2612.30334/F2.jpg"
+ },
+ "overview_ja": "ロボットが環境に触れながら作業する「接触リッチ（contact-rich）」なタスクでは、見た目だけでは何が起きているか判断できない場面が多々あります。例えば電球をソケットにねじ込むとき、ねじ山が綺麗に噛み合って回っているのか、斜めに引っかかって詰まっているのかは、画像だけでは見分けがつきにくく、力覚（トルク）の情報が成否を大きく左右します。\n\n従来のロボット向け世界モデルは主に未来のカメラ映像を予測するものが中心で、力覚を同時に予測して方策（ポリシー）にフィードバックする仕組みは十分に整っていませんでした。そこで著者らは、事前学習済みの動画生成Diffusion Transformer（DiT）をベースに、複数視点のRGB動画と双腕の外力関節トルクを同時にデノイズして予測する世界モデルシミュレータ「ForceWorld」を開発しました。\n\n力覚センサがないロボットでも使えるよう、モーター電流から外力トルクを推定する手法を取り入れ、時系列特徴を捉えるTARE、アクションを力トークンに直結させるAMP、接触時の損失を重み付けするPACEといった工夫を導入しています。4つの実機タスクで実験した結果、力覚予測誤差を従来比で大幅に低減し、力覚を利用するポリシーを閉ループで動かした際の成功率が実機と極めて強く一致すること（$r=0.956$）を確かめました。",
+ "contributions_ja": [
+  "動画生成DiTを拡張し、多視点映像と双腕の外力関節トルクを同時に予測して閉ループ評価を可能にする世界モデルシミュレータ「ForceWorld」を提案したこと",
+  "時系列文脈を補うTARE、アクションを力トークンに直接反映するAMP、接触ステップの損失を強調するPACEという3つの力覚特化モジュールを開発したこと",
+  "力覚を考慮するポリシーの閉ループ評価において、仮想環境上の成功率が実機の成功率と極めて高い相関（Pearson $r = 0.956$）を示すことを実証したこと"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "映像だけでは見えない物理接触を、力覚の同時予測で解き明かす",
+   "summary_ja": "接触作業では見た目が似ていても物理的な状態が異なることが多いため、映像だけでなく力覚のフィードバックが不可欠です。本研究では動画生成モデルをベースに映像と関節トルクを同時予測し、力覚を扱うポリシーを仮想空間内で評価できる仕組みを構築しました。",
+   "details_ja": "世界モデルは、ロボットがアクションを実行したときに世界がどう変化するかを予測する技術です。プランニングやポリシーの評価を行う「学習型シミュレータ」として注目されています。しかし、電球をねじ込む、鍵穴に鍵をさすといった接触を伴う作業では、見た目の変化がほとんど同じでも、接触圧や引っかかりの有無が全く異なるケースが頻繁に起こります。つまり、映像予測だけでは物理的な相互作用を捉えきれないのです。\n\n近年の研究では触覚画像や離散的な接触状態を予測する試みも登場していますが、それらの力覚情報を閉ループでポリシーへフィードバックし、実機さながらの長期タスク評価が行えるかは未解明でした。そこで提案されたのが「ForceWorld」です。\n\nForceWorldは、事前学習済みの動画拡散モデル（Wan DiT）を活用し、多視点カメラ映像と双腕の関節トルクを同一の潜在空間で相互作用させながら同時デノイズ（Co-Denoising）します。さらに、高負荷な接触状態を正確に捉えるための新しいトークナイザや変調機構、損失関数の工夫を導入しました。これにより、1分以上に及ぶ長時間の自律タスクでも、実機とほぼ同等の成功率と方策ランキングを仮想空間内で再現できるようになりました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "世界モデルの進化と、接触・力覚を取り込むこれまでの試み",
+   "summary_ja": "映像予測を中心とした世界モデルの研究動向と、触覚や接触情報を予測モデルに組み込もうとしてきた先行研究を整理しています。本研究は、特別な触覚センサに頼らず、電流ベースの外力トルクを閉ループでポリシーに返す点で一線を画します。",
+   "details_ja": "### アクション条件付き世界モデル\n世界モデルは、エージェントが頭の中で「想像（imagination）」しながら計画を立てたり学習したりするために発展してきました。近年では大規模な動画事前学習モデルをロボティクス向けに適応させ、閉ループ実行やポリシー評価に使うアプローチ（Ctrl-Worldなど）が登場しています。しかし、既存の評価用世界モデルは視覚フィードバックしか返せないため、力覚を必要とするポリシーを適切にテストできないという根本的な課題がありました。\n\n### 世界モデルにおける接触情報の扱い\n動画予測と並行して触覚画像や潜在変数を予測する手法や、接触・すべりといった離散状態を予測する研究、動画と指先トルクを同時生成するTACOなどが提案されてきました。ただ、多くはプランニングや後学習用データ生成を目的としており、手先への専用センサが必要でした。\n\nForceWorldのユニークな点は2点あります。第1に、手先力覚センサではなく、モーター電流から推定した両腕の関節トルクをそのまま扱う点です。第2に、予測したトルクをポリシーの観測ストリームとして閉ループで返し、実機と全く同じフィードバック構造で閉ループ評価を成立させた点です。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "映像とトルクを同時にデノイズするForceWorldの仕組み",
+   "summary_ja": "センサレスで得た外力トルクを動画生成モデル Wan DiT に組み込み、映像とトルクを同時に生成します。時系列を捉えるTARE、アクションを力へ直結させるAMP、接触時の損失を重み付けするPACEにより、高い予測精度を実現しています。",
+   "details_ja": "### 3.1 力覚センサなしで外力トルクを教師データ化する\n多くのロボットアームには高価な力覚センサが付いていません。そこで著者らは、モーター電流から外力トルクを推定するNEXTという既存技術を活用しました。アーム自身の自由運動（非接触）時の軌跡から、自己の運動に必要なトルクをLSTMで予測し、実際の作業時に計測された電流からその分を差し引くことで、外部から加わった力（外力トルク代理値）を取り出します。双腕合計で12次元の時系列信号として扱います。\n\n### 3.2 映像と力の同時デノイズ（Joint Video-Force Co-Denoising）\nベースモデルには動画拡散トランスフォーマー Wan 2.1（14B）を採用しています。動画はVAEで潜在表現にした後パッチ分割して $N_v$ 個の視覚トークンとし、12次元のトルク時系列はフレームごとに $T$ 個の力トークンへと変換します。これらをトークン方向に結合し、共有のDiTブロックで同時にデノイズします。視覚と力のトークンは自己アテンションを共有するため、相互の情報を密にやり取りできます。\n\nここでの重要な工夫が次の2つです。\n- **TARE (Temporal Additive Residual Embedding):** 力の急峻な立ち上がりなどの時間変化を捉えるため、フレーム単体のMLP表現に加え、小さな時系列トランスフォーマーを通した残差表現を加算します。ゼロ初期化されているため、学習初期は単一フレーム埋め込みとして安定して始まります。\n- **AMP (Action Modulation Path):** 通常のアクション条件付けは視覚トークンを介して行われますが、力トークンにもアクションから直接AdaLN変調をかける専用パスを新設しました。これにより、アクションの意図がダイレクトに力覚予測へ伝わります。\n\n### 3.3 接触局面を逃さない学習目標（Training Objective）\n作業データの大半はアームが空中で動いている「非接触（ほぼゼロトルク）」のステップです。そのままMSEで学習すると、接触時の大きなトルクを軽視してしまいます。そこで提案されたのが **PACE (Phase-Aware Contact Emphasis)** です。正解トルクの大きさがある閾値を超えたステップを「接触相」と判定し、そのステップの損失の重みを $1+\\lambda_c$ に引き上げます。また、予測ウィンドウの最初の1フレーム目は観測されたトルクとしてクリーンなまま保持し（Observed-force anchor）、デノイズの足場とします。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "ForceWorldのネットワーク詳細です。多視点映像と12次元トルク系列を同時にエンコードし、DiT内の共有自己アテンション層で相互参照します。力トークンにはTAREによる時間的文脈の付加と、AMPによるアクション変調がダイレクトに適用されます。",
+     "caption": "Figure 2 : ForceWorld architecture. (a) Video and force tokens are jointly denoised in a shared Wan DiT, conditioned on the current observation and actions. TARE adds temporal context to force embeddings; the observed force remains a clean anchor. (b) Video and force tokens share attention and FFN weights, with separate action modulation; AMP directly conditions force tokens on actions. Snowflakes denote frozen modules, stars mark added or modified components.",
+     "image": "details/2612.30334/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "ゴムバンドを引っ張るタスクにおけるセンサレス外力推定の検証です。バンドがたるんでいるときはトルクがほぼゼロで、張力が高まる（グリッパー間距離 $d$ が広がる）につれて両腕の推定トルクが綺麗に上昇しています。",
+     "caption": "Figure 3 : Sensorless force estimation during elastic-band stretching. Four frames show gripper distance $d$ and estimated external torque magnitudes for both arms (L/R) on a shared linear scale. Both readings rise similarly as the band becomes taut.",
+     "image": "details/2612.30334/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実機接触タスクで検証：予測精度と仮想ポリシー評価の信頼性",
+   "summary_ja": "4つの接触作業タスクで評価を実施しました。ForceWorldは既存モデル（TACOなど）と比べて接触時トルク予測RMSEを26.6%削減し、さらにシミュレータ上でのポリシー成功率は実機での成績と極めて強い相関（$r=0.956$）を示しました。",
+   "details_ja": "### 4.1 実験設定\n実験には双腕ロボットによる4つの接触作業タスク（ボード拭き、鍵開け、きゅうりの皮むき、電球のねじ込み）を用いました。10 Hzで制御し、1チャンク（約4.8秒）ずつ自己回帰的に予測をつなぎます。\n\n### 4.2 センサレストルクラベルの妥当性\nまず、電流から推定したトルクが信用できるかを検証しました。ゴムバンドを引っ張る実験では、バンドがピンと張る距離に応じて推定トルクが単調増加し、伸びとの順位相関係数は $\\rho=0.97$ と非常に高い精度を示しました（図F3）。\n\n### 4.3 映像・トルクの予測性能とアブレーション\nTACOや映像のみのCtrl-Worldと比較したところ、ForceWorldは映像の画質評価（PSNR, SSIM, LPIPS）で両ベースラインを上回り、接触時のトルク予測RMSEでもTACO比で26.6%の誤差削減（0.267 vs 0.364）を達成しました。\nアブレーション実験では、TAREが接触相の予測精度を改善し、AMPが非接触時の精度や動画品質を高め、PACEが接触時の相関をさらに引き上げることが確認されました。また、皮むき動作でアクションの高さをわずかに上げると、きゅうりに触れずに通過する映像が生成され、アクションへの追従性（コントロール性）も実証されました（図F4）。\n\n### 4.4 トルクの同時予測がもたらす物理的な妥当性\n剛体ブロックを押す「Push-T」タスクで、力予測の有無による映像の違いを検証しました。映像のみの世界モデルではグリッパーがブロックをすり抜ける現象（見かけの貫通率65%）が頻発したのに対し、トルクを同時予測するForceWorldでは貫通率がわずか5%に激減しました（図F5）。力を予測させることが、映像側の接触境界の物理整合性を保つ正則化として働いています。\n\n### 4.5 力覚ポリシーの閉ループ評価\n3種類の力覚ポリシー（ForceVLA, $\\pi_{0.5}+\\tau_{\\mathrm{ext}}$, FAWAM）を実機とForceWorldシミュレータの両方で動かしました。実機と仮想環境の成功率の相関は Pearson $r = 0.956$、タスク内のポリシー順位付け誤差（MMRV）は 0.0125 と極めて優秀でした。電球を回し切った際に力覚フィードバックがあると適切に動作を停止できるなど、閉ループ評価における力覚の重要性が浮き彫りになりました（図F6）。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "アクションによる予測制御の例です。(a) 通常の皮むきアクションでは皮が剥がれる様子が予測されますが、(b) エンドエフェクタの高さを少し上げたアクションを与えると、ピーラーがきゅうりの上を空振りする未来が正確に予測されます。",
+     "caption": "Figure 4 : Action-conditioned peeling predictions. Starting from the same initial observations, the model predicts (a) peel removal under a peeling action and (b) no peel removal when the end-effector height in the action sequence is increased, causing the peeler to pass above the cucumber. Insets show enlarged left-wrist views of the interaction.",
+     "image": "details/2612.30334/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "Push-Tタスクでの比較です。映像のみのモデル（上段）では剛体ブロックをグリッパーがすり抜けてしまいますが、力予測を組み込んだForceWorld（下段）では物理的な接触制約が保たれ、すり抜けが防止されています。",
+     "caption": "Figure 5 : Rollouts with and without torque prediction. Given the same initial visual observations and action sequence on Push-T, the visual-only version (top) predicts the gripper passing through the rigid block, failing to respect the contact constraint. In contrast, ForceWorld (bottom) with force output captures contact-constrained motion: the gripper is blocked by the rigid object rather than passing through it. Arrows indicate actions.",
+     "image": "details/2612.30334/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "電球ねじ込みタスクにおける力覚フィードバックの有無の比較です。上段の力覚フィードバックがあるポリシーは締め込みトルクを検知して30秒でねじりを終了しますが、下段の力覚なしポリシーは42秒を過ぎても延々とねじり続けてしまいます。",
+     "caption": "Figure 6 : Bulb screwing with and without torque feedback. From the same scene, the policy with torque input (top) leaves the twisting pose while the policy without torque input (bottom) continues twisting. Bars show predicted torque magnitude on a shared scale; insets show wrist views.",
+     "image": "details/2612.30334/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：力覚を備えた世界モデルが拓く、実機レスなポリシー開発",
+   "summary_ja": "ForceWorldは多視点RGBと外力トルクを同時に高精度予測し、力覚ポリシーのリアルな閉ループ評価を実現しました。実機成功率との相関 $r=0.956$ を達成し、接触リッチなロボット学習を大きく加速する基盤となります。",
+   "details_ja": "ForceWorldは、事前学習済み動画生成バックボーン（Wan）を拡張し、映像と双腕外力トルクの双方を同期して自己回帰的に生成できる世界モデルシミュレータです。TARE、AMP、PACEといった専用モジュールの導入により、接触の立ち上がりや高負荷ステップを逃さずモデル化することに成功しました。\n\n実験の結果、既存モデルを上回る視覚品質と力覚精度を示しただけでなく、力覚を同時に予測することが映像内の物体すり抜けを防ぐという嬉しい副作用も確認されました。何より、力覚ポリシーをシミュレータ内で自律実行させた際の成功率が実機での挙動と極めて高い相関（$r=0.956$）を示したことは、実機を長時間拘束することなく安全にポリシーの選定や評価を行える未来を強く示唆しています。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：実装の詳細と評価タスクの定性結果",
+   "summary_ja": "Wan 2.1（14B）を用いた実装パラメタやトークン配置、損失関数の設計詳細を解説しています。また、4つのタスクにおける成功・失敗の生成ロールアウト例を紹介しています。",
+   "details_ja": "### 実装およびアーキテクチャ詳細\nベースモデルにはWan 2.1（14B、隠れ層次元 $d=5120$）を採用し、追加モジュールとともにフルファインチューニングしています。3視点のカメラ画像は $288 \\times 640$ の1枚のキャンバスに敷き詰められ、Wan VAEによって時間方向に圧縮されて 9360 個の視覚トークンになります。一方、力トークンはフレームごとに1個（計49個）割り当てられ、時間軸方向のRoPE（Rotary Position Embedding）によって視覚トークンと同一の時間座標系で整列されます。ノイズスケジューラには離散化されたFlow Matchingを用いており、初期観測トルクはクリーンアンカーとして損失計算から除外されます。\n\n### 定性的なロールアウト結果\n図F8では、4つのタスク（ボード拭き、鍵開け、皮むき、電球ねじ込み）における成功試行と失敗試行の生成例が示されています。例えばボード拭きではペンの跡が綺麗に消える成功と拭き残しが出る失敗、鍵開けでは扉が開く成功と閉じたままの失敗など、世界モデルがアクションの違いに応じたリアルな成否の分岐を克明に描画できていることが確認できます。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "4つのタスクにおける仮想ロールアウトの定性例です。各行は時系列順の7フレームを示しています。(a) ボード拭き、(b) 鍵開け、(c) 皮むき、(d) 電球ねじ込みのすべてで、タスクが完遂する成功パターンと、途中で詰まる失敗パターンの両方をリアルに再現できています。",
+     "caption": "Figure 8 : Successful and failed rollouts across four tasks. Each row shows seven main-camera frames from a single trial, ordered chronologically from initialization to the illustrated outcome and sampled at nonuniform intervals. (a) Wipe board: the successful trial clears the writing, while the failed trial leaves marks on the board. (b) Unlock: the successful trial opens the cabinet door, while the failed trial leaves it closed. (c) Peel cucumber: the successful trial removes peel and returns the cucumber to the tray in the final frame, while the failed trial leaves the task unfinished with the cucumber on the working surface. …",
+     "image": "details/2612.30334/F8.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "接触作業の世界モデルでは、視覚情報だけでなく力覚（トルク）を同時に予測・生成することが、閉ループ評価の成否を分ける",
+  "力を予測するタスクを同時に解かせることで、視覚生成における「物体のすり抜け」などの非物理的エラーが劇的に減少する（65% → 5%）",
+  "専用の力覚センサがなくても、モーター電流から自己運動分を差し引く学習手法（NEXT）を用いることで、実用上十分な力覚教師データが得られる",
+  "ForceWorld上のシミュレーション成功率は実機成功率と極めて高い相関（$r = 0.956$）を示し、実機レスでのチェックポイント選定やポリシー比較が現実的になった"
+ ],
+ "limitations_ja": [
+  "外力トルクの推定値がモーター電流とアームの動力学モデルに依存しているため、ロボットの機体差やプラットフォーム間の移植には再学習や調整が必要",
+  "表現形式が関節トルクであるため、手先の接触点における微細なすべりや接触圧（把持力）の分布までは表現しきれない",
+  "実験が単一の双腕ロボットプラットフォームに限定されており、多種多様なロボット形態や未知の接触環境への汎化能力は今後の検証課題である"
+ ],
+ "keywords": [
+  "World Models",
+  "Force Feedback",
+  "Contact-Rich Manipulation",
+  "Diffusion Transformer",
+  "Policy Evaluation",
+  "Sensorless Torque Estimation"
+ ],
+ "id": "2612.30334",
+ "title": "ForceWorld: A Force World Simulator with Visual and Force Feedback",
+ "authors": [
+  "Yefei Chen",
+  "Yaxuan Li",
+  "Zhongyi Zhou",
+  "Junjie Wen",
+  "Jinming Li",
+  "Minjie Zhu",
+  "Yaxin Peng",
+  "Chaomin Shen",
+  "Yichen Zhu"
+ ],
+ "date": "2026-12-21",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "simulation",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.30334",
+ "pdf_url": "https://arxiv.org/pdf/2612.30334",
+ "summary_ja": "接触リッチなロボット操作において、視覚だけでなく外力・関節トルクを同時に予測・生成するアクション条件付け世界シミュレータForceWorldを提案。事前学習済みVideo DiTを基盤とし、マルチビューRGB画像とトルク信号を共同デノイジングすることで閉ループ方策評価を可能にする。視覚的に判別が難しい接触状態の変化を忠実にシミュレートし、力覚対応ポリシーの評価を実現した。",
+ "generated": "2026-12-21",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.30334"
+}
