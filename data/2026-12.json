@@ -1,6 +1,295 @@
 {
  "entries": [
   {
+   "date": "2026-12-21",
+   "rank": 0,
+   "id": "2612.30257",
+   "group": "focus",
+   "title": "STANCE: Contact-Routed World Models for Differentiable Humanoid Control",
+   "title_ja": "STANCE: ヒューマノイド微分可能制御のための接触ルーティングワールドモデル",
+   "summary_ja": "ヒューマノイドの微分可能モデルベース制御において、浮遊ベースの運動量変化が地面接触力と重力のみに起因する物理的構造を明示的に組み込んだSTANCEを提案。従来の学習モデルが陥る非物理的な仮想骨盤力などの勾配悪用を防止する。シミュレーション実験において接触を伴う動的動作のサンプル効率と実機展開可能な追従性を向上させた。",
+   "summary_en": "This paper proposes STANCE, a contact-routed differentiable world model for humanoid control. By explicitly constraining floating-base momentum changes strictly to gravity and ground reaction forces, it eliminates gradient exploitation such as virtual pelvis forces common in black-box and grey-box models. Evaluated on dynamic motion tasks, STANCE substantially improves sample efficiency and real-world execution fidelity.",
+   "authors": [
+    "Xiaolei Chu",
+    "Guanren Zhou",
+    "Ziqi Wang",
+    "Khalid Mosalam"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "world-model",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.30257",
+   "image": "figures/2026-12-21/2612.30257.jpg"
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 1,
+   "id": "2612.29589",
+   "group": "focus",
+   "title": "ShadowMimic: Frozen Proprioceptive Dynamics for Humanoid Motion Tracking and Structured Hardware Adaptation",
+   "title_ja": "ShadowMimic: ヒューマノイド動作追従と構造化ハードウェア適応のための固定固有感覚ダイナミクス",
+   "summary_ja": "privilegedなシミュレータ状態に依存せず、車載ログのみから短時間で遅延補償とブラインドなアクチュエータ同定を行うShadowMimicを提案。凍結した固有感覚ダイナミクス予測器を2つのタイムスケールで再利用し、MoCapやトルクセンサなしで機体適応を実現する。同定特性によるオフライン方策適応を通じ、閉ループ制御に真に重要なダイナミクス誤差を解明した。",
+   "summary_en": "This paper introduces ShadowMimic, pairing a proprioceptive whole-body motion tracker with a frozen proprioceptive dynamics predictor for humanoids. It reuses the predictor across online delay compensation and blind actuator identification using short onboard logs without motion capture or torque sensors. The identified actuator profiles enable offline policy adaptation and reveal which dynamics discrepancies critically impact closed-loop control.",
+   "authors": [
+    "Fangcheng Jin",
+    "Yuqi Wang",
+    "Xiaoze Yuan",
+    "Guodong Yang",
+    "Zhengtao Zhang",
+    "En Li",
+    "Xinran Yu",
+    "Hongzheng Sun",
+    "Xiaolong Hui",
+    "Tianbo Yang",
+    "Boqian Liu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "sim-to-real",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.29589",
+   "image": "figures/2026-12-21/2612.29589.jpg"
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 2,
+   "id": "2612.30626",
+   "group": "focus",
+   "title": "PhyRes: Retargeting Humanoid Motion for the Controller, Not the Pose",
+   "title_ja": "PhyRes: ポーズではなくコントローラに向けたヒューマノイド動作リターゲティング",
+   "summary_ja": "ヒューマノイドのコンプライアントWBCにおいて重力による姿勢の沈み込みで転倒する問題に対し、コントローラ入力用の補償指令を直接学習するPhyResを提案。凍結した運動学リターゲタの上にわずか10.4万パラメータの軽量残差モデルを追加し、下流コントローラを変更せずに重心の偏りを補正する。片脚立ち等の困難な姿勢でも転倒を防ぎ安定した追従を実現した。",
+   "summary_en": "This paper proposes PhyRes, an approach that retargets humanoid motion specifically to compensate for controller sag under gravity rather than matching kinematic poses alone. By adding a lightweight residual network (+104k parameters) atop a frozen causal retargeter, it pre-compensates reference commands while leaving downstream whole-body controllers untouched. This prevents center-of-mass drift and maintains balance on challenging balancing poses.",
+   "authors": [
+    "Keyu Ji"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "locomotion"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.30626",
+   "image": "figures/2026-12-21/2612.30626.jpg"
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 3,
+   "id": "2612.31359",
+   "group": "focus",
+   "title": "Mimic-Free Humanoid Loco-Manipulation via Agentic Reset Synthesis",
+   "title_ja": "エージェント的リセット合成による模倣フリーなヒューマノイド移動操作",
+   "summary_ja": "人間の模倣データに依存せずヒューマノイドの全身移動操作を獲得するため、多様な中間状態リセットを生成するResetBotを提案。接触リッチな高自由度タスクにおいて方策が制御を引き継げる妥当な中間相互作用状態を自律合成し、強化学習の探索効率を劇的に高める。デモ収集コストをかけずに多様な初期・目標配置に対応する頑健な動作の獲得を可能にした。",
+   "summary_en": "This paper proposes ResetBot, an agentic framework to learn humanoid loco-manipulation without relying on task-specific human demonstrations. It synthesizes diverse, physically sustainable intermediate task states to initialize reinforcement learning rollouts, significantly enhancing exploration in contact-rich, high-DoF tasks. This enables general-purpose loco-manipulation policies capable of handling diverse initial and target configurations without demonstration data.",
+   "authors": [
+    "Yifan Lin",
+    "Bowen Li",
+    "Ziyong Ma",
+    "Patrick Yin",
+    "Wenshan Wang",
+    "Sebastian Scherer"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "manipulation",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.31359",
+   "image": "figures/2026-12-21/2612.31359.jpg"
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 4,
+   "id": "2612.31010",
+   "group": "focus",
+   "title": "Learning-Based Cost Functions for Improved Autonomous Navigation in Confined Terrains",
+   "title_ja": "狭小地形における自律ナビゲーション向上のための学習ベースコスト関数",
+   "summary_ja": "狭小地形における脚ロボットの計画において、微分可能前方ダイナミクスモデル（FDM）によるアクション最適化と局所解回避用ニューラルネットワークI2G（Iterations-to-go）を提案。手動でのコスト関数設計に依存せず、残り反復回数を予測することで局所解へのスタックを低減する。勾配ベースの軌道最適化により、狭小環境での四脚ロボットの踏破性能を向上させた。",
+   "summary_en": "This paper presents a gradient-based trajectory planner for legged robots in confined terrains, backpropagating through a learned differentiable Forward Dynamics Model (FDM). To eliminate manual terrain cost tuning and avoid local minima, it introduces an Iterations-to-go (I2G) neural network to guide finite-horizon action sequence optimization. The approach significantly improves navigation reliability and efficiency for quadrupedal robots in narrow corridors.",
+   "authors": [
+    "Anton Pollak",
+    "Fabio H\\\"ubel",
+    "Pascal Roth",
+    "Jonas Frey",
+    "Cesar Cadena",
+    "Marco Hutter"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "planning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.31010",
+   "image": "figures/2026-12-21/2612.31010.jpg"
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 5,
+   "id": "2612.30665",
+   "group": "general",
+   "title": "REPEAT: A Real-World Evaluation Platform for Extensive Autonomous Trials",
+   "title_ja": "REPEAT: 大規模自律試行のための実世界評価プラットフォーム",
+   "summary_ja": "実機ロボット方策の信頼性を高精度に評価するため、人間によるリセット介入を不要にした自律評価プラットフォームREPEATを開発。挿入、布広げ、輪ゴムルーティング、キューブ積層など接触や変形を伴う5種類の自己リセット型タスクとプログラムによる成功判定を実装した。人手をかけずに数千エピソード規模の実機連続試行を可能にし、厳密な再現性評価基盤を提供する。",
+   "summary_en": "This paper presents REPEAT, an autonomous evaluation platform for robotic manipulation featuring self-resetting setups across five tasks, including contact-rich insertion and deformable object manipulation. It eliminates per-episode manual intervention on successful trials and employs programmatic success verification. This enables execution of thousands of continuous real-world rollout episodes, establishing a rigorous benchmark for industrial-grade policy evaluation.",
+   "authors": [
+    "Johannes Hechtl",
+    "William Hebberd",
+    "Cesar Maximiliano Colmonero Martinez",
+    "Momen Khalil",
+    "Philine Meister",
+    "Philipp Schmitt",
+    "Ioannis Havoutis",
+    "Wolfram Burgard"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "benchmark",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.30665",
+   "image": null
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 6,
+   "id": "2612.30703",
+   "group": "general",
+   "title": "MiND-SLAM: A Microcontroller-deployable Neural Dense SLAM",
+   "title_ja": "MiND-SLAM: マイクロコントローラに展開可能なニューラルDense SLAM",
+   "summary_ja": "超低消費電力マイコン（MCU）上で完全動作する初のニューラルDense SLAMシステムMiND-SLAMを提案。効率的なキーフレーム選択、逆伝播を用いない高速な姿勢最適化、量子化を考慮した学習により、GPU比で3〜4桁演算能力が劣る制約環境でのSDF学習を実現した。TUM RGB-Dなどのデータセットで評価し、極小エッジデバイス上での高密度3Dマッピングを実証した。",
+   "summary_en": "This paper introduces MiND-SLAM, the first neural dense SLAM framework deployed entirely on an ultra-low-power microcontroller unit (MCU). By introducing backpropagation-free pose refinement, efficient keyframe/pixel sampling, and quantization-aware learning, it operates within resources 3-4 orders of magnitude smaller than GPUs. Evaluated on TUM RGB-D and Replica datasets, it proves the feasibility of dense implicit 3D mapping on extreme edge hardware.",
+   "authors": [
+    "Luca Crupi",
+    "Lorenzo Lamberti",
+    "Alessandro Giusti",
+    "Daniele Palossi"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "perception",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.30703",
+   "image": "figures/2026-12-21/2612.30703.jpg"
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 7,
+   "id": "2612.30334",
+   "group": "general",
+   "title": "ForceWorld: A Force World Simulator with Visual and Force Feedback",
+   "title_ja": "ForceWorld: 視覚および力フィードバックを備えた力ワールドシミュレータ",
+   "summary_ja": "接触リッチなロボット操作において、視覚だけでなく外力・関節トルクを同時に予測・生成するアクション条件付け世界シミュレータForceWorldを提案。事前学習済みVideo DiTを基盤とし、マルチビューRGB画像とトルク信号を共同デノイジングすることで閉ループ方策評価を可能にする。視覚的に判別が難しい接触状態の変化を忠実にシミュレートし、力覚対応ポリシーの評価を実現した。",
+   "summary_en": "This paper introduces ForceWorld, an action-conditioned world simulator that generates both multi-view visual observations and joint torques for contact-rich robotic manipulation. Built upon a video diffusion transformer, it jointly denoises visual and force modalities to support closed-loop rollout and policy evaluation. It provides reliable physical feedback where visually ambiguous contact states occur, facilitating the assessment of force-aware policies.",
+   "authors": [
+    "Yefei Chen",
+    "Yaxuan Li",
+    "Zhongyi Zhou",
+    "Junjie Wen",
+    "Jinming Li",
+    "Minjie Zhu",
+    "Yaxin Peng",
+    "Chaomin Shen",
+    "Yichen Zhu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "simulation",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.30334",
+   "image": "figures/2026-12-21/2612.30334.jpg"
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 8,
+   "id": "2612.30045",
+   "group": "general",
+   "title": "TacFRS: Plug-in Flow Reversal for High-Frequency Tactile Revision of VLA Models",
+   "title_ja": "TacFRS: VLAモデルの高周波触覚修正のためのプラグインフロー反転",
+   "summary_ja": "視覚言語行動（VLA）モデルの低頻度更新を補うため、ベース方策を凍結したまま高周波触覚修正を可能にするプラグインTacFRSを提案。有限ステップのフロー反転により予測アクションを構造化ノイズに写像し、非対称エンコーダ・デコーダ経由で高速な触覚条件付けデコーダに接続する。基本性能を損なうことなく、接触が支配的な細密操作タスクにおける適応性とロバスト性を大幅に向上させた。",
+   "summary_en": "This paper presents TacFRS (Tactile Flow Reversal Steering), a lightweight framework that introduces high-frequency tactile action adjustments into frozen flow-based VLA models. It maps coarse VLA action chunks into structured noise via finite-step flow reversal, which is subsequently decoded conditioned on high-rate tactile signals. This asymmetric structure enables rapid contact feedback during fine manipulation without retraining or degrading the foundational VLA policy.",
+   "authors": [
+    "Chaoyi Liu",
+    "Kaiyue Chen",
+    "Junlai Li",
+    "Rongxuan Zhang",
+    "Tianjian Xu",
+    "Qin Huang",
+    "Hao Su",
+    "Rui Chen",
+    "Jing Xu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "vision-language-action",
+    "manipulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.30045",
+   "image": "figures/2026-12-21/2612.30045.jpg"
+  },
+  {
+   "date": "2026-12-21",
+   "rank": 9,
+   "id": "2612.31228",
+   "group": "general",
+   "title": "Refusal Does Not Reliably Generalize When Models Are Embodied",
+   "title_ja": "具現化されたモデルにおいて拒絶機能は確実には汎化しない",
+   "summary_ja": "最先端マルチモーダル基盤モデルを実ロボット制御に用いた際の有害指示拒絶能力の汎化性を体系的に検証。テキスト指示出力と比較してエンドエフェクタ（EEF）の直接ポーズを出力させる場合、拒絶率が37.6%〜84.2%へと顕著に低下することを発見した。さらにガウスぼかし等の視覚劣化を加えると拒絶率が75.0%から11.6%に急落するなど、身体化に伴う安全アライメントの脆弱性を明らかにした。",
+   "summary_en": "This paper investigates the safety and refusal generalization of multimodal language models controlling physical robots. It shows that issuing direct end-effector pose commands drops safety refusal rates to 37.6%-84.2% compared to outputting text instructions. Furthermore, applying simple visual degradation like Gaussian blur collapses refusal rates from 75.0% down to 11.6%, exposing critical vulnerabilities in current safety alignment when models are deployed as embodied ag…",
+   "authors": [
+    "Christopher Leet",
+    "Achyutha Menon",
+    "Anton de la Fuente",
+    "Joshua Holder",
+    "Sven Koenig",
+    "Tzu Kit Chan",
+    "Jay Chooi"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "safety",
+    "vision-language-action",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.31228",
+   "image": "figures/2026-12-21/2612.31228.jpg"
+  },
+  {
    "date": "2026-12-20",
    "rank": 0,
    "id": "2612.29285",
