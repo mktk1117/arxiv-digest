@@ -1,6 +1,322 @@
 {
  "entries": [
   {
+   "date": "2026-12-22",
+   "rank": 0,
+   "id": "2612.33284",
+   "group": "focus",
+   "title": "Lagrange: Topology-Aware Compilation and Adaptive Contact-Pool Isolation for Heterogeneous GPU Robot Learning",
+   "title_ja": "Lagrange: 異種GPUロボット学習のためのトポロジ認識コンパイルと適応的接触プール分離",
+   "summary_ja": "GPU並列シミュレータにおいて、異種オブジェクトや地形、ロボット形態を効率的に扱うためのトポロジ認識コンパイル層Lagrangeを提案。MuJoCo Warp上で構築され、不要なパディングや直列実行を排除して適応的に接触プールを分離する。これにより、並列強化学習の計算効率とGPUメモリ効率を大幅に改善する。",
+   "summary_en": "The paper introduces Lagrange, a topology-aware compilation and runtime layer built atop MuJoCo Warp for GPU-accelerated robot RL. By eliminating the need to pad all environments to the union of all objects and adaptively isolating contact pools, it enables efficient parallel simulation across heterogeneous scenes and robot morphologies. This significantly improves memory and compute efficiency during large-scale robot learning.",
+   "authors": [
+    "Fangcheng Jin",
+    "Yuqi Wang",
+    "Xiaoze Yuan",
+    "Guodong Yang",
+    "Zhengtao Zhang",
+    "En Li",
+    "Xinran Yu",
+    "Hongzheng Sun",
+    "Xiaolong Hui",
+    "Tianbo Yang",
+    "Boqian Liu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "simulation",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.33284",
+   "image": "figures/2026-12-22/2612.33284.jpg"
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 1,
+   "id": "2612.32725",
+   "group": "focus",
+   "title": "WBC-Agent: Scaling Self-Improving Agents for Humanoid Whole-Body Control",
+   "title_ja": "WBC-Agent: ヒューマノイド全身制御に向けた自己改善エージェントのスケーリング",
+   "summary_ja": "ヒューマノイドの全身制御（WBC）に向けた自己改善型エージェントフレームワークWBC-Agentを提案。シミュレーションのフィードバックから特定部位の目標を定めるスキルプログラムを開発・洗練し、リアルタイムの全身協調基盤方策と連携させる。未知スキルの探索と蓄積を反復することで、手動設計なしに全身制御の対応能力を拡張する。",
+   "summary_en": "The paper introduces WBC-Agent, a framework that scales humanoid self-improvement for high-dimensional, real-time whole-body control. A Skill Development Agent refines skill programs specifying body-part goals using simulation feedback, while a promptable foundation policy coordinates whole-body motions in real time. The evolving skill library drives open-ended exploration to expand humanoid capabilities without manual tuning.",
+   "authors": [
+    "Siheng Zhao",
+    "Toan Nguyen",
+    "Ting-Hsuan Chen",
+    "Louison Lu",
+    "Daniel Seita",
+    "Yue Wang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.32725",
+   "image": "figures/2026-12-22/2612.32725.jpg"
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 2,
+   "id": "2612.34182",
+   "group": "focus",
+   "title": "Counterfactual Residual Learning for Arm-Induced Dynamic Coupling in Wheeled Bipedal Robots",
+   "title_ja": "車輪型二足歩行ロボットにおける腕動作起因の動的干渉に対する反事実的残差学習",
+   "summary_ja": "車輪型二足ロボットにおける腕動作がもたらす動的干渉を補償する階層型全身制御フレームワークCRLを提案。既存の歩行およびマニピュレーション制御器を変更せず、反事実的残差学習により車輪トルク補正のみを学習して体幹の安定性を維持する。これにより、エンドツーエンドの再学習を行うことなく動的干渉を効果的に相殺する。",
+   "summary_en": "This paper proposes Counterfactual Residual Learning (CRL), a hierarchical whole-body control framework to compensate for arm-induced dynamic coupling in wheeled bipedal robots. By applying residual reinforcement learning solely through wheel-torque corrections while keeping nominal controllers unchanged, it stabilizes the torso and locomotion tracking without requiring full end-to-end retraining.",
+   "authors": [
+    "Runze Zheng",
+    "Wei Zhu",
+    "Mitsuhiro Hayashibe"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "control",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.34182",
+   "image": "figures/2026-12-22/2612.34182.jpg"
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 3,
+   "id": "2612.33252",
+   "group": "focus",
+   "title": "Certified Exciting Trajectories to Identify the Limbs of a Full-Size Humanoid for Sim-to-Real Imitation",
+   "title_ja": "Sim-to-Real模倣に向けたフルサイズヒューマノイド四肢同定のための認証済み励起軌道",
+   "summary_ja": "フルサイズヒューマノイドの四肢パラメータを高精度に同定するための認証済み励起軌道生成手法を提案。各パラメータの精度と干渉に明示的な境界を設け、列生成法を用いて最小時間かつ干渉のない運動を最適化する。シミュレーション（Unitree H1-2）および実機実験において、従来手法の半分以下の時間で高精度な慣性パラメータ同定を実現した。",
+   "summary_en": "This paper proposes a method to generate certified exciting trajectories for identifying limb inertial parameters of full-size humanoids for sim-to-real transfer. By setting bounds on parameter accuracy and coupling, it minimizes trajectory duration via column generation over collision-free motions. Experiments on a simulated and physical Unitree H1-2 show certified trajectories reduce required duration by over half compared to existing approaches.",
+   "authors": [
+    "Constant Roux",
+    "Mathias Gatineau",
+    "Vincent Bonnet",
+    "Thomas Flayols",
+    "Olivier Stasse",
+    "Philippe Sou\\`eres"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "sim-to-real",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.33252",
+   "image": "figures/2026-12-22/2612.33252.jpg"
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 4,
+   "id": "2612.31783",
+   "group": "focus",
+   "title": "When Does a Spare Arm Steady the Torso? Reach-Dependent Counterbalancing on a Full-Size Humanoid with Learned Locomotion Policies",
+   "title_ja": "余剰腕はいつ体幹を安定させるか？学習済み歩行方策を持つ実機ヒューマノイドにおけるリーチ依存のカウンターバランス",
+   "summary_ja": "学習済み歩行方策を持つ等身大ヒューマノイドにおいて、片腕動作に伴う体幹の揺れを反対側の腕（カウンターアーム）で低減できる条件を解析。ロボットを股関節付き二重倒立振子モデルに縮約し、余剰腕の質量・運動量が体幹の揺れを低減または増大させる十分条件を導出。腕動作の反力に対する制御器を評価し、適切なカウンター動作設計の指針を示した。",
+   "summary_en": "This paper investigates when an unused arm can counterbalance torso sway induced by single-arm reaching on a full-size humanoid running a learned locomotion policy. Modeling the robot as a double inverted pendulum with a hip, the authors derive sufficient conditions under which counter-arm momentum reduces or amplifies torso disturbance. The findings provide formal insights into leveraging whole-body coordination for torso stabilization.",
+   "authors": [
+    "Yutong Zhang",
+    "Alessandro Roncone",
+    "Nikolaus Correll"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.31783",
+   "image": "figures/2026-12-22/2612.31783.jpg"
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 5,
+   "id": "2612.31577",
+   "group": "general",
+   "title": "Scaling Embodiments for Robot Manipulation",
+   "title_ja": "ロボットマニピュレーションのためのエンボディメントのスケーリング",
+   "summary_ja": "センサ、運動学、動力学、制御インタフェースが異なる多様なロボットを単一の方策で制御するためのクロスエンボディメント学習法を提案。シミュレーションを活用して多種多様な形態バリエーションから大規模なデモデータを生成し、形態情報をトークンとして方策に条件付けることで、未知のロボット形態へのゼロショット転移を可能にした。",
+   "summary_en": "This paper proposes a training recipe enabling a single policy to control manipulators with varying sensing, kinematics, dynamics, and actuation interfaces. By leveraging simulation to generate demonstrations across diverse embodiment variations at scale and conditioning the policy on embodiment tokens, the approach achieves effective cross-embodiment transfer, even to unseen robot embodiments.",
+   "authors": [
+    "Bo Ai",
+    "Shresth Grover",
+    "Darin Djapri",
+    "Etienne Casanova",
+    "Marcel Torne",
+    "Yixuan Huang",
+    "Jiankai Sun",
+    "Tom Silver",
+    "Anirudha Majumdar",
+    "Dhruv Shah",
+    "Chelsea Finn"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.LG"
+   ],
+   "tags": [
+    "manipulation",
+    "simulation",
+    "imitation-learning",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.31577",
+   "image": "figures/2026-12-22/2612.31577.jpg"
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 6,
+   "id": "2612.34892",
+   "group": "general",
+   "title": "PILOT: Parallel Domain Critics for Efficient Online Multitask Reinforcement Learning across Robots",
+   "title_ja": "PILOT: ロボット間での効率的なオンラインマルチタスク強化学習のための並列ドメインCritic",
+   "summary_ja": "異種ロボットや多様なタスクにわたるオンライン強化学習の干渉を低減するPILOTを提案。ロボット形態とタスクの類似性に基づいてタスクをグループ化し、グループごとに独立したCritic（Parallel Domain Critics）を設けて共有Actorを学習させる。これにより、数百タスク規模のオンライン強化学習を計算効率良く安定してスケールさせる。",
+   "summary_en": "This paper presents PILOT, an efficient off-policy actor-critic framework for online multitask RL across diverse robots. To prevent task interference, it introduces Parallel Domain Critics that group tasks by embodiment and task similarity, assigning dedicated critics to each group to guide a shared actor. This allows stable and computationally efficient scaling across hundreds of heterogeneous robot tasks.",
+   "authors": [
+    "Yuchen Wang",
+    "Jiangtao Kong",
+    "Yandong Luo",
+    "Fujie Zhang",
+    "Xiaochang Li",
+    "Junzhou Chen",
+    "Hongjue Zhao",
+    "Tianyi Zhou",
+    "Chuhang Zou",
+    "Lu Gan",
+    "Huajie Shao"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "control",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.34892",
+   "image": "figures/2026-12-22/2612.34892.jpg"
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 7,
+   "id": "2612.31633",
+   "group": "general",
+   "title": "Ultrasound-driven Mechanical Transmission for Machines and Robots",
+   "title_ja": "機械およびロボットのための超音波駆動機械的動力伝達",
+   "summary_ja": "電気配線や油圧・空圧チューブが使えない極限環境や埋め込み機器に向け、超音波を利用した非接触の機械的動力伝達機構を提案。超音波が固体および流体に運動量を伝達できる特性を活用し、機械内部で動力を生成・変換・分配する駆動系を構築。密封環境やテザーレスロボットにおける新たなアクチュエーション手段としての可能性を示した。",
+   "summary_en": "This paper introduces an ultrasound drivetrain for remote, non-contact mechanical power transmission in machines and robots where cables or fluid lines are impractical. Exploiting ultrasound momentum transfer to solids and fluids, the approach enables power generation, transformation, and distribution across sealed or tethered environments, opening new avenues for untethered robots and implantable devices.",
+   "authors": [
+    "Zhiyuan Zhang",
+    "Mahmoud Medany",
+    "Adrian Paskert",
+    "Nando Geiger",
+    "Justus Schnermann",
+    "Taha Omar",
+    "Robinson Cortes-Huerto",
+    "Raphael Wittkowski",
+    "Daniel Ahmed"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "hardware",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.31633",
+   "image": null
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 8,
+   "id": "2612.34519",
+   "group": "general",
+   "title": "When Does Looking Help? Measuring Visuomotor Policies Against a Blind Floor",
+   "title_ja": "見ることはいつ役立つのか？盲目ベースラインに対する視覚運動方策の定量的検証",
+   "summary_ja": "視覚運動方策の性能評価において、入力画像をゼロにした盲目ベースラインと比較する評価手法を提案。LIBEROベンチマークでの検証の結果、摂動なしの環境では盲目方策でも62〜82%成功し、照明や背景の変化に対しては視覚を持つ方策の方が盲目方策より30〜67ポイントも成功率を落とすなど、視覚依存性の脆弱性と過大評価の実態を明らかにした。",
+   "summary_en": "This paper investigates the actual reliance of visuomotor policies on visual inputs by comparing them against a \"blind floor\" trained with zeroed camera inputs. On LIBERO, blind policies solve 62-82% of unperturbed tasks, while sighted policies without data augmentation suffer severe performance drops under lighting and background shifts compared to blind counterparts, revealing how camera usage can be fragile and misinterpreted.",
+   "authors": [
+    "Zhenghan Song",
+    "Kai Yao",
+    "Fengshuo Liu",
+    "Zeyuan Wang",
+    "Yitao Ye",
+    "Jinghuai Lin",
+    "Zhen Chen"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "benchmark",
+    "perception",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.34519",
+   "image": "figures/2026-12-22/2612.34519.jpg"
+  },
+  {
+   "date": "2026-12-22",
+   "rank": 9,
+   "id": "2612.33800",
+   "group": "general",
+   "title": "Scaling Robotic Problem Solving Agents through RL in Programmable Physical Worlds",
+   "title_ja": "プログラム可能な物理世界における強化学習によるロボット問題解決エージェントのスケーリング",
+   "summary_ja": "ロボット制御におけるコーディングエージェントの柔軟性を活かす強化学習フレームワークPRIMEを提案。タスクとアクションの双方がPythonプログラムとして表現される物理環境において、多段強化学習を実施する。シミュレーション上の512種類のプロシージャル環境と成功報酬のみを用い、自律的に知覚・軌道計算・行動を行うプログラムの生成能力を獲得させた。",
+   "summary_en": "The paper presents PRIME, a multi-turn RL framework in programmable physical worlds where both tasks and robot actions are represented as executable programs. Leveraging 512 procedural environments built by a separate coding agent and evaluated with binary success rewards in simulation, the agent learns to iteratively write Python code to measure observations, plan trajectories, and execute actions.",
+   "authors": [
+    "Xiaowen Qiu",
+    "Qinhong Zhou",
+    "Diyi Hu",
+    "Keyue Jiang",
+    "Zeyuan Yang",
+    "Yuncong Yang",
+    "Jiaben Chen",
+    "Hongxin Zhang",
+    "Chunru Lin",
+    "Aneesh Sathe",
+    "Yian Wang",
+    "Sunli Chen",
+    "David Held",
+    "Jiajun Wu",
+    "Thomas L. Griffiths",
+    "Yejin Choi",
+    "Wojciech Matusik",
+    "Joshua B. Tenenbaum",
+    "Hanqing Zeng",
+    "Chuang Gan"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "llm-agent",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.33800",
+   "image": "figures/2026-12-22/2612.33800.jpg"
+  },
+  {
    "date": "2026-12-21",
    "rank": 0,
    "id": "2612.30257",
