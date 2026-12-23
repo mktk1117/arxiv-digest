@@ -1,6 +1,314 @@
 {
  "entries": [
   {
+   "date": "2026-12-23",
+   "rank": 0,
+   "id": "2612.35944",
+   "group": "focus",
+   "title": "Design and Control of an Open-Source Biped under Intrinsic Structural Compliance",
+   "title_ja": "構造的コンプライアンスを持つオープンソース二足歩行ロボットの設計と制御",
+   "summary_ja": "低コスト3Dプリント部品で構成され、脚部に高い柔軟性を持つオープンソース二足歩行ロボットを開発。単一の線形股関節バネモデルに基づき、モデルベースのキャプチャポイント制御と、PPOおよび解析的方策勾配（APG）を用いた強化学習方策を比較評価し、モデル化誤差に対する耐性を検証した。",
+   "summary_en": "This paper presents an open-source bipedal robot built with low-cost 3D-printed parts and compliant legs. Evaluating a capture-point controller against reinforcement learning policies trained via PPO and Analytic Policy Gradient (APG), the authors demonstrate how domain randomization over hip stiffness achieves robust walking despite significant model mismatch.",
+   "authors": [
+    "Elena Sorina Lupu",
+    "Patrick Spieler",
+    "Leo Zhang",
+    "Adrian B. Ghansah",
+    "Xichen Shi",
+    "Soon-Jo Chung"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "reinforcement-learning",
+    "hardware",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.35944",
+   "image": "figures/2026-12-23/2612.35944.jpg"
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 1,
+   "id": "2612.37229",
+   "group": "focus",
+   "title": "A Big BARK for a TinyDog: Kinematic Instinct for Locomotion and Recovery",
+   "title_ja": "TinyDogのためのBARK：関節運動履歴のみから獲得する歩行と起き上がり動作",
+   "summary_ja": "12自由度の四足歩行ロボットTinyDogに向け、IMUや力覚センサを使わずエンコーダによる関節位置履歴のみから接触や傾きを推定する手法BARKを提案。特権教師モデルからの蒸留により地形や接触を潜在表現化し、さらにGated Recovery Residualを組み合わせて転倒状態からの自動復帰歩行を実現した。",
+   "summary_en": "The authors propose BARK, a recurrent locomotion policy for the 12-DoF TinyDog quadruped that relies solely on joint encoder history without IMU or force sensors. By distilling privileged contact and terrain representations and adding a Gated Recovery Residual, the system achieves robust blind locomotion and autonomous fall recovery.",
+   "authors": [
+    "Jordan Dowdy",
+    "Nicolas Kosanovic",
+    "Jean Chagas Vaz"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG",
+    "cs.SY",
+    "eess.SY"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "reinforcement-learning",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.37229",
+   "image": "figures/2026-12-23/2612.37229.jpg"
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 2,
+   "id": "2612.37691",
+   "group": "focus",
+   "title": "Keep-In-Touch (KIT): Preserving Task-Critical Contact in Humanoid Loco-Manipulation Using Generated Human Video",
+   "title_ja": "KIT：生成動画からの接触保持に基づくヒューマノイド全身移動マニピュレーション",
+   "summary_ja": "生成動画からヒューマノイドの全身移動操作（loco-manipulation）方策を学習する手法KITを提案。動画内の身体・床面・物体間の接触タイミングと位置を抽出し、それを制約として手先接触を保った3D動作リターゲティングと、微分可能ワールドモデルによる接触一貫性のある方策学習を複数物体タスクで実証した。",
+   "summary_en": "This paper introduces Keep-In-Touch (KIT) for humanoid loco-manipulation learned from generated human videos. By extracting and preserving spatio-temporal contact schedules, KIT guides 3D human pose retargeting to humanoids with dexterous hands and trains policies using a differentiable world model, preventing grasp slippage during complex tasks.",
+   "authors": [
+    "Hojune Kim",
+    "Vishal Subbiah",
+    "Kota Kondo",
+    "Evonne Johnson",
+    "Timothy Chen",
+    "Mac Schwager"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "manipulation",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.37691",
+   "image": "figures/2026-12-23/2612.37691.jpg"
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 3,
+   "id": "2612.36140",
+   "group": "focus",
+   "title": "EnJade: Simulating Coupled Multi-Joint and Deformable Contact Dynamics",
+   "title_ja": "EnJade：多関節機構と変形体の連成接触ダイナミクスシミュレータ",
+   "summary_ja": "強化学習やロボット学習向けに、剛体多関節機構と変形可能物体の連成接触を高速かつ物理的に妥当に解くシミュレータEnJadeを提案。陰解法ダイナミクスによる予測を維持しつつ、接触および関節拘束下で許容される剛体・変形体変位を固定計算コスト内で同時に最適化し、安定した接触計算を実現する。",
+   "summary_en": "The authors introduce EnJade, a robotics-oriented physics simulator that jointly resolves rigid multi-joint and deformable object contact dynamics. By retaining motion predicted by implicit dynamics and optimizing contact and joint constraints within a fixed per-step computational budget, it delivers plausible simulation for contact-rich policy learning.",
+   "authors": [
+    "Haizhou Zhao",
+    "Dian Yu",
+    "Ludovic Righetti",
+    "Majid Khadiv"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.GR"
+   ],
+   "tags": [
+    "simulation",
+    "reinforcement-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.36140",
+   "image": "figures/2026-12-23/2612.36140.jpg"
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 4,
+   "id": "2612.36878",
+   "group": "focus",
+   "title": "Robust Proprioceptive Multi-Contact Detection and Estimation via Physically Plausible Distal-to-Proximal Recursion",
+   "title_ja": "物理的妥当性に基づく末梢-中枢再帰による固有感覚マルチコンタクト検出・推定",
+   "summary_ja": "ヒューマノイドなど樹状リンク構造を持つロボットにおいて、追加の触覚センサを用いず内蔵センサ情報のみから複数箇所の接触位置と作用力を実時間で検出・推定するPPDPRを提案。各枝の末端から基部へ向け、候補接触点の作用線が測定関節トルクと物理的に一致するかを代数的に検証することで正確な接触同定を実現する。",
+   "summary_en": "This paper introduces PPDPR, a real-time algebraic method for detecting simultaneous contacts and estimating their contact points and wrenches on tree-structured robots using only proprioceptive measurements. By recursively verifying candidate contact force lines from branch tips to the base, it accurately resolves multi-contact ambiguity on complex robots like humanoids.",
+   "authors": [
+    "Jonathan Vorndamme",
+    "Mario Tr\\\"obinger",
+    "Sami Haddadin"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "perception",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.36878",
+   "image": null
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 5,
+   "id": "2612.35592",
+   "group": "general",
+   "title": "Scaling Reinforcement Learning in World Models for Generalist Embodied Agents",
+   "title_ja": "汎用ロボットエージェントに向けたワールドモデル内強化学習のスケーリング",
+   "summary_ja": "マルチモーダル基盤モデルOmniを大規模実機ログや人間動画で微調整した高精度ワールドモデルを構築し、その閉ループロールアウト内で強化学習を行う枠組みを提案。画像編集による初期シーン多様化と自動タスク生成により、未知の実世界タスクに対するマニピュレーション方策のゼロショット汎化性能を向上させた。",
+   "summary_en": "This work scales reinforcement learning inside a predictive world model fine-tuned on egocentric human videos and real robot logs. Using an automated pipeline that creates diverse manipulation tasks through image editing and rollout validation, the learned model-based RL policy demonstrates enhanced generalization to unseen real-world tasks.",
+   "authors": [
+    "Zhilong Zhang",
+    "Yihao Sun",
+    "Longfei Li",
+    "Hao Luo",
+    "Da Peng",
+    "Yucheng Wang",
+    "Guanghao Li",
+    "Juncheng Mu",
+    "Heyuan Yao",
+    "Yang Yu",
+    "Ceyuan Yang",
+    "Qian Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "reinforcement-learning",
+    "manipulation",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.35592",
+   "image": "figures/2026-12-23/2612.35592.jpg"
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 6,
+   "id": "2612.35975",
+   "group": "general",
+   "title": "FOVI-Dex: Foveation enables efficient perceptive learning of dexterous manipulation in simulation",
+   "title_ja": "FOVI-Dex：中心窩知覚による高効率な巧緻操作方策のシミュレーション学習",
+   "summary_ja": "視覚ネイティブな多指ハンド操作学習において、中心窩レイトレーシングと能動知覚を統合した手法を提案。一様解像度のベースラインと比較してレイ数を8.8倍、ビジョントークン数を8.9倍削減し、訓練スループットを4.4倍に向上。デモデータなしの強化学習により、雑多な環境下での言語指示対象物把持を効率的に獲得した。",
+   "summary_en": "FOVI-Dex combines foveated ray tracing with active perception for perceptive dexterous manipulation learning. Compared to uniform baselines, it achieves an 8.8x reduction in rays and an 8.9x cut in visual tokens, boosting parallel training throughput by 4.4x and enabling demonstration-free dexterous grasping under fixed compute budgets.",
+   "authors": [
+    "Nicholas M. Blauch",
+    "Nicolas Moenne-Loccoz",
+    "Jayjun Lee",
+    "Patrick Yin",
+    "Asif Rana",
+    "Mohak Bhardwaj",
+    "Jessica Yin",
+    "Sam Mady",
+    "Marilyn Reeb",
+    "Karl Van Wyk",
+    "Nathan Ratliff",
+    "Jae-Hyun Jung",
+    "Ruth Rosenholtz",
+    "Ankur Handa",
+    "Gavriel State"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "simulation",
+    "reinforcement-learning",
+    "grasping"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.35975",
+   "image": "figures/2026-12-23/2612.35975.jpg"
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 7,
+   "id": "2612.36088",
+   "group": "general",
+   "title": "CausalCache: Aligning Computation with Action in Diffusion Policies",
+   "title_ja": "CausalCache：拡散方策における動作因果性を考慮した中間計算キャッシュ機構",
+   "summary_ja": "ロボットの拡散方策における推論遅延を削減するため、タスク空間への影響度に基づいてキャッシュ割り当てを行うCausalCacheを提案。従来の潜在特徴量の類似度ではなく、関節コマンド誤差がエンドエフェクタの変位や姿勢に与える因果的影響を評価して計算を再利用することで、制御性能を損なわずに推論を高速化する。",
+   "summary_en": "CausalCache accelerates diffusion robot policies by allocating intermediate computation caches based on task-space consequences rather than feature similarity. By accounting for how residual denoising layers and robot kinematics transform approximation errors into end-effector displacement, it achieves significant training-free speedups without compromising task success.",
+   "authors": [
+    "Qiang Zhou",
+    "Han-Yi Lin",
+    "Jianing Deng",
+    "Pan Wang",
+    "Yunmei Liu",
+    "Tianjin Huang",
+    "Qi Zhu",
+    "Jingtong Hu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV",
+    "cs.LG"
+   ],
+   "tags": [
+    "manipulation",
+    "control",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.36088",
+   "image": "figures/2026-12-23/2612.36088.jpg"
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 8,
+   "id": "2612.36163",
+   "group": "general",
+   "title": "HomeBody: A Humanoid That Explores, Remembers, and Acts on Its Own",
+   "title_ja": "HomeBody：自律探索・記憶・行動を行うヒューマノイド基盤",
+   "summary_ja": "未知環境下でヒューマノイドがオープンエンドな日常タスクを遂行するためのフレームワークHomeBodyを提案。既製のVLMを活用し、自律的な環境探索と3D再構成を通じて空間・意味コンテキストを蓄積、タスクに応じた再利用可能スキルを合成する。Unitree G1実機を用い、物品回収などのタスクを人的介入なしで実証した。",
+   "summary_en": "HomeBody enables humanoid robots to perform open-ended tasks in unfamiliar environments without task-specific training. By combining off-the-shelf VLMs, autonomous exploration for 3D spatial-semantic scene context, and modular skill composition, the system successfully executes multi-step everyday tasks on a real Unitree G1 humanoid.",
+   "authors": [
+    "Gio Huh",
+    "Cayden Gu",
+    "Takara E. Truong",
+    "Justin Gu",
+    "C. Karen Liu",
+    "Guy Tevet"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "humanoid",
+    "planning",
+    "vision-language-action",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.36163",
+   "image": "figures/2026-12-23/2612.36163.jpg"
+  },
+  {
+   "date": "2026-12-23",
+   "rank": 9,
+   "id": "2612.37079",
+   "group": "general",
+   "title": "Parallelizing Flows for One-Pass Action Generation",
+   "title_ja": "OneFlow：リプランニング間並列化によるフローベース方策のワンパス行動生成",
+   "summary_ja": "高品質な動作を生成するフローベース方策の反復ノイズ除去に伴う遅延を解消する汎用フレームワークOneFlowを提案。再計画ステップ間で逐次的なノイズ除去処理を償却し、1回のフォワードパス内で連続する行動チャンクを並列計算することで、既存の学習済みモデルの品質を損なうことなく閉ループ応答性を大幅に改善した。",
+   "summary_en": "OneFlow eliminates inference latency bottlenecks in flow-based robot policies through test-time parallelization. By amortizing sequential denoising across replanning steps, it generates successive action chunks in parallel within a single forward pass, substantially accelerating closed-loop control for pretrained flow matching policies without retraining.",
+   "authors": [
+    "Kangye Ji",
+    "Yanze Zou",
+    "Hanyun Cui",
+    "Zhijian Fang",
+    "Yuzhi Huang",
+    "Jingyan Jiang",
+    "Chenglei Wu",
+    "Yuan Meng",
+    "Zhi Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "control",
+    "imitation-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.37079",
+   "image": "figures/2026-12-23/2612.37079.jpg"
+  },
+  {
    "date": "2026-12-22",
    "rank": 0,
    "id": "2612.33284",
