@@ -1,0 +1,143 @@
+{
+ "title_ja": "OneFlow：リプランニング間並列化によるフローベース方策のワンパス行動生成",
+ "tldr_ja": "ロボットの動作生成でボトルネックだった多段階のデノイジング（ノイズ除去計算）をリプランニング間で分散させ、事前学習済みモデルの再学習なしに1回のフォワードパスで多段階相当の性能と大幅な高速化を両立させました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "OneFlowの全体アーキテクチャです。ノイズレベルが段階的に異なるアクションチャンク（一連の動作の塊）を保持し、リプランニングごとに1回のバッチフォワードパスで並列更新します。これにより、1ステップ分の計算時間で多段階デノイジングの品質を達成しています。",
+  "caption": "Figure 2 : Overview of OneFlow. We scale test-time computation within a single forward pass by denoising rolling action chunks at staggered noise levels. At each replanning step, streaming alignment shifts and extends the chunks along the advancing action horizon. One batched forward pass predicts their velocities under the latest observation, and parallel reconstruction updates the intermediate chunks and produces one fully denoised output. The robot executes the first $E$ actions of this output and retains the updated intermediate chunks, making denoising parallel within each forward pass and sequential across replanning steps .",
+  "image": "details/2612.37079/F2.jpg"
+ },
+ "overview_ja": "近年、フローベースのロボット方策やVision-Language-Action（VLA）モデル、世界動作モデル（WAM）が注目を集めています。しかし、これらは高品質な動作を生成するために何回もネットワークを呼び出してノイズを除去する（デノイジング）必要があり、推論の遅延が動的なタスクでの応答性を大きく損なっていました。\n\n既存の高速化手法は、積分の刻み幅を粗くしたり、蒸留してステップ数を減らしたりするのが主流でしたが、これらは動作品質の低下や追加の再学習が必要という問題を抱えていました。そこで著者らは「計算量を削るのではなく、1回のフォワードパス（順伝播計算）の中でテスト時計算量を並列にスケールさせればよいのではないか」という逆転の発想に至りました。ただ、前のステップの出力を次に使うという逐次的な依存関係があるため、単純な並列化は困難です。ここで生まれた決定的な着想が、「逐次的なデノイジングの依存関係を、時間的に連続するリプランニング（再計画）ステップ全体へと分散させる」というものです。\n\n本研究ではこの着想を具体化したフレームワーク「OneFlow」を提案しています。ノイズレベルの異なる複数の動作チャンクをパイプラインとして保持し、実行に伴う時間軸のずれを補正する「ストリーミングアライメント」と、最新の観測に基づいて一括更新する「並列再構成」を導入しました。さらに、CUDAグラフやカーネル融合を駆使した専用の実行エンジン「OneFlow+」を開発しました。\n\n検証実験では、RoboMimic、SimplerEnv、RoboTwin 2.0という多彩なベンチマークで、再学習なしに従来の多段階生成と同等以上のタスク成功率を達成しました。さらに推論速度は最大30倍に達し、実機ロボットによるエアホッケーのパック打ち返しのような極めて高速な応答が求められるタスクも鮮やかにこなせることを実証しました。",
+ "contributions_ja": [
+  "事前学習済みのフローベース方策に対して、モデルの再学習やアーキテクチャ変更を一切行わずに1パス（1回のフォワードパス）での動作生成を可能にする汎用フレームワーク「OneFlow」を提案したこと。",
+  "リプランニングに伴って進む時間軸に合わせて動作チャンクをスライド・拡張する「ストリーミングアライメント」と、最新観測を取り込んで並列更新する「並列再構成」を開発したこと。",
+  "CUDAグラフやカーネル融合によって並列デノイジングを極限まで加速するシステムレベルの実行エンジンを設計し、最大30倍のエンドツーエンド高速化（遅延10〜16ms台）を達成したこと。",
+  "シミュレーションおよび実機タスクにおいて、1パスでありながら従来の多段階生成と同等以上の成功率と動作の滑らかさを実証し、高速に動く対象への追従・迎撃を可能にしたこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜロボットの動作生成は遅いのか？「1パス」への挑戦",
+   "summary_ja": "フローベース方策の高品質な動作生成は魅力的ですが、逐次的なデノイジングが推論遅延を引き起こしていました。本論文では、逐次計算をリプランニング間で分散させることで、1回のフォワードパス内でテスト時計算量をスケールさせ、再学習なしで多段階品質と超低遅延を両立する「OneFlow」を導入します。",
+   "details_ja": "フローベースの方策（確率過程を用いてノイズから動作軌道を生成する手法）は、ロボットの操作タスクで目覚ましい成果を上げています。最近では、画像と自然言語から動作を出力するVLAモデルや、未来の動画と動作を同時に予測する世界動作モデル（WAM）へと応用が広がっています。しかし、これらは一連の動作の塊である「アクションチャンク」を何ステップもかけて逐次的にノイズ除去して生成するため、推論の遅延（レイテンシ）がどうしても大きくなります。結果として、接触が多く変化の激しい環境でロボットが素早く反応できません。\n\nこれまでにも計算量を削減する高速化手法は提案されてきました。例えば数値積分の刻み方を工夫するソルバー手法や、少ないステップ数で推論できるようにモデルを生徒として再学習させる蒸留手法、中間特徴量を再利用するキャッシュ手法などです。しかし、精度の低下や再学習の手間、近似誤差による限界といったトレードオフが存在しました。\n\nそこで著者らは「計算量を減らすのではなく、1回のフォワードパスの中で複数のタイムステップを並列にデノイジングできないか」と考えました。しかし、各ステップの計算が直前のステップの出力に依存するデノイジングの性質上、並列化は困難です。ここで登場する核心のアイデアが、「逐次的な依存関係を、時間とともに繰り返されるリプランニング（再計画）ステップをまたいで分散（償却）させる」というものです。\n\nロボットは動作チャンクの最初の数ステップを実行したあと、すぐに次の観測を得て再計画を行います。この重複する時間軸を活かし、ノイズレベルがずらされた複数の動作チャンクをパイプラインのように保持します。リプランニングごとに1回のバッチフォワードパスでこれらを一気に進め、最も綺麗になったチャンクを実行に回します。さらに、時間進行に伴うズレを補正する「ストリーミングアライメント」と最新の観測を反映する「並列再構成」を組み合わせることで、完全な1パス動作生成を実現しました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "先行研究の限界とOneFlowの立ち位置",
+   "summary_ja": "フローベース方策の高速化には蒸留や並列サンプラー、ストリーミング型モデルなど多角的なアプローチが存在します。OneFlowは、既存の事前学習済み重みを一切変更せず、リプランニングをまたいで中間状態を再利用・並列更新する点でこれらと根本的に異なります。",
+   "details_ja": "本章では、関連する技術トレンドを3つの視点から整理しています。\n\n### フローベースのロボット方策\nフローマッチングは、ノイズ分布から動作分布へのベクトル場を学習する技術であり、従来の拡散モデル（Diffusion Policy）を補完・強化するものとして普及しました。最近では大規模な基盤モデルへの統合が進み、言語・視覚・動作を結ぶVLAモデルや、環境の未来予測を組み込んだ世界動作モデル（WAM）の基盤となっています。\n\n### 動作生成の効率化技術\n推論を速くする試みとしては、ステップ数を減らす蒸留技術や1ステップ生成に特化した学習、適応的な数値積分があります。また、以前の動作シーケンスを初期値とするウォームスタートや、特徴量・状態をキャッシュするアプローチ、さらにはサンプリング軌道を反復的に洗練する並列拡散サンプラー（ParaDiGMSなど）も研究されています。しかし、並列サンプラーであっても1回のサンプリングに複数回のフォワードパスを要していました。OneFlowは、リプランニングというロボット制御特有のサイクルを利用して中間チャンクを時間方向にずらしながら再利用するため、定常状態では「1リプランニングにつき1フォワードパス」で完結します。\n\n### ストリーミング型ロボット方策\n動作生成と実行をインターリーブ（交互配置）させるストリーミング方策も登場しています。例えば位置ごとに異なるノイズレベルを割り当てるモデルや、動画と動作のウィンドウをシフトさせながら逐次デノイズするRolling-WAMなどが代表例です。しかし、これらは特殊な学習スキームを最初から行う必要があります。対照的にOneFlowは、各チャンクが単一のノイズレベルを持つため、事前学習済みモデルのネットワーク構造や重みを一切変えずにそのまま適用できるという決定的な強みを持っています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Methodology",
+   "heading_ja": "OneFlowの仕組み：ずらして、並べて、一気に解く",
+   "summary_ja": "OneFlowはノイズレベルの異なる複数の動作チャンクをパイプラインで保持し、ストリーミングアライメントで時間軸を合わせ、1回のフォワードパスと並列再構成で更新します。さらに専用の実行エンジンによりGPUの計算効率を極限まで高めています。",
+   "details_ja": "OneFlowの全体処理は、初期化以降の定常状態において「アライメント → 1回のバッチフォワードパス → 並列再構成」の3段階で進みます。\n\n### 3.1 準備（Preliminaries）\n方策は観測 $o$ をもとに、予測ホライズン $H$ ステップ分の動作チャンク $A \\in \\mathbb{R}^{H \\times d}$ を生成します。ノイズ時間 $t=0$ から $t=1$ までの区間を $N$ 分割し、従来のオイラー法では $N$ 回の逐次的なネットワーク評価を行っていました。ロボットは生成されたチャンクのうち最初の $E$ ステップを実行した時点で新しい観測 $o_{k+1}$ を得て再計画を行うため、前後の計画には $H - E$ ステップ分の時間的重複が存在します。\n\n### 3.2 ローリングパイプライン（Rolling Pipeline）\nOneFlowは、リプランニングステップ $k$ において、$N+1$ 個の完全な動作チャンク $\\mathcal{X}_k = \\{X_0^k, X_1^k, \\dots, X_N^k\\}$ を保持します。添字 $i$ はノイズの深さ $t_i$ を表します。最もノイズが取れた $X_N^k$ をロボットの実行に回し、残りの $X_0^k, \\dots, X_{N-1}^k$ を次のステップの候補として引き継ぎます。各チャンク自体は均一なノイズレベルを持つため、既存モデルの入力をそのまま受け付けます。\n\n### 3.3 ストリーミングアライメント（Streaming Alignment）\nロボットが $E$ ステップ動くと、保持していたチャンクの時間軸がズレてしまいます。そこで、残った $H-E$ 個の動作ベクトルを先頭方向にスライドさせ、空いた後ろの $E$ ステップ分を末尾の動作ベクトルとノイズで埋めて時間軸を揃えます。具体的には、元のノイズとのペアを崩さないようにシフトし、露出した末尾部分には末尾ベクトルの残差成分を繰り返した上で同じスケールの新しいガウスノイズ $\\epsilon_k$ を付加します。\n\n### 3.4 並列再構成（Parallel Reconstruction）\n時間軸を合わせた候補チャンク群 $C_i$ に対し、最新の観測 $o_k$ を条件として1回のバッチフォワードパスを実行し、各ノイズレベルでの速度ベクトル $V_i$ を一括で得ます。ここから各候補が到達するであろう最終点（エンドポイント）$D_i = C_i + r_i V_i$ を予測します（$r_i = 1 - t_i$ は残り時間）。\n各チャンクを個別に更新するのではなく、局所固定エンドポイント近似のもとで漸化式を展開すると、更新後のすべてのチャンク $X_i'$ は、初期ノイズ $Z$ と各エンドポイント予測 $D_j$ の重み付き和として表現できます。この重み行列 $\\mathcal{M}$ はノイズ刻み幅だけで決まるため事前に計算可能であり、わずか1回の行列積で全チャンクの最新化が完了します。\n\n### 3.5 システムレベル実行エンジン（OneFlow+）\nOneFlowは計算グラフのテンソル形状が常に固定され、全チャンクが同一の観測 $o_k$ を共有するという特徴があります。これを利用して、❶CUDAグラフによるグラフ捕捉とCPU-GPU間通信の最小化、❷観測特徴量（エンコーダ出力）の1回限りの計算と共有、❸バッチ処理内の連続演算をまとめるカーネル融合とオートチューニング、の3層で最適化を施した「OneFlow+」を構築しました。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "OneFlowの処理フローです。左側ではリプランニングごとにパイプラインが回転し、右上でストリーミングアライメント（シフトと末尾拡張）、右下で事前計算行列 $\\mathcal{M}$ を用いた並列再構成が行われる様子が示されています。",
+     "caption": "Figure 2 : Overview of OneFlow. We scale test-time computation within a single forward pass by denoising rolling action chunks at staggered noise levels. At each replanning step, streaming alignment shifts and extends the chunks along the advancing action horizon. One batched forward pass predicts their velocities under the latest observation, and parallel reconstruction updates the intermediate chunks and produces one fully denoised output. The robot executes the first $E$ actions of this output and retains the updated intermediate chunks, making denoising parallel within each forward pass and sequential across replanning steps .",
+     "image": "details/2612.37079/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "実験結果：1パスで多段階超えの精度と最大30倍の高速化",
+   "summary_ja": "多彩なシミュレーション環境と実機タスクで評価を行いました。OneFlowは従来の10ステップ生成と同等以上の成功率を1パスのレイテンシで達成し、OneFlow+によって推論遅延は最大30倍高速化され、10〜16ms台に到達しました。",
+   "details_ja": "### 4.1 実験設定\n評価には、MLP構造を持つフローマッチング（FM）方策（RoboMimicの5タスク）、VLAモデルのXiaomi Robotics 0（XR0）とGR00T N1.7（SimplerEnvのGoogle RobotおよびWidowXタスク）、世界動作モデルのFast-WAMとOpenWAM（RoboTwin 2.0の全50タスク）を使用しました。比較対象には、オリジナルのサンプラー（Nativeの1ステップおよび多ステップ）、並列サンプラーのParaDiGMSやParaSolverなどを設定しています。\n\n### 4.2 OneFlowの性能特性\n- **1パスで多段階と同等以上の成功率**: RoboTwin 2.0において、Fast-WAMは10ステップのNativeで成功率89.4%ですが、OneFlowは1パスで91.0%に達しました（1ステップのNativeは40.8%まで落ち込みます）。他の1パス並列手法（ParaSolver等）が独立にリファインして23.2%に留まるのに対し、OneFlowのローリング再利用の強さが証明されました。\n- **計算量を増やしても遅延がほぼ一定**: 図F3が示すように、並列分割数 $N$ を1から10に増やしても、バッチ処理のため遅延は119.3〜126.2 msとほぼ横ばいです。Nativeがステップ数に比例して遅延が増加するのとは対照的です。\n- **動作の滑らかさと連続性の向上**: 図F4にある通り、チャンク内の動作変動が15.3%低減し、リプランニング境界での急激なジャンプが32.3%も抑えられました。過去の計画を滑らかに引き継いで洗練するためです。\n- **最大30倍のエンドツーエンド高速化**: 実行エンジンを組み合わせたOneFlow+により、GR00T N1.7の生成遅延は9.77 ms（Native比10.3倍）、Fast-WAMは16.62 ms（Native比30.3倍）という極限の低遅延に達しました。\n\n### 4.3 実機ロボット実験とアブレーション\n実機環境（図F5）では、飛んでくるパックを打ち返すエアホッケー、転がるボトルの把持、動くコンベアからのボウル回収、動くミニカーの追従という4つの高ダイナミックタスクを検証しました。ホッケーではNativeの返球成功率がわずか6%だったのに対し、OneFlow+は66%へと劇的に改善しました。またアブレーション解析（表6）により、ストリーミングアライメントや並列再構成を無効化すると成功率が激減することが確認され、各構成要素の必然性が裏付けられました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "Fast-WAMにおけるテスト時計算量のスケーリング特性です。Native（灰色）はステップ数 $N$ に比例して遅延（棒グラフ）が跳ね上がりますが、OneFlow（青色）は遅延をほぼ一定に保ったまま成功率（折れ線）を向上させられます。",
+     "caption": "Figure 3 : Scaling test-time computation. Fast-WAM on four RoboTwin tasks at $H=32$ , $E=8$ , without engine acceleration. Lines show success rates over 25 clean and 25 randomized scenes per configuration. Bars show median action-generation latency after warmup.",
+     "image": "details/2612.37079/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "RoboMimicにおける動作の滑らかさ（左：チャンク内変動）と連続性（右：リプランニング境界でのジャンプ）の比較です。OneFlowはNativeに比べて急激な変化が大幅に抑えられており、ロボットにとって扱いやすい滑らかな軌道を出力しています。",
+     "caption": "Figure 4 : Action smoothness and continuity on RoboMimic. For FM policies with state observations, we quantify smoothness in the left panel by action variation within executed chunks and continuity in the right panel by jumps at replanning boundaries.",
+     "image": "details/2612.37079/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "実機で検証された4つの動的マニピュレーションタスクです。(a) エアホッケーのパック迎撃、(b) 転がるボトルの把持、(c) 動くコンベア上のボウル重ね、(d) 移動するトイカーのカメラ追従。いずれもミリ秒単位の即応性が要求されます。",
+     "caption": "Figure 5 : Dynamic real-world manipulation tasks. The robot (a) intercepts and returns incoming pucks, (b) grasps a rolling bottle, (c) collects and stacks six bowls from a moving conveyor, and (d) follows a moving car to keep it visible in the wrist camera. These tasks require timely responses to object motion. Frames are shown in chronological order from left to right. Each method is evaluated for 50 episodes per task.",
+     "image": "details/2612.37079/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：物理世界のスピードで動くロボット基盤モデルへ",
+   "summary_ja": "OneFlowは、計算量を削るのではなくリプランニング間で逐次計算を分散させることで、再学習なしに1パスで多段階品質の動作生成を可能にしました。高度な基盤モデルを物理世界のリアルタイム制御に適用するための確固たる道を切り拓く成果です。",
+   "details_ja": "本研究は、フローベースのロボット方策において「高品質な動作生成には多段階の推論遅延が避けられない」という従来の常識を打ち破りました。計算量を減らして精度を犠牲にするのではなく、連続するリプランニング全体にデノイジングの依存関係を償却・分散させることで、1回のフォワードパス内でテスト時計算量を効率的に並列化できることを示しました。\n\nOneFlowは、通常のフローマッチング方策から大規模なVLAモデル、世界動作モデルに至るまで、重みやアーキテクチャの変更なしにそのまま適用できます。多段階生成と同等以上のタスク成功率を達成するだけでなく、動作の滑らかさや境界での連続性も向上させることがわかりました。\n\nさらにシステムレベルの最適化エンジンを備えたOneFlow+により、エンドツーエンドで最大30倍の高速化を達成し、エアホッケーのような極めて俊敏な動作が求められる実機タスクも実現可能になりました。今後、ロボット基盤モデルがさらに巨大化していく中で、物理世界の時間スケールでリアルタイムに動かすための極めて実用的なフレームワークと言えます。",
+   "figures": []
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "付録：並列再構成の数理的背景と追加検証",
+   "summary_ja": "並列再構成がなぜ破綻せず滑らかに解へ収束するのか、その数理的性質を解説します。また、観測の遅延やノイズに対する頑健性についての詳細な検証結果をまとめました。",
+   "details_ja": "### 並列再構成の閉形式表現と線形フローマッチング\n本文の式(7)で示された漸化式を展開すると、更新された中間チャンク $X_i'$ は、初期ノイズ $Z$ と各エンドポイント予測 $D_j$ の線形結合として $X_i' = b_i Z + \\sum_{j=0}^{N-1} \\mathcal{M}_{ij} D_j$ と書けます。ここで係数の和は常に1（$b_i + \\sum \\mathcal{M}_{ij} = 1$）を満たし、エンドポイントの凸結合平均を $\\bar{D}_i$ と定義すると、$X_i' = (1 - t_i) Z + t_i \\bar{D}_i$ という極めて綺麗な形になります。つまり、再構成されたすべての中間チャンクは、初期ノイズと最新観測に基づく推定到達点とを結ぶフローマッチングの直線経路上に整然と配置されることになります。\n\n### 不動点への収束性\nもし環境が静止し、観測 $o$ とホライズンが固定された理想的な状況（実行ステップ $E=0$）を考えると、この並列再構成は最大 $N$ 回のパスで厳密な $N$ ステップの逐次オイラー積分の軌道と完全に一致することが数学的に保証されます。1パスごとに厳密解との一致が少なくとも1ステップずつ時間方向に伸びていくためです。\n\n### 追加のアブレーション検証（図F8）\n図F8では、性能向上の要因をさらに深掘りしています。単に過去の出力をフィルタリングして平均化しただけ（Avg + filter）ではOneFlowの性能には届かず、また過去の古い観測をそのまま引きずっているわけでもないことが示されています。OneFlowが「直近の観測で粗い計画を立て、実行直前の最新観測で細部を詰める」という、人間が行う自然な計画プロセスの性質をうまく体現していることが実験的にも裏付けられています。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "RoboMimicにおける追加検証です。(a)初期ノイズスケールの影響、(b)単純な平滑化フィルタとの比較、(c)観測遅延の影響、(d)リプランニング間でのデノイズ再利用の有効性を示しており、OneFlowの優位性が単なる出力の平滑化によるものではないことが分かります。",
+     "caption": "Figure 8 : Sampling noise, action smoothing, observation ensembling, and cross-step denoising on RoboMimic. (a) Native scales fresh Gaussian source noise, with the dashed line marking OneFlow. (b) Avg + filter averages overlapping action predictions before output filtering. (c) Native and OneFlow share source noise, and single lag matches the distribution of observation ages. (d) Aligned reuse carries each unfinished chunk to the next replanning step, while fresh solves restart from source noise under the same observations and $3{+}4{+}3$ schedule. Each setting runs 50 scenes per task over three random seeds, or one deterministic run, with 95% bootstrap CIs over scenes.",
+     "image": "details/2612.37079/F8.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "ロボットのリプランニング（再計画）サイクルを利用し、逐次的なデノイジング計算を時間方向にずらして並列化するという着想が極めて強力。",
+  "モデルの再学習や追加学習が一切不要で、既存の事前学習済み重み（FM、VLA、WAMなど）にそのままプラグアンドプレイで適用できる。",
+  "テスト時計算量（ステップ数 $N$）を増やしてもバッチフォワードパス1回で処理できるため、レイテンシをほぼ一定に保ったまま精度だけをスケールさせられる。",
+  "CUDAグラフやカーネル融合などのシステムレベル最適化を組み合わせることで、10〜16msという実機制御ループに余裕で収まる超低遅延を達成できる。"
+ ],
+ "limitations_ja": [
+  "リプランニング時のホライズン重複（実行ステップ数 $E <$ 予測ホライズン $H$）を前提としており、重複しない設定やエピソード開始の初回ステップでは通常の逐次計算が必要になる。",
+  "世界動作モデル（WAM）において、テスト時に将来の動画潜在変数をオンラインで多ステップ生成するようなタスクでは、バッチ化によるメモリと計算量の増大が課題となる。",
+  "システム最適化エンジン（OneFlow+）はデスクトップ・サーバー向けGPU（RTX 4090やA100）を前提としており、電力やメモリが限られるロボット搭載のエッジデバイス向けには軽量化が必要。"
+ ],
+ "keywords": [
+  "Flow Matching",
+  "Robot Foundation Models",
+  "Vision-Language-Action (VLA)",
+  "World Action Models (WAM)",
+  "Parallel Denoising",
+  "Real-Time Robot Control"
+ ],
+ "id": "2612.37079",
+ "title": "Parallelizing Flows for One-Pass Action Generation",
+ "authors": [
+  "Kangye Ji",
+  "Yanze Zou",
+  "Hanyun Cui",
+  "Zhijian Fang",
+  "Yuzhi Huang",
+  "Jingyan Jiang",
+  "Chenglei Wu",
+  "Yuan Meng",
+  "Zhi Wang"
+ ],
+ "date": "2026-12-23",
+ "group": "general",
+ "tags": [
+  "control",
+  "imitation-learning",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.37079",
+ "pdf_url": "https://arxiv.org/pdf/2612.37079",
+ "summary_ja": "高品質な動作を生成するフローベース方策の反復ノイズ除去に伴う遅延を解消する汎用フレームワークOneFlowを提案。再計画ステップ間で逐次的なノイズ除去処理を償却し、1回のフォワードパス内で連続する行動チャンクを並列計算することで、既存の学習済みモデルの品質を損なうことなく閉ループ応答性を大幅に改善した。",
+ "generated": "2026-12-23",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.37079"
+}
