@@ -1,0 +1,116 @@
+{
+ "title_ja": "物理的妥当性に基づく末梢-中枢再帰による固有感覚マルチコンタクト検出・推定",
+ "tldr_ja": "関節トルクや内蔵F/Tセンサの固有受容感覚のみを用いて、複数箇所の同時接触位置とレンチを代数的に高精度推定するアルゴリズム「PPDPR」を提案し、3点接触の推定成功率を従来SOTAの60.1%から94.7%へと大幅に向上させました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "ロボットの接触検出・推定能力の発展段階と、要求されるセンサ構成およびアルゴリズムの対応関係を示した図です。単一の衝突検知（WB-CD）から、本手法がターゲットとする複数点での同時接触推定（WB-CE2/CE3）まで、身体全体のインタラクションがどう拡張されるかが整理されています。",
+  "caption": "Figure 1 : Evolution of physical interaction capabilities. In the top row, the monitoring capabilities required to achieve various interaction capabilities are presented from left to right in order of increasing complexity and capability. These capabilities are mapped to corresponding technical requirements, which are then associated with current and future robot classes based on their tactile sensing configurations and the algorithms necessary to fully exploit them. The bottom row highlights commercially available systems representative of these robot classes, where applicable. ( A ) Illustrates current generations of robotic systems. …",
+  "image": "details/2612.36878/F1.jpg"
+ },
+ "overview_ja": "ヒューマノイドや協働ロボットが実環境で作業を行う際、予期せぬ衝突や全身での物理接触を正確に把握することは極めて重要です。しかし、全身に触覚スキンを張り巡らせる技術はまだ成熟しておらず、ロボット内部のセンサ（関節トルクセンサやF/Tセンサ）のみから「どこに、どのような力が加わっているか」を推定するプロプリオセプティブ（固有受容）アプローチが求められてきました。従来の単一接触推定法では、複数箇所が同時に接触した際に力の釣り合いが一意に解けず、学習ベースの手法では計算時間の保証や安全規格の認証（サーティフィケーション）が困難という大きな壁がありました。\n\nそこで著者らは、神経科学の予測符号化（Predictive Coding）の発想に着想を得た代数的アルゴリズム「PPDPR（Physically Plausible Distal-to-Proximal Recursion）」を提案しました。この手法は、キネマティックチェーンの末端（Distal）から根元（Proximal）へと向かって接触の仮説を立て、力の作用線がロボットの表面形状と交差するかという「物理的な妥当性」を逐次検証しながら接触情報を差し引いていく仕組みです。ブラックボックスな学習モデルを使わず、純粋な代数演算のみで解くため、計算時間が厳密に抑えられ、国際安全規格への適合性も備えています。\n\n著者らはさらに、高精度な真値（Ground-Truth）接触データを備えたベンチマークデータセットを構築し、最新のSOTA手法と比較検証を行いました。その結果、2点接触の同定成功率において97.9%（SOTAは93.0%）、3点接触では94.7%（SOTAはわずか60.1%）という驚異的な精度を達成し、多点接触の推定能力を劇的に引き上げられることを実証しました。",
+ "contributions_ja": [
+  "末梢から中枢への再帰処理と形状交差判定を組み合わせ、複数箇所の接触位置とレンチをリアルタイムかつ代数的に推定する新アルゴリズムPPDPRを開発したこと",
+  "任意の個数のF/Tセンサや関節トルクセンサが混在する樹状構造の浮遊ベース（Floating-Base）ロボットへ一般化可能な統一定式化を与えたこと",
+  "多点接触推定の客観的評価のために、精密な真値レンチ情報を付与したオープンで再現性の高い実験ベンチマークデータセットを構築・公開したこと",
+  "2点接触（97.9%）および3点接触（94.7%）において従来の最高水準を大きく塗り替え、現行の産業・協働安全規格にそのまま適合可能な決定論的アルゴリズムを実現したこと"
+ ],
+ "sections": [
+  {
+   "heading": "Introduction",
+   "heading_ja": "なぜ今、固有受容感覚による「多点接触推定」が必要なのか",
+   "summary_ja": "ヒューマノイド等の複雑なロボットが実世界で安全に動作するためには、外力と接触位置をリアルタイムに推定する必要があります。触覚スキンの未成熟さや学習モデルの認証難という課題に対し、既存のハードウェアで安全規格に適合できる高精度な代数的手法を打ち立てます。",
+   "details_ja": "ロボットが人間と協働したり、乱雑な環境で自律作業を行ったりする際、ロボットアームや胴体が環境と「どこで」「どのように」接触しているかを即座に把握することは、転倒防止や衝撃緩和に不可欠です。しかし、全身を覆う電子皮膚（触覚スキン）は配線の複雑さや耐久性の面で実用化に時間を要しています。そのため、ロボットに内蔵された関節トルクセンサや力/トルク（F/T）センサといった固有受容（プロプリオセプティブ）情報のみから接触を逆推定する技術が強く求められてきました。\n\nところが、接触が2箇所以上同時に生じると、関節に現れるトルクは各接触力の合成となって現れるため、単一接触を仮定した既存の代数手法では解が一意に定まりません。一方で、機械学習を用いた手法はブラックボックス性が高く、最悪計算時間の保証や国際安全規格（ISO規格等）に基づく機能安全の認証（サーティフィケーション）を取得することが非常に困難です。\n\n本論文では、予測符号化の概念を取り入れ、末端から根元へ向けて接触の仮説生成と物理妥当性検証を繰り返す「PPDPR」を提案しています。市販のトルクセンサ搭載ロボットやF/Tセンサを組み合わせるだけで動作し、有界な実行時間（決定論的アルゴリズム）によって安全認証への道を開く画期的なアプローチとなっています。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "インタラクション機能の進化のロードマップです。単純な接触遮断（WB-CD）から、本手法が実現する複数接触時の全身ダイナミクス監視やダイレクト教示（WB-CE2/CE3）まで、対応するセンサ配置とアルゴリズムの発展が示されています。",
+     "caption": "Figure 1 : Evolution of physical interaction capabilities. In the top row, the monitoring capabilities required to achieve various interaction capabilities are presented from left to right in order of increasing complexity and capability. These capabilities are mapped to corresponding technical requirements, which are then associated with current and future robot classes based on their tactile sensing configurations and the algorithms necessary to fully exploit them. The bottom row highlights commercially available systems representative of these robot classes, where applicable. ( A ) Illustrates current generations of robotic systems. …",
+     "image": "details/2612.36878/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Preliminaries",
+   "heading_ja": "ロボットの動力学と接触ヤコビアンの基礎固め",
+   "summary_ja": "樹状構造を持つ浮遊ベースロボットの動力学モデルと、任意の位置に生じる外力レンチが関節トルクや内蔵F/Tセンサにどう伝達されるかを定式化します。また、アルゴリズムを破綻なく巡回させるためのリンクと関節の統一ナンバリング規則を定義しています。",
+   "details_ja": "### 浮遊ベースロボットの動力学モデル\n対象とするのは、剛体または柔軟関節を持つ樹状構造（Tree-structured）の浮遊ベースロボットです。ベースの仮想6自由度関節と関節位置 $\\boldsymbol{q}_{\\mathrm{J}}$ を統合したダイナミクスを考えます。外力レンチ $\\boldsymbol{\\mathcal{F}}_{\\mathrm{ext}}$ が作用した際、慣性行列 $\\boldsymbol{M}$、遠心・コリオリ力 $\\boldsymbol{C}$、重力項 $\\boldsymbol{g}$、摩擦力 $\\boldsymbol{\\tau}_{\\mathrm{f}}$、モータトルク $\\boldsymbol{\\tau}_{\\mathrm{m}}$ との関係から、一般化外力トルク $\\boldsymbol{\\tau}_{\\mathrm{ext}}$ を導出します。ロボットの構造内には、任意の個数の6軸F/Tセンサが分散配置されている状況も一般化して扱えます。\n\n### 接触ヤコビアンの因数分解\nリンク $i$ 上の接触点 $C$ に作用する外力レンチ $\\boldsymbol{\\mathcal{F}}_{\\mathrm{ext}}$ と外力トルク $\\boldsymbol{\\tau}_{\\mathrm{ext}}$ は、接触幾何ヤコビアン $\\boldsymbol{J}_{i}(C)$ を介して $\\boldsymbol{\\tau}_{\\mathrm{ext}} = \\boldsymbol{J}_{i}(C)^{\\mathrm{T}} \\boldsymbol{\\mathcal{F}}_{\\mathrm{ext}}$ と結びつきます。ここで重要なのは、ヤコビアンを行先リンク原点の幾何ヤコビアン $\\boldsymbol{J}_{i}$ と、リンク原点から接触点への相対ベクトル $\\boldsymbol{r}_{i,C}$ の歪対称行列演算へと因数分解できる点です。これにより、内蔵された各F/Tセンサ $S$ は、自身より末梢側で生じた接触レンチのみを直列に受けるという明確な伝達関係が記述できます。\n\n### 一貫したリンク・関節のナンバリング\nアルゴリズムを再帰的に走らせるため、ベースリンクを1とし、各リム（腕や脚など）を末端まで順に番号付けしていく階層的なナンバリング規則を設けています。これにより、後続のアルゴリズムが「インデックスが大きいほど末端に近い」という前提を崩さずに、樹状の枝分かれをスマートに処理できるようになっています。",
+   "figures": []
+  },
+  {
+   "heading": "Implementation",
+   "heading_ja": "アルゴリズムPPDPR：末梢から中枢への再帰的探索と物理的妥当性検証",
+   "summary_ja": "PPDPRのコアアルゴリズムを展開します。キネマティックチェーンの末端から情報を集めて接触レンチを事前推定し、力の作用線とロボット表面の幾何交差をチェックして物理的妥当性を判定、妥当ならその影響を差し引いて根元側へ進むという3ステップを繰り返します。",
+   "details_ja": "### PPDPRの3ステップ\nアルゴリズム2（PPDPR）の根底にあるのは、神経科学における予測符号化に似た「接触の絶え間ない仮説生成と検証」です。処理は大きく3つのステップから構成されます。\n- **情報行列の再帰的蓄積**: 最も末梢の関節から探索を始め、外力トルクの閾値を超えた関節が見つかると接触候補を仮説化します。そこから根元側へ進みながら、情報行列に各関節の行を追加していきます。空間レンチ（並進3＋回転3）を解くには最低6本の独立な方程式が必要なため、情報行列がフルランク（6行以上）に達するまで情報を蓄積します。\n- **物理的妥当性の幾何検証**: 蓄積した情報からムーア・ペンローズ疑似逆行列を用いて接触レンチを事前推定（Pre-estimation）します。ここで得られた力の作用線（Line of Action）が、仮説を立てたリンクの表面幾何形状 $\\mathcal{S}$ と本当に交差するかを検証します。交差すれば「物理的に妥当」と判断され、接触が確定します。\n- **トルク低減とロールバック**: 確定した接触レンチによるトルク寄与分 $\\boldsymbol{J}^{\\mathrm{T}} \\boldsymbol{\\mathcal{F}}_{\\mathrm{ext}}$ を測定信号 $\\boldsymbol{\\tau}_{\\mathrm{ext}}$ から差し引きます（Reduction）。これにより、その接触による影響が消去されるため、より根元（中枢）側にある別の接触をクリーンに検出・推定できるようになります。もし交差検証に失敗した場合は、直前に追加した仮説を破棄し、以前の整合する状態まで情報行列をロールバックして探索をやり直します。\n\n### 最終接触レンチの統合と位置の同定\nすべての関節の走査が終わると、検証を通過したすべての接触候補を連立させた巨大な接触ヤコビアンを構成し、疑似逆行列を用いて全接触レンチを一括で最終推定します。最後に、各推定力の作用線とリンク表面の交点のうち、力の向きに対して最も手前側（押す力として妥当な交点）を選ぶことで、接触位置 $\\hat{\\boldsymbol{p}}_{i}$ を幾何学的に特定します。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "PPDPRアルゴリズムの全体処理フローです。末梢側で外力トルクを検知して仮説を立て、6自由度分の情報が集まった段階でレンチを事前推定し、ロボット表面との交差判定（check）を行います。検証に成功すればそのトルク影響を差し引いて（reduction）さらに中枢側の接触探索を続けます。",
+     "caption": "Figure 2 : Algorithm PPDPR overview. General workflow of the proposed algorithm and key equations employed for a robot arm as part of a humanoid interfacing with the torso via a 6-DOF F/T sensor. Contact points are denoted by $\\boldsymbol{p}_{i}$ , and the corresponding contact wrenches by $\\boldsymbol{\\mathcal{F}}_{\\mathrm{ext},i}$ . The robot measures joint positions $\\boldsymbol{q}$ , joint velocities $\\dot{\\boldsymbol{q}}$ , and estimates generalized external joint forces $\\boldsymbol{\\tau}_{\\mathrm{ext}}$ . The robot also maintains knowledge of its surface geometry $\\boldsymbol{\\mathcal{S}}$ , where index $i$ refers to the surface of link $i$ only. …",
+     "image": "details/2612.36878/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Experimental Evaluation and Benchmarking",
+   "heading_ja": "ベンチマークデータセットと圧倒的な多点推定性能",
+   "summary_ja": "高精度な真値接触情報を備えた公開データセットを構築し、最新SOTAアルゴリズムとの比較評価を行いました。2点接触で97.9%、3点接触で94.7%という極めて高い同定成功率をマークし、従来法を圧倒する結果を示しています。",
+   "details_ja": "### 真値付き多点接触データセットの構築\nロボット工学において、運動データのデータセットは数多く存在しますが、複数接触の「正確な接触位置と力ベクトル（Ground-Truth）」を網羅したベンチマークは存在していませんでした。そこで著者らは、外部の高精度センサを取り付けた環境を用意し、ロボットアーム（Franka Emika等）に対して1点、2点、3点の接触を様々に加えた再現性の高い静的接触データセットを独自に構築しました。\n\n### 従来SOTA手法との比較結果\nこのデータセットを用い、既存の最先端手法（SOTA）とPPDPRのベンチマーク比較が行われました。その結果は劇的です。\n- **2点接触の場合**: 従来SOTAの成功率が93.0%であったのに対し、PPDPRは97.9%を達成しました。\n- **3点接触の場合**: 従来SOTAは複雑な力の合成を分離しきれず、成功率が60.1%へと激落しました。これに対し、PPDPRは94.7%という極めて高い水準を維持しました。\n\n末梢から順次トルクを差し引いていくPPDPRの再帰構造が、複雑な多点接触状況において特に威力を発揮することが数値として明確に証明されました。\n\n### 失敗例の分析\n一方で、PPDPRが接触判定を誤るパターンも分析されています。例えば、力の作用線の延長線上が手前側の別リンク表面を偶然かすめてしまい、早期に誤検出してしまうケースや、2つのリンクの境界付近に力が加わった際に隣接リンクへ誤判定してしまうケースが報告されています。これらは幾何モデルの解像度向上や表面境界のフィルタリングで対処可能と考察されています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "構築された多点接触ベンチマークデータセットの可視化です。赤矢印がグラウンドトゥルースの外力レンチを示しており、(A) 1点接触、(B) 2点接触、(C) 3点接触、(D) 全接触ケースの分布を表しています。ロボットの全身リンクに広く接触が網羅されています。",
+     "caption": "Figure 3 : Multi-contact benchmarking dataset. The red arrows are the recorded ground truth wrenches over all valid static trials. ( A ) Contact situations with one contact. ( B ) Contact situations with two contacts. ( C ) Contact situations with three contacts. ( D ) All collected contact situations. For the single contact case, the wrenches are distributed evenly across the robot links. For the two contact case, the wrenches concentrate primarily on the cube, the first two robot links, and the last two robot links, as solvable two-contact configurations typically involve either the cube plus another link, or one link from the first two and one from the last two. …",
+     "image": "details/2612.36878/F3.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "PPDPRの代表的な失敗ケースの解析です。赤矢印が真値、緑矢印が推定結果です。(A) 力の作用線が遠位リンクとも交差し中間関節のトルクが小さいため誤認した例、(B) 隣接する手前のリンクとして検出された例、(C) リンクの継ぎ目境界で隣のリンクに割り振られた例が示されています。",
+     "caption": "Figure 5 : Visualization off PPDPR failure cases. Red arrows show ground truth contact wrenches, green arrows show the solution provided by PPDPR. ( A ) The contact was prematurely detected (at link 5) because the force line of action intersects a distal link as well, but the force does not generate significant torque on the joints in between (joints 3-5). ( B ) The link preceding (link 1) the actual contact (link 2) is identified. This case can be filtered out by verifying that the intersection point is on the robot surface. ( C ) A contact located near the border between two links (links 2 and 3) is incorrectly assigned to the wrong link (link 2). …",
+     "image": "details/2612.36878/F5.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "多点接触推定において、「末梢から中枢への再帰処理」と「表面幾何との交差チェック（物理的妥当性）」を組み合わせる着想が極めて強力であること",
+  "決定論的な代数解法により計算時間が有界であるため、ISO規格などの国際機能安全認証に直結させやすいこと",
+  "高価な触覚スキンが実用化される前であっても、既存の関節トルクセンサやF/Tセンサだけで3点同時の接触位置と力を90%以上の精度で分離・同定できること"
+ ],
+ "limitations_ja": [
+  "力の作用線が偶然複数のリンク表面と交差し、かつ中間関節の発生トルクが極めて小さい特殊な幾何配置の場合に早期誤判定を起こす可能性があること",
+  "リンク同士の可動関節境界（境目）に接触が発生した際、隣接するリンクへ誤割り当てされやすいこと",
+  "摩擦などの影響で関節トルク残差（外力トルク推定値）に大きなノイズが含まれる場合、力の作用線とメッシュ表面の幾何交差判定が外れやすくなること"
+ ],
+ "keywords": [
+  "Multi-Contact Estimation",
+  "Proprioceptive Sensing",
+  "Predictive Coding",
+  "Contact Jacobian",
+  "Whole-Body Interaction"
+ ],
+ "id": "2612.36878",
+ "title": "Robust Proprioceptive Multi-Contact Detection and Estimation via Physically Plausible Distal-to-Proximal Recursion",
+ "authors": [
+  "Jonathan Vorndamme",
+  "Mario Tr\\\"obinger",
+  "Sami Haddadin"
+ ],
+ "date": "2026-12-23",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "control",
+  "perception",
+  "safety"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.36878",
+ "pdf_url": "https://arxiv.org/pdf/2612.36878",
+ "summary_ja": "ヒューマノイドなど樹状リンク構造を持つロボットにおいて、追加の触覚センサを用いず内蔵センサ情報のみから複数箇所の接触位置と作用力を実時間で検出・推定するPPDPRを提案。各枝の末端から基部へ向け、候補接触点の作用線が測定関節トルクと物理的に一致するかを代数的に検証することで正確な接触同定を実現する。",
+ "generated": "2026-12-23",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.36878"
+}
