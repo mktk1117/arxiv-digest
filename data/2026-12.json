@@ -1,6 +1,319 @@
 {
  "entries": [
   {
+   "date": "2026-12-24",
+   "rank": 0,
+   "id": "2612.39768",
+   "group": "focus",
+   "title": "MimicNow: Full-Coverage, Large-Scale Motion Tracking in Minutes via World-Model Curricula",
+   "title_ja": "MimicNow: ワールドモデルカリキュラムによる数分での全件網羅型ヒューマノイド運動追従",
+   "summary_ja": "大規模なヒューマノイド運動追従を高速化するフレームワークを提案。自己接触付近での学習劣化や失敗クリップのばらつきに対し、ワールドモデルによるカリキュラムを導入した。家庭用GPU1枚で15分以内に学習を完了し、BONES-SEEDの129,514件の動作クリップすべてにおいてシミュレーション上の追従失敗ゼロを達成した。",
+   "summary_en": "MimicNow is a humanoid motion-tracking framework that trains in 15 minutes on a single consumer GPU and tracks all 129,514 BONES-SEED clips in simulation with zero failures. It addresses learned world-model degradation near self-contacts and variance across failed clips using world-model curricula, drastically reducing training time compared to prior multi-hour methods.",
+   "authors": [
+    "Yen-Jen Wang",
+    "Shuying Deng",
+    "Haozhe Jiang",
+    "S. Shankar Sastry",
+    "Haozhi Qi",
+    "Pieter Abbeel"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.SY",
+    "eess.SY"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.39768",
+   "image": "figures/2026-12-24/2612.39768.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 1,
+   "id": "2612.39159",
+   "group": "focus",
+   "title": "LatentBFM: A Latent-Predictive Behavioral Foundation Model for Zero-Shot Humanoid Whole-Body Control",
+   "title_ja": "LatentBFM: ゼロショット・ヒューマノイド全身制御に向けた潜在予測型行動基盤モデル",
+   "summary_ja": "ヒューマノイドの全身制御において、従来の直交性制約が強い表現学習に代わりTD-JEPAを導入した行動基盤モデルLatentBFMを提案。将来の潜在特徴予測により物理的表現力を高めつつ、非等方的な潜在空間に対応するオンライン拡張手法を導入することで、姿勢目標追従や報酬駆動型制御のゼロショット適応を可能にした。",
+   "summary_en": "LatentBFM is a latent-predictive behavioral foundation model for zero-shot humanoid whole-body control. By replacing Forward-Backward contrastive representations with TD-JEPA, it predicts future latent features to enrich state-task expressivity in high-DoF control, overcoming non-isotropic latent challenges in online RL to enable promptable control across poses and reward objectives.",
+   "authors": [
+    "Zeru Zhao",
+    "Junhao Li",
+    "Yujun Liang",
+    "Yuzhi Jiang",
+    "Aoyang Li",
+    "Han Ding",
+    "Lijun Zhu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.39159",
+   "image": "figures/2026-12-24/2612.39159.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 2,
+   "id": "2612.39146",
+   "group": "focus",
+   "title": "Learning Multi-Style and Terrain-Aware Humanoid Locomotion via Adaptive Imitated Motion Primitives",
+   "title_ja": "適応型模倣運動プリミティブによる多様なスタイルと不整地適応を持つヒューマノイド歩行学習",
+   "summary_ja": "ヒューマノイドの歩行制御において、単一速度・平地の短い動作データ（0.9〜8.4秒）各1本から12種類のスタイルを単一ポリシーで学習するAI-MPを提案。再生速度の調節と関節角度残差の付加により、速度指令と不整地地形に適応させ、シミュレーション実験で各スタイルの公称速度の平均1.89倍の歩行速度を達成した。",
+   "summary_en": "Adaptive Imitated Motion Primitives (AI-MP) trains a single humanoid locomotion policy across 12 distinct styles using only a single, flat-ground motion clip per style. By adjusting playback rates and learning joint residuals, the policy adapts to continuous velocity commands and rough terrains, achieving on average 1.89 times the nominal speed in simulation.",
+   "authors": [
+    "Irfan Tito Kurniawan",
+    "Guanda Li",
+    "Wei Zhu",
+    "Mitsuhiro Hayashibe"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "locomotion",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.39146",
+   "image": "figures/2026-12-24/2612.39146.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 3,
+   "id": "2612.38709",
+   "group": "focus",
+   "title": "ReTone: Adapting Joint Impedance Beneath Frozen Humanoid Motion Trackers",
+   "title_ja": "ReTone: 凍結ヒューマノイド追従ポリシー直下での関節インピーダンス適応",
+   "summary_ja": "学習時と実機の間で生じるアクチュエータ劣化、ゲイン再調整、遅延などのハードウェア特性変化に対し、凍結された上位ポリシーの下位で動作する適応手法ReToneを提案。単なるトルクオフセット付加ではなく、各関節の剛性と減衰をオンラインで選択・適応させることで、追従性能と安定性を維持する。",
+   "summary_en": "ReTone adapts joint impedance beneath frozen humanoid motion-tracking policies to handle hardware drifts such as actuator degradation, retuned gains, payloads, and communication delays. Instead of static gain tables or simple torque residuals, it dynamically selects desired stiffness and damping per joint, maintaining tracking stability and performance under substantial hardware variations.",
+   "authors": [
+    "Junyu Shi",
+    "Yong Sun",
+    "Yuyang Xu",
+    "Zhiyuan Zhang",
+    "Qiang Nie"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.38709",
+   "image": "figures/2026-12-24/2612.38709.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 4,
+   "id": "2612.38079",
+   "group": "focus",
+   "title": "Terrain-Aware Whole-Body MPC for Agile Quadrupedal Locomotion",
+   "title_ja": "機敏な四脚ロボット歩行のための地形認識型全身モデル予測制御",
+   "summary_ja": "四脚ロボットの俊敏な歩行に向け、全身運動、接触力、連続的な着地点配置を明示的な物理制約下で同時最適化するMPCを提案。非駆動ベースの加速度を除去しつつ慣性連成を保持する低次元化逆動力学定式化により、完全な剛体動力学を実時間で計算する。局所標高マップから接触面や摩擦円錐を抽出し、機敏な不整地踏破を実現した。",
+   "summary_en": "This paper presents a real-time terrain-aware whole-body model predictive controller (MPC) for agile quadrupedal locomotion. By introducing a reduced inverse-dynamics formulation that eliminates unactuated base accelerations while preserving exact inertial couplings, it jointly optimizes full-body dynamics, contact forces, and foothold placements using online elevation maps under strict physical constraints.",
+   "authors": [
+    "Nick Karydakis",
+    "Konstantinos Chatzilygeroudis"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.SY",
+    "eess.SY"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.38079",
+   "image": "figures/2026-12-24/2612.38079.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 5,
+   "id": "2612.39249",
+   "group": "general",
+   "title": "DashFORL: Stabilizing and Accelerating Contact-Rich First-Order Reinforcement Learning",
+   "title_ja": "DashFORL: 接触の多いタスクにおける一次強化学習の安定化と高速化",
+   "summary_ja": "微分可能シミュレータを通じて解析的方策勾配を逆伝播する一次強化学習（FORL）の課題である、接触問題の微分に伴う不安定性や計算負荷を解決するフレームワークDashFORLを提案。シミュレータ、学習アルゴリズム（BatchSHAC）、ネットワーク構造の改良を統合し、接触を伴う高難度タスクでの学習を高速化・安定化した。",
+   "summary_en": "DashFORL is a framework designed to stabilize and accelerate first-order reinforcement learning (FORL) in contact-rich tasks. By addressing common pitfalls in differentiating through collision detection and contact solvers, and coupling simulator-level fixes with the BatchSHAC algorithm and network improvements, it overcomes past instability and scaling bottlenecks in analytic policy gradient methods.",
+   "authors": [
+    "Derek Fan",
+    "Ben Gu",
+    "Thomas Chun Fai Lee",
+    "David Ologan",
+    "Aaron M. Johnson"
+   ],
+   "categories": [
+    "cs.LG",
+    "cs.RO"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "simulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.39249",
+   "image": "figures/2026-12-24/2612.39249.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 6,
+   "id": "2612.38187",
+   "group": "general",
+   "title": "Exo-UMI: An In-the-Wild Robot Teaching System with Exoskeleton Tracking and the Action-Conditioned Tactile Expert",
+   "title_ja": "Exo-UMI: 外骨格トラッキングと行動条件付き触覚エキスパートによる実環境ロボット教示システム",
+   "summary_ja": "携帯可能なロボット教示システムExo-UMIを提案。外骨格ベースの位置計測により、30cm作業空間内で平均位置誤差3.6mmの高精度トラッキングを実現した。耐久性に優れた圧電抵抗触覚センサを用い、接触強度・占有率・時間変化を符号化する3チャンネル接触画像と、行動条件付き触覚エキスパート方策により接触を伴うタスクの模倣学習を可能にする。",
+   "summary_en": "Exo-UMI is a portable robot teaching system utilizing exoskeleton tracking and thin piezoresistive tactile sensing. Achieving a 3.6mm tracking error across a 30cm workspace, it integrates a novel Three-Channel Contact Image representation and an Action-Conditioned Tactile Expert, significantly improving imitation learning robustness in contact-rich manipulation tasks.",
+   "authors": [
+    "Pengyu An",
+    "Yancong Wei",
+    "Yu Zhang",
+    "Sicheng Liu",
+    "Kangkang Dong",
+    "Houde Liu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "imitation-learning",
+    "hardware",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.38187",
+   "image": "figures/2026-12-24/2612.38187.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 7,
+   "id": "2612.38754",
+   "group": "general",
+   "title": "Generalizable Racing at the Limit Directly from Hardware Interaction via Reinforcement Learning",
+   "title_ja": "強化学習によるハードウェア直接対話からの限界走行の般化獲得",
+   "summary_ja": "不安定な倒立振子型ロボットMini Wheelbotを用い、物理シミュレータやドメインランダム化に頼らず、実機上の直接対話から限界走行ポリシーを獲得するモデルベース強化学習手法を提案。厳密な不確実性定量化を行うInfoprop Dynaを用いることで、ダイナミクスが不安定な極限状態でも信頼性の高い長期間展開を実現した。",
+   "summary_en": "This work demonstrates aggressive, generalizable racing learned directly from physical hardware interaction on an unstable platform, the Mini Wheelbot, without relying on randomized simulation. Leveraging Infoprop Dyna, a model-based RL algorithm with principled uncertainty quantification, it produces reliable long-horizon rollouts near dynamic limits directly in the real world.",
+   "authors": [
+    "Devdutt Subhasish",
+    "Henrik Hose",
+    "Bernd Frauenknecht",
+    "Sebastian Trimpe"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "control",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.38754",
+   "image": "figures/2026-12-24/2612.38754.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 8,
+   "id": "2612.38163",
+   "group": "general",
+   "title": "Litchi: A Multiscale Agentic Simulator for Physical AI",
+   "title_ja": "Litchi: Physical AIのためのマルチスケール・エージェント型シミュレータ",
+   "summary_ja": "コーディングエージェントが仮想環境の構築、物理モデルの追加、実測データに基づくキャリブレーション、方策開発を自律的に行う第4世代シミュレータ基盤Litchiを提案。都市規模の移動からミリ秒単位の接触操作まで、タスクに応じた空間スケールと制御周波数を統合的にシミュレーション可能にする。",
+   "summary_en": "Litchi introduces an agentic, multiscale simulator framework for Physical AI where autonomous coding agents construct scenes, calibrate physics against measurements, and train policies. It bridges operations across diverse spatial and temporal scales, from city-scale navigation down to millisecond contact-rich manipulation, with verifiable verification workflows.",
+   "authors": [
+    "Wanqi Zhong",
+    "Tianyu Xin",
+    "Jiankun Zhong",
+    "Haoran Liao",
+    "Heyang Yu",
+    "Haomin Li",
+    "Mingkang Zhang",
+    "Xiaobiao Du",
+    "Jie Tan",
+    "Yiming Wang",
+    "Haotian Shen",
+    "Bo Peng",
+    "Zizhuo Wang",
+    "Weitao Xiong",
+    "Kexu Li",
+    "Zhenyi Yang",
+    "Zhenyu Yang",
+    "Jiakang Jin",
+    "Chi Wan",
+    "Liyi Luo",
+    "Yongliang Shi",
+    "Haoxi Ran",
+    "Xiaoyu Tian",
+    "Haozhe Lou",
+    "Yiming Li"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation",
+    "llm-agent"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.38163",
+   "image": "figures/2026-12-24/2612.38163.jpg"
+  },
+  {
+   "date": "2026-12-24",
+   "rank": 9,
+   "id": "2612.38303",
+   "group": "general",
+   "title": "DexGauge: Benchmarking Dexterous Manipulation Beyond Task Success",
+   "title_ja": "DexGauge: タスク成功率を超えた巧緻マニピュレーション評価ベンチマーク",
+   "summary_ja": "巧緻マニピュレーションにおける視覚・触覚・言語・動作統合ポリシーを評価するシミュレーションベンチマークDexGaugeを提案。単腕・双腕・変形体操作を含む7タスクを設定し、タスクの成否だけでなく、接触力、物体の滑り、変形量、制約違反などの物理的挙動を独立した評価機構で精密に追跡・評価する。",
+   "summary_en": "DexGauge is a simulation benchmark for evaluating vision-tactile-language-action policies in dexterous manipulation beyond mere task completion. Covering single-hand, bimanual, and deformable object manipulation across seven tasks, it independently evaluates execution quality, contact forces, slippage, and constraint violations for two different multi-finger hands.",
+   "authors": [
+    "Langyong Shi",
+    "Pengfei Wang",
+    "Runru Zhang",
+    "Chengjin Pi",
+    "Yulong Zhao",
+    "Zhengxu Hou",
+    "Shuo Gao",
+    "Wenli Li",
+    "Lingfei Liao",
+    "Qiangang Zhu",
+    "Wei Cheng",
+    "Chaojie Dong",
+    "Xinyi Quan",
+    "Zixin Ye",
+    "Yongchao Huang",
+    "Chunle Gao",
+    "Yi He",
+    "Yuhang Li",
+    "Tongyu Wei",
+    "Zhiyu Sun",
+    "Huaxia Xia",
+    "Xiaoxiao Hu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "benchmark",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.38303",
+   "image": "figures/2026-12-24/2612.38303.jpg"
+  },
+  {
    "date": "2026-12-23",
    "rank": 0,
    "id": "2612.35944",
