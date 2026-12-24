@@ -1,0 +1,149 @@
+{
+ "title_ja": "強化学習によるハードウェア直接対話からの限界走行の般化獲得",
+ "tldr_ja": "物理シミュレータを一切作らず、不安定な小型ロボットの実機をたった9分間走らせたデータだけで、従来コントローラの3倍以上の速度で走り、未経験のコースにもゼロショットで適応できるモデルベース強化学習を実現しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "本研究の全体像を示す様子です。単一のコースで取得した実機データから不確実性を考慮した動力学モデルを学習し、未知のコースでも破綻せずに攻めたレーシング走行を可能にしています。",
+  "caption": "Fig. 1: Schematic overview of our approach on the Mini Wheelbot [ 7 ] racing task. Data from a fixed track (upper left) is stored as real experience ( ) that is used to train an uncertainty-aware dynamics model ( ). Model rollouts start from real states transformed via known dynamics invariances and placed on randomized tracks. Infoprop ( ) [ 6 ] tracks the model uncertainty, truncating rollouts that become unreliable. This produces the model-based experience ( ) on which we train an RL policy ( ). The policy is redeployed on the robot, and the process repeats until convergence. …",
+  "image": "details/2612.38754/F1.jpg"
+ },
+ "overview_ja": "ロボットが転倒やコースアウトの限界領域でアジャイルに動くには、強化学習（RL）が非常に強力です。しかし従来は、精巧な物理シミュレータを作り、ドメインランダム化を駆使して実機に移植する「Sim-to-Real」が主流でした。限界付近のタイヤスリップや床面接触を正確にモデル化するのは職人技であり、新しいロボットを作るたびに膨大な工数がかかってしまうのが大きな悩みでした。\n\nそこで著者らは、「シミュレータを手作りするのではなく、実機データから直接学んだ動力学モデルを信頼できるシミュレータとして使えばいい」と考えました。採用したのは、モデルの不確実性を厳密に評価して予測の破綻を防ぐ「Infoprop Dyna」というモデルベース強化学習（MBRL）です。さらに、ロボットの運動方程式が持つ並進・回転の対称性（不変性）を巧みに利用し、集めたわずかな走行データを様々な仮想コースへ拡張するデータ拡張手法を導入しました。\n\n検証には、倒立振子のように本質的に不安定でアンダーアクチュエータな1輪型ロボット「Mini Wheelbot」を用いました。たった9分間（1分×9ラウンド）の実機走行だけで、熟練オペレータによる非線形モデル予測制御（MPC）の3倍を超える平均速度を達成しました。さらに、実機では一度も走ったことがない鋭い逆回りコーナーを含むコースでも、転倒せずに高速で走り切る高い汎化性能を示しています。",
+ "contributions_ja": [
+  "物理シミュレータや事前の事前分布を一切使わず、不安定な実機ロボットとのインタラクションのみから限界領域動作を学習した世界初のMBRL実証。",
+  "物理運動の不変性とタスク文脈のランダム化を組み合わせ、実データの範囲を超えた多様な走行を想像（ロールアウト）できるモデルベースデータ拡張手法の提案。",
+  "実機MBRLの学習を数分に短縮し、他ロボットにも容易に適用可能なオープンソースの並列強化学習ライブラリ「Infoprop-JAX」の開発と公開。"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "手作りシミュレータを捨てて、実機から直接限界を引き出す",
+   "summary_ja": "ロボットの限界性能を引き出す従来のアプローチはシミュレータ開発に依存していましたが、複雑な接触や振動をモデル化するのは困難です。本研究では、信頼性の高い不確実性評価とデータ拡張を武器に、実機走行データのみから安全かつ高速にレーシング動作を学習する枠組みを提案します。",
+   "details_ja": "俊敏に動くロボットの制御において、強化学習は目覚ましい成果を上げてきました。しかしその大半は、シミュレータの中で何億ステップも学習させたポリシーを実機に持っていく「Sim-to-Real」に頼っています。この方法だと、限界領域で生じる繊細な接地摩擦やジャイロ効果を再現するために、シミュレータのパラメータ同定やドメインランダム化の設計に膨大な時間と労力が取られてしまいます。\n\nかといって、実機だけでゼロから強化学習（Real-World RL）を行おうとすると、ロボットが限界領域で激しくクラッシュする危険が伴います。集められるデータ量が厳しく制限されるため、サンプル効率が何より重要になります。ここで役立つのが、実データから学習した動力学モデルの上で仮想シミュレーションを行うモデルベース強化学習（MBRL）です。しかし、学習されたモデルは経験済みのデータの外側に行くと途端に予測を外し、未来へ進むほど誤差が蓄積してしまいます。その結果、これまでの実機MBRLは保守的な動作にとどまり、激しい運動には手が届きませんでした。\n\nこの課題に対し、本研究は「Infoprop Dyna」というアルゴリズムを活用します。予測の不確実性を定量化してモデルの嘘を見抜き、信頼できる間だけ未来予測（ロールアウト）を伸ばす仕組みです。これにより、学習モデルそのものを「信頼できるシミュレータ」として扱えるようになります。結果として、たった9分間の実機走行データから、オペレータ操縦のMPCの3倍以上の速度で走るポリシーを獲得しました。実機未経験のコースにもそのまま適応できる汎化性を達成しています。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "シミュレータ依存とサンプル非効率を打破するこれまでの歩み",
+   "summary_ja": "Sim-to-Real、実機モデルフリーRL、実機MBRL、レーシング制御という4つの文脈を整理します。本手法は、事前の物理シミュレータやベース制御器へのアドオンに頼ることなく、純粋な実機データのみから限界領域の制御と未知コースへの汎化を両立させた点で際立っています。",
+   "details_ja": "関連研究の流れを見ると、本論文の立ち位置がより鮮明になります。\n\n### II-A Sim-to-Real Reinforcement Learning\nSim-to-Realはドローンレースや人型ロボットで輝かしい成功を収めてきました。しかしその裏には、専用のアクチュエータモデルや高度な空気力学シミュレータの作り込みという、膨大なエンジニアリングコストが隠れています。\n\n### II-B Real-World Model-Free Reinforcement Learning\n実機で直接学習するモデルフリーRLの試みもあります。四足歩行ロボットが数十分で歩行を獲得した例や、レーシングカーのラップタイムを改善した研究などが存在します。しかし、既存の成功例は比較的安全な領域で動かすか、すでによく調整されたベース制御器の微修正（残差学習）に限られていました。限界領域に踏み込むにはクラッシュを経験しつつ学習しなければならず、モデルフリー手法のサンプル効率の低さが大きな壁になっていました。\n\n### II-C Model-Based Reinforcement Learning on Real Robots\nモデルベース手法（MBRL）は、学習した動力学モデルから疑似データを生成することでサンプル効率を劇的に高めます。しかし従来の実機MBRLは、既存のシミュレータを事前分布として流用したり、シミュレーションと実機の混合データからオフラインで学習したりするものがほとんどでした。純粋に実機とのオンラインな対話だけで、シミュレータの事前知識なしに限界領域の挙動をゼロから獲得した例はこれまでありませんでした。\n\n### II-D Alternative Approaches to Racing\n反復学習制御（ILC）や学習型MPCといったレーシング手法は、走行とコントローラの更新を交互に繰り返す点で本手法と似ています。しかし、これらは特定の固定コースに過剰適合して最適化するものが大半です。対して本研究は、完全な動力学を学習し、未知のコースレイアウトにも即座に適応できる汎用性を目指しています。",
+   "figures": []
+  },
+  {
+   "heading": "III The Mini Wheelbot Racing Task",
+   "heading_ja": "本質的に不安定な超小型ロボットを限界で走らせる過酷なタスク",
+   "summary_ja": "実験台となる「Mini Wheelbot」は、1輪走行とリアクションホイールでバランスを取る極めて不安定なロボットです。コーナーを高速で抜けるには数百ステップ先を見据えた計画が必要であり、少しのトルク過剰で即座に激しく転倒する過酷な課題です。",
+   "details_ja": "### III-A The Platform\n実験に使用する「Mini Wheelbot」は、高さわずか13.4 cmの超小型ロボットです。構造としては一輪車の上に姿勢制御用のリアクションホイールが載った形をしており、足回りと上部の2つの強力なモーターによって167 Hzでトルク制御されます。この配置ゆえにヨー（旋回）挙動が極めて非線形かつアンダーアクチュエータ（制御入力よりも自由度が多い）であり、床面との接触やジャイロ効果の影響を過敏に受けます。シミュレータで正確に再現することが非常に難しいロボットの代表例です。\n\n### III-B Challenging Long-Horizon Racing\n強化学習の状態空間は合計78次元（$s_t \\in \\mathbb{R}^{78}$）で定義されています。これには車体のオイラー角や角速度、ローカル座標系での並進速度、各ホイールの回転角、そしてコース中心線からの横ズレ誤差 $d_t$ や方位角誤差 $\\chi_t$、さらに前方のコース形状を示す20点分の極座標情報が含まれます。\n\nアクション $a_t \\in \\mathbb{R}^2$ は2つのホイールへのトルク指令です。ハードウェア保護のために線形なベース安定化制御器が下敷きとして入っていますが、強化学習エージェントはこの安定化入力を完全に打ち消して転倒させられるほどの大きなトルク権限を持っています。つまり、エージェントが下手な出力を出せば一瞬でクラッシュします。\n\n報酬関数はコース中心線方向の進行速度 $v(s_t)$ をベースに、コース幅 $W$ を超えて逸脱したり反転クラッシュした際にペナルティを与える設計です。高速走行でコーナーをきれいに曲がるには、前のコーナーの出口の姿勢を次のコーナーの進入に合わせる必要があり、MBRLで一般的な50ステップ程度の短い予測ではなく、数百ステップ先まで見通す長期間の先読みが不可欠になります。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "実験に使用された超小型の不安定ロボット「Mini Wheelbot」の外観と構造です。下部の駆動輪と上部のリアクションホイールの2つのモーターのみでバランスと走行を同時に制御します。",
+     "caption": "Fig. 2: Mini Wheelbot coordinate frames and generalized coordinates. The world frame $O$ , the body frame $B$ , and the polar coordinates $(e^{(i)}_{t},\\epsilon^{(i)}_{t})$ of the upcoming track center points are overlaid for reference.",
+     "image": "details/2612.38754/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Real-World MBRL for Generalizable Racing",
+   "heading_ja": "不確実性を見極めて「想像」を広げるアルゴリズムの仕組み",
+   "summary_ja": "本手法は、アンサンブルモデルの情報損失から不確実性を評価して予測破綻を防ぐ「Infoprop Dyna」を基盤にしています。さらに、物理的に不変な状態とコース文脈を切り分けるデータ拡張を導入し、限られた実データから未知の走行状況を大量に仮想生成します。",
+   "details_ja": "### IV-A A Primer on Infoprop Dyna\nモデルベース強化学習では、学習したモデルを使って実機の状態から枝分かれする仮想軌道（ロールアウト）を生成します。本手法では8個のニューラルネットワークからなる確率的アンサンブルモデルを用います。アンサンブル間の意見の不一致は「データ不足による不確実性（認識的目詰まり、Epistemic uncertainty）」を表します。\n\nInfoprop Dynaの賢いところは、各ステップの予測を真の状態に対する観測とみなし、カルマンフィルタ的な更新を行うことで認識的ノイズを除去したリアルな次状態をサンプリングする点です。同時に「情報損失」の指標をモニタリングし、1ステップごとの誤差や累積誤差が閾値（$\\lambda_1, \\lambda_2$）を超えた瞬間にロールアウトを打ち切ります。閾値はバッファ内のデータ統計から自動設定されるため、手動チューニングなしで、モデルの成長に合わせて安全に予測期間が伸びていきます。\n\n### IV-B Model-Based Data Augmentation\n実機データは1つのコースの狭い範囲でしか取れません。そこで状態を「物理状態」と「タスク状態」に分解します。さらに物理状態を、ロボット自体の変形や速度などの「変動成分 $s^{\\mathrm{V}}_t$」と、絶対位置や絶対ヨー角などの「不変成分 $s^{\\mathrm{I}}_t$」に分けます。\n\n平面剛体の運動方程式は、絶対位置の平行移動や回転に対して不変です。つまり、モデルには $s^{\\mathrm{V}}_t$ だけを入力して予測させ、絶対座標 $s^{\\mathrm{I}}_t$ は運動学的に足し合わせるだけで済みます。これにより、モデルへの入力は実データの範囲内に保ったまま、ロボットを任意の位置・向き・未知のコースレイアウトの上に配置してロールアウトを開始できます。これが、狭い実データから驚くほど豊かな仮想シミュレーションを生み出す秘密です。\n\n### IV-C Handling Partial Observability\n実機ではセンサノイズや車輪スリップがあるため、完全な状態観測は不可能です。そこでモデルの入力に過去20ステップ分（$H=20$）の推定状態と行動の履歴（計260次元）を渡す設計にしました。これにより、明示的な状態観測モデルを作ることなく、推定器を含んだシステム全体のダイナミクスを暗黙的に学習させています。",
+   "figures": []
+  },
+  {
+   "heading": "V Implementation and Experimental Setup",
+   "heading_ja": "GPU上で並列化して数分で学習を回す実践的パイプライン",
+   "summary_ja": "JAXとBraxを土台に、モデル推論と方策学習を完全並列化した「Infoprop-JAX」を開発しました。実機走行1分とGPU学習2分を交互に繰り返すサイクルを9回行うだけで、短時間で限界性能に到達します。",
+   "details_ja": "### V-A Adopting Large-Scale Parallelism for Real-World MBRL\n実機学習で人間が待たされるアイドル時間を減らすため、著者らはJAXベースの並列MBRLフレームワーク「Infoprop-JAX」を構築しました。Sim-to-Realでよく使われる並列シミュレータBraxの物理エンジン部分を、まるごと学習済みアンサンブルモデルの並列推論パイプラインに置き換えた設計です。これにより、膨大な仮想ロールアウトの生成から方策の更新までをGPU上で超高速に処理できます。\n\n### V-B Track Configurations\n実機アリーナは $2~\\mathrm{m} \\times 2~\\mathrm{m}$ の広さです。実機での学習データは図3にある単一の時計回りコースだけで収集します。一方、仮想空間の学習では、ランダムに生成した滑らかな200種類の異なるコース形状（コース幅 $0.3~\\mathrm{m}$、全長3.6〜5.9 m）をエージェントに走らせて訓練します。\n\n### V-C Baseline Controller & Data Collection Protocol\n学習の最初の1分間（10,000遷移）だけは、熟練者がジョイスティックで操縦する近似MPC（AMPC）の安全な走行データでバッファをウォームスタートします。第2ラウンド以降は、直前に学習した最新の方策を実機に投入して1分間走らせ、新たなデータを追加します。実機1分走行 → GPU上でモデルと方策を約2分間学習（10エポック、計1億遷移のロールアウト生成と10万回の方策更新）というサイクルを9回繰り返します。\n\n方策の最適化にはSoft Actor-Critic（SAC）を使用し、NVIDIA H100 GPU 1基を使って1回の学習が約2分で完了します。",
+   "figures": []
+  },
+  {
+   "heading": "VI Results",
+   "heading_ja": "たった9分でMPCの3倍速へ！ 未経験コースも華麗にクリア",
+   "summary_ja": "学習が進むにつれてモデルの予測可能ステップが伸び、エージェントはストレートでの急加速とコーナー手前でのハードブレーキングを獲得しました。未経験の逆回りコースやクローバー型コースでも、ベースライン手法を圧倒する高い走行性能と汎化性を見せつけました。",
+   "details_ja": "### VI-A Learning to Race From Nine Minutes of Interaction\n図3が示す通り、3分時点では26回もクラッシュしてコースアウトを繰り返していましたが、6分時点には5回に激減し、9分時点では一度も転倒することなく安定してラップを刻むようになりました。図5を見ると、初期ラウンドではモデルの予測誤差が大きくステップ数25程度ですぐにロールアウトが打ち切られていましたが、データが増えるにつれて約190ステップまで予測が伸びていることが分かります。図6の速度・ヨーレート分布でも、初期の慎重な走行から、高速度かつ大きな旋回レートの領域へと探索が大胆に広がっていく様子が確認できます。\n\n### VI-B Generalizing to Tracks Not Seen on Hardware\n学習された方策は、人間操縦のAMPCコントローラ（平均速度 約0.14 m/s）に対して、3倍以上の平均速度（0.45〜0.60 m/s）を記録しました（図4）。AMPCは一定速度でそろそろと走るのに対し、強化学習エージェントはストレートで一気に加速し、コーナー直前で減速して曲がるという、人間が教えたことのないレーシング戦略を自ら編み出しました。\n\n驚くべきは汎化性能です。実機データは緩やかな右回りのみでしたが、学習中に想像空間で左回りコースを走っていたため、鋭い左コーナーが続く未経験の三角コース（OOD）でもクラッシュせずに高速走行できました。さらに、訓練用の200コースにも含まれていない、クローバー型の複雑なコース（Never seen）も難なく走り切っています。図8の通り、実機の軌跡とモデルの予測軌跡は極めて高精度に一致していました。\n\n### VI-C Comparison With Baselines and Ablations\n固定のロールアウト長を用いる従来のMBPO（1000ステップ、200ステップ）や、モデルフリーのSAC、データ拡張なしのアブレーションと比較しました。MBPO-1000はモデルの嘘に騙されてクラッシュが多発し、SACは実機9分のデータでは完走すらできませんでした。データ拡張を外したモデルは学習コースこそ走れるものの、未知の三角コースでは全く歯が立ちませんでした。不確実性を考慮した打ち切りと、物理対称性を使ったデータ拡張の双方が不可欠であることが実証されました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "9分間の実機学習における走行軌跡の進化です。3分時点では26回も失敗していたロボットが、6分、9分と進むにつれて速度を上げながら安定し、最後は一度も失敗せずに高速周回できるようになります。",
+     "caption": "Fig. 3: Training progress over nine minutes. The upper-left panel shows the joystick-driven AMPC trajectory used to warm-start the real-world dataset. The remaining panels show the agent after three, six, and nine minutes. Trajectories are color-coded by projected track velocity, with the arrow indicating the direction of travel. Circles mark trajectory starts. The black line traces the track centerline, and the red dots mark the track limits. Each panel reports the average velocity and the number of failures during that minute.",
+     "image": "details/2612.38754/F3.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "モデルロールアウトの推移です。左図では学習ラウンドが進むにつれて予測可能ステップ数が約190ステップまで伸び、右図では1ステップあたりの誤差（$\\lambda_1$）による打ち切りが減って累積誤差（$\\lambda_2$）による適切な打ち切りへと移行していることが分かります。",
+     "caption": "Fig. 5: Model rollouts over the training rounds. Left: rollout length (mean and individual seeds). Right: percentage of rollouts ended by the cumulative ( $\\lambda_{2}$ ) or per-step ( $\\lambda_{1}$ ) information-loss threshold, or by termination (mean and range over three seeds). Round $k$ uses $k{+}1$ minutes of real-world data.",
+     "image": "details/2612.38754/F5.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "訓練コース（左）、想像上でのみ経験したコース（中央）、現実でも想像でも一度も見ていない未知のコース（右）における走行比較です。下段の提案手法は、上段の熟練者操縦MPCに比べて3倍以上の圧倒的な速度でコーナーを攻め切っています。",
+     "caption": "Fig. 4: Trained agent (bottom) and joystick-driven AMPC (top) on six tracks, grouped by how the agent experienced them: the real-world training track (left), tracks seen only in imagination (middle), and a manually created track never seen in reality or imagination (right). Colors and markers are as in Fig. 3 .",
+     "image": "details/2612.38754/F4.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "実機の走行軌跡（左）とモデルが頭の中で描いたロールアウト（右）の比較です。学習コース（上）だけでなく未知のコース（下）でも、モデルの予測が実際の挙動と極めて正確に一致していることが視覚的に分かります。",
+     "caption": "Fig. 8: Real trajectories of the trained agent compared with model rollouts on the ID training track (top) and the OOD triangular track (bottom). Initial states are sampled from the circular regions on each track, and the model rollouts are truncated by the Infoprop criterion.",
+     "image": "details/2612.38754/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VII Limitations",
+   "heading_ja": "実機学習ならではの課題と今後の伸びしろ",
+   "summary_ja": "学習初期のクラッシュを防ぐ安全機構がない点、生センサデータを直接扱えない履歴ベースの観測表現、ハイパーパラメータ調整への敏感さという3つの限界が挙げられています。",
+   "details_ja": "著者らは率直に以下の限界を認めています。\n\n- **学習中の安全性保証がないこと**: 今回はロボットが小型で頑丈だったため許容されましたが、学習初期（特に最初の3分間）には何度もクラッシュしています。人型ロボットや大型車で同じことをすると大事故につながるため、学習モデル自体を使って危険領域への侵入を防ぐセーフティ制御の組み込みが必要です。\n- **部分観測性への対処がシンプルであること**: 現在は状態推定器の出力を過去20ステップ分束ねて入力しているだけです。カメラ画像やLiDARなどのリッチなセンサから潜在空間（Latent Space）のダイナミクスを直接学習するワールドモデルへの拡張が望まれますが、潜在空間で厳密な不確実性評価を行う技術はまだ発展途上です。\n- **ハイパーパラメータへの敏感さ**: モデル学習と方策更新の学習率のバランスや、SACのターゲットエントロピーの調整に繊細な職人技が一部残っています。これらを自動的かつ頑健にチューニングする手法が今後の普及に欠かせません。",
+   "figures": []
+  },
+  {
+   "heading": "VIII Conclusion",
+   "heading_ja": "実機モデルベース強化学習がひらく「シミュレータなし」の未来",
+   "summary_ja": "本研究は、厳密な不確実性評価と物理不変性を活かしたデータ拡張により、シミュレータの事前作成なしに実機データのみから限界領域動作と未知環境への汎化を両立できることを証明しました。",
+   "details_ja": "本論文は、動的に不安定なハードウェアを用い、シミュレーションデータや事前のシミュレータ知識を一切使わずに、実機インタラクションのみから限界領域レーシングを汎化学習させた画期的な成果です。\n\n厳密な不確実性評価（Infoprop Dyna）によって「学習モデルを信頼できるシミュレータとして扱う」道が拓かれ、物理的な不変性を利用したデータ拡張によって「1つのコースのデータから無数のコースを想像する」ことが可能になりました。これにより、従来のSim-to-Realが持っていた強力な利点（並列学習やコンテキストランダム化）を、手作りのシミュレータなしで実機MBRLの上で再現できることが示されました。\n\n物理モデリングが極めて困難なロボットシステムにおいて、不確実性考慮型MBRLがSim-to-Realパラダイムの有力な代替手段になり得ることを示す、ロボティクス研究者にとって勇気づけられるマイルストーンです。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "厳密な不確実性評価を行えば、実機から学んだニューラルネットワークモデルをそのまま「高精度な自作シミュレータ」として安全に活用できる。",
+  "剛体の並進・回転不変性を利用してモデル入力とタスク状態を分離すれば、単一環境の実機データから未知環境への汎化性能をゼロショットで引き出せる。",
+  "JAX/Braxを活用したGPU並列化により、実機MBRLの「走行→学習」のサイクルをわずか数分で回す開発体験が実現可能である。"
+ ],
+ "limitations_ja": [
+  "学習初期に20回以上の激しい転倒・コースアウトが発生しており、壊れやすい大型ロボットへの直接適用にはセーフティ機構が不可欠。",
+  "状態表現が外部の自己位置・姿勢推定器に依存しており、生センサデータ（画像等）からのエンドツーエンドな不確実性評価付きワールドモデルには至っていない。",
+  "モデル学習と強化学習の学習率バランスなど、安定稼働のためのハイパーパラメータ調整が依然として繊細である。"
+ ],
+ "keywords": [
+  "Model-Based Reinforcement Learning",
+  "Uncertainty Quantification",
+  "Sim-to-Real",
+  "Agile Robotics",
+  "Data Augmentation"
+ ],
+ "id": "2612.38754",
+ "title": "Generalizable Racing at the Limit Directly from Hardware Interaction via Reinforcement Learning",
+ "authors": [
+  "Devdutt Subhasish",
+  "Henrik Hose",
+  "Bernd Frauenknecht",
+  "Sebastian Trimpe"
+ ],
+ "date": "2026-12-24",
+ "group": "general",
+ "tags": [
+  "reinforcement-learning",
+  "control",
+  "hardware"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.LG"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.38754",
+ "pdf_url": "https://arxiv.org/pdf/2612.38754",
+ "summary_ja": "不安定な倒立振子型ロボットMini Wheelbotを用い、物理シミュレータやドメインランダム化に頼らず、実機上の直接対話から限界走行ポリシーを獲得するモデルベース強化学習手法を提案。厳密な不確実性定量化を行うInfoprop Dynaを用いることで、ダイナミクスが不安定な極限状態でも信頼性の高い長期間展開を実現した。",
+ "generated": "2026-12-24",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.38754"
+}
