@@ -1,6 +1,361 @@
 {
  "entries": [
   {
+   "date": "2026-12-25",
+   "rank": 0,
+   "id": "2612.40433",
+   "group": "focus",
+   "title": "DiffTau: Gradients Through Hard-Contact Events via Saltation Matrices for Both Actor and Critic",
+   "title_ja": "DiffTau: ActorとCritic双方の跳躍行列を用いた硬接触イベントを通した勾配計算",
+   "summary_ja": "脚ロボットの一次強化学習において、接地や摩擦の不連続な硬接触イベントを通した正確な勾配を計算する手法DiffTauを提案。跳躍（サルテーション）行列をActorとCriticの双方に適用することで、時間ステップシミュレータで見落とされがちな接触ジャンプの偏微分を正確に伝播させ、接触遷移を含む方策学習の安定性と性能を大幅に向上させた。",
+   "summary_en": "This paper proposes DiffTau, a method to compute accurate gradients through hard-contact events in first-order reinforcement learning for legged robots. By applying saltation matrices to both the actor and the critic, it accurately propagates contact jump derivatives that time-stepping simulators often miss, substantially improving the stability and performance of contact-rich policy learning.",
+   "authors": [
+    "Xiaoyong Zhang",
+    "Xiyan Liu",
+    "Guoyong Mao"
+   ],
+   "categories": [
+    "cs.RO",
+    "physics.app-ph"
+   ],
+   "tags": [
+    "control",
+    "reinforcement-learning",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40433",
+   "image": "figures/2026-12-25/2612.40433.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 1,
+   "id": "2612.40660",
+   "group": "focus",
+   "title": "SteerWBC: Precise and Steerable Whole-Body Control for Humanoids",
+   "title_ja": "SteerWBC: ヒューマノイドのための高精度かつ操縦可能な全身制御",
+   "summary_ja": "ヒューマノイドが全身の協調を保ちながら高精度な手先作業を行うための全身制御器SteerWBCを提案。スパースな6次元キーポイント軌道追従を単一のマスクドTransformerで直接学習することで、従来の追従器で課題だった数センチ単位のドリフトを解消し、ミリメートル単位の高精度制御と協調した全身支持動作を両立した。",
+   "summary_en": "The authors propose SteerWBC, a whole-body humanoid controller designed to execute sparse 6D keypoint trajectories with millimeter-level precision while maintaining coordinated whole-body support. By training a single masked Transformer directly, it eliminates multi-centimeter drift common in existing imitation-based trackers and achieves precise, steerable whole-body control.",
+   "authors": [
+    "Jingze Zhang",
+    "Ziyu Meng",
+    "Dianyi Yang",
+    "Min Yang",
+    "Haoyu Shao",
+    "Xianhao Wang",
+    "Zimeng Yuan",
+    "Song-Chun Zhu",
+    "Baoxiong Jia",
+    "Siyuan Huang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "locomotion"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40660",
+   "image": "figures/2026-12-25/2612.40660.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 2,
+   "id": "2612.40524",
+   "group": "focus",
+   "title": "A Differentiable Stabilization Layer for Blind Quadruped Stair Locomotion",
+   "title_ja": "視覚を用いない四足歩行ロボットの階段歩行に向けた微分可能安定化層",
+   "summary_ja": "外界認識を用いないブラインドな四足歩行ロボットの階段昇降向けに、微分可能な構造化安定化フレームワークを提案。固有受容感覚から接触状態の抽象化と短期安定性予測を行い、潜在変数で条件付けられた最適化層を通じて全身制御を適応させることで、物理的に解釈可能な表現を維持しながら未知の階段環境に対する高い走破ロバスト性を実現した。",
+   "summary_en": "This paper presents a differentiable structured stabilization framework for blind quadruped stair climbing using reinforcement learning. By structuring proprioceptive adaptation into contact-state abstraction, short-horizon stability prediction, and a latent-conditioned optimization layer, it maintains physically interpretable representations while achieving high robustness on stairs using proprioception alone.",
+   "authors": [
+    "Yuanzhuo Zhang",
+    "Tan Kai Noel Quah",
+    "Yuanshuo Zhang",
+    "Han Boon Siew",
+    "Li King Ho Holden"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "quadruped",
+    "locomotion",
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40524",
+   "image": "figures/2026-12-25/2612.40524.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 3,
+   "id": "2612.41209",
+   "group": "focus",
+   "title": "AWKN-Mark: A Stage-Level Benchmark for Whole-Body Humanoid Loco-Manipulation with Real-to-Sim Validation",
+   "title_ja": "AWKN-Mark: Real-to-Sim検証を備えたヒューマノイド全身移動操作のステージ別ベンチマーク",
+   "summary_ja": "等身大ヒューマノイドの全身移動操作（loco-manipulation）を段階的に診断評価するシミュレーションベンチマークAWKN-Markを構築。EngineAI T800 Proを対象に18タスク、62ステージ、1,800件の遠隔操作デモを収録し、物理的条件達成による自動ステージ遷移で精密な評価を可能にするとともに実機検証との高い整合性を示した。",
+   "summary_en": "The authors introduce AWKN-Mark, a stage-level diagnostic simulation benchmark for whole-body humanoid loco-manipulation evaluated on the EngineAI T800 Pro. Featuring 18 tasks, 62 scored stages, and 1,800 teleoperated demonstrations, it automatically advances stages based on physical criteria, enabling fine-grained evaluation that correlates well with real-robot performance.",
+   "authors": [
+    "Haoyin Fan",
+    "Yifan Zhang",
+    "Xu Yang",
+    "Zilong Huang",
+    "Xianyu Shu",
+    "Longtao Zeng",
+    "Hao Chen",
+    "Mengjun Chao",
+    "Boren Jiang",
+    "Ke Tang",
+    "Yucheng Zhang",
+    "Shuiqi Cheng",
+    "Jiarong Feng",
+    "Kai Wang",
+    "Zilong Zhang",
+    "Yi Liu",
+    "Jian Yin",
+    "Tianyuan Wei",
+    "Chujie Qin",
+    "Jingbo Gong",
+    "Qibin Hou",
+    "Han Qi",
+    "Shengsheng Qian",
+    "Li Zhang",
+    "Peng Lu",
+    "Chao Yu",
+    "Daquan Zhou",
+    "Liyun Li",
+    "Xuanyi Li"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CV"
+   ],
+   "tags": [
+    "humanoid",
+    "benchmark",
+    "simulation",
+    "teleoperation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41209",
+   "image": "figures/2026-12-25/2612.41209.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 4,
+   "id": "2612.40699",
+   "group": "focus",
+   "title": "LitchiCore: A Task-Oriented Physics Engine for Real-to-Sim-to-Real Robot Learning",
+   "title_ja": "LitchiCore: Real-to-Sim-to-Realロボット学習のためのタスク指向物理エンジン",
+   "summary_ja": "実機とシミュレータを往復するReal-to-Sim-to-Real学習基盤LitchiCoreを提案。タスクごとに必要な物理機構を特定して既存ソルバーを再利用・拡張するタスク指向物理アプローチと、人間のデモや実機センサログに基づくパラメータ同定ループを組み合わせることで、シミュレーション学習方策の実機移行性を高めた。",
+   "summary_en": "This paper presents LitchiCore, a task-oriented physics engine and harness for real-to-sim-to-real robot learning. By identifying task-required physical mechanisms to extend existing solvers and grounding simulations in human demonstrations and sensor logs, it ensures high physical fidelity and seamless transfer of learned policies to real hardware.",
+   "authors": [
+    "Jiankun Zhong",
+    "Kexu Li",
+    "Tianyu Xin",
+    "Wanqi Zhong",
+    "Jiakang Jin",
+    "Fanghao Li",
+    "Chuyang Ye",
+    "Zhuoran Li",
+    "Chenfeng Fu",
+    "Haoxi Ran",
+    "Haozhe Lou",
+    "Jun-Hai Yong",
+    "Bin Wang",
+    "Yiming Li"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation",
+    "sim-to-real"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40699",
+   "image": "figures/2026-12-25/2612.40699.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 5,
+   "id": "2612.40755",
+   "group": "general",
+   "title": "A 28nm Tactile-to-Control Processor Enabling 4.6-ms, 1.4-mJ/Loop Agile Reaction for Scalable Dexterous-Hand Sensing",
+   "title_ja": "スケーラブルなロボットハンド触覚センシング向け4.6ms・1.4mJ/ループの敏捷な応答を実現する28nm触覚制御プロセッサ",
+   "summary_ja": "触覚ベースの器用なハンド制御に向けて、低遅延かつ高エネルギー効率な28nm触覚制御専用プロセッサを開発。形態適応型プルーニングによる1kHz接触監視とQPベースの二次計画法による力制御を統合し、0.9V動作時に4.6msの制御遅延と1ループあたり1.4mJの超低消費電力を達成した。",
+   "summary_en": "This work presents a 28nm tactile-to-control processor for low-latency dexterous hand manipulation supporting vision and taxel-array inputs. Combining morphology-aware pruning for 1kHz contact monitoring and QP-based force control, it achieves a 4.6 ms reaction latency and 1.4 mJ/loop energy consumption at 0.9V, outperforming flagship AI MCUs.",
+   "authors": [
+    "Shuyuan Zhang",
+    "Zizhu Chen",
+    "Tengxun Ye",
+    "Yuan Yin",
+    "Yixuan Li",
+    "Hanqing Lu",
+    "Keyu Guo",
+    "Huazhong Yang",
+    "Yongpan Liu",
+    "Jiancheng Lai",
+    "Hongyang Jia"
+   ],
+   "categories": [
+    "cs.AR",
+    "cs.RO"
+   ],
+   "tags": [
+    "hardware",
+    "control",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40755",
+   "image": "figures/2026-12-25/2612.40755.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 6,
+   "id": "2612.40531",
+   "group": "general",
+   "title": "Constrained Chunking: Online Policy Optimization for Contact-Rich Manipulation via Inference-Time Refinement",
+   "title_ja": "Constrained Chunking: 推論時リファインメントを用いた接触リッチ操作向けオンライン方策最適化",
+   "summary_ja": "接触リッチなロボット操作において、推論時のコスト最適化により安全性を担保するオンライン強化学習Constrained Chunkingを提案。アクションチャンキングによる効率的な時間モデリングと微分可能なコスト制約ソルバーを統合し、過度な接触力によるハードウェア破損を防ぎつつ高いタスク達成率を達成した。",
+   "summary_en": "The authors propose Constrained Chunking, an online RL framework for contact-rich manipulation that decouples reward maximization from inference-time cost-aware action refinement. Combining action chunking with a differentiable cost constraint solver, it prevents hardware-damaging excessive interaction forces while ensuring safe and efficient task completion.",
+   "authors": [
+    "Yuxing Qin",
+    "Shuai Tian",
+    "Yuhui Chen",
+    "Yupeng Zheng",
+    "Mingcai Zhou",
+    "Zhengtao Zhang",
+    "Haoran Li",
+    "Dongbin Zhao"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "manipulation",
+    "reinforcement-learning",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40531",
+   "image": "figures/2026-12-25/2612.40531.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 7,
+   "id": "2612.39884",
+   "group": "general",
+   "title": "SwiftRTC: Accelerating Real-Time Chunking in World Action Models Without Retraining",
+   "title_ja": "SwiftRTC: 再学習不要で世界行動モデルのリアルタイムチャンキングを高速化",
+   "summary_ja": "世界行動モデル（WAM）のリアルタイム推論を再学習なしで加速するフレームワークSwiftRTCを提案。行動非依存コンテキストの特定と注意機構の逆伝播制限、ステップ間パイプライン化により、FP32の完全な出力を保ちつつ推論レイテンシを1.71〜2.40倍高速化し、実機双腕ロボットでのリアルタイム制御を実現した。",
+   "summary_en": "This paper introduces SwiftRTC, a training-free framework that accelerates real-time chunking in world action models (WAMs). By isolating action-independent contexts, restricting attention backpropagation, and overlapping video steps, it achieves 1.71x to 2.40x inference speedups on GPUs with bitwise FP32 agreement, facilitating responsive real-time dual-arm control.",
+   "authors": [
+    "Jiaming Tan",
+    "Guodong Lv",
+    "Yixing Zhang",
+    "Xiangrui Wang",
+    "Daquan Zhou",
+    "Yuchao Yang",
+    "Yuqi Su"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "world-model",
+    "manipulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.39884",
+   "image": "figures/2026-12-25/2612.39884.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 8,
+   "id": "2612.40204",
+   "group": "general",
+   "title": "NeuROAM: A Dataset for Large-Scale, Heterogeneous, Multi-Robot SLAM with Real Communication Measurements",
+   "title_ja": "NeuROAM: 実環境通信測定を伴う大規模異種マルチロボットSLAMデータセット",
+   "summary_ja": "通信制約が存在する大規模環境での協調SLAMベンチマークNeuROAMを構築。5台の異種ロボットを用い、大学キャンパス内の屋内・屋外・エレベータ移動を含む計12.7km、67シーケンスに及ぶセンサデータおよび実環境の通信状態ログを提供し、実用的なマルチロボットSLAMの課題評価を可能にした。",
+   "summary_en": "The authors present NeuROAM, a large-scale collaborative SLAM dataset gathered by five heterogeneous robots across 12.7 km in indoor and outdoor university environments. Capturing real-world intermittent communication alongside comprehensive sensor streams across 67 sequences, it establishes a benchmark for robust multi-robot localization and mapping.",
+   "authors": [
+    "Aniket Gupta",
+    "Zihao Dong",
+    "Ajinkya Bhandare",
+    "Andrew Snowdy",
+    "Carlos Anzola Castellanos",
+    "Abhinav Reddy Kowkuntla",
+    "Alenna Spiro",
+    "Bishoy Galoaa",
+    "Dennis Giaya",
+    "Jasen Levoy",
+    "Jonah Jaffe",
+    "Lillian Miles",
+    "Mia Yim",
+    "Nikolas R. Sanderson",
+    "Parth Mahajan",
+    "Raj Harshit Srirangam",
+    "Rohith Poola",
+    "Srijan Dokania",
+    "Tapan Shashikant Patil",
+    "Xiangyu Bai",
+    "Zhexin Xu",
+    "Sarah Ostadabbas",
+    "Huaizu Jiang",
+    "Michael Everett",
+    "Hanumant Singh",
+    "David M. Rosen",
+    "Alan Papalia"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "dataset",
+    "multi-robot",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40204",
+   "image": "figures/2026-12-25/2612.40204.jpg"
+  },
+  {
+   "date": "2026-12-25",
+   "rank": 9,
+   "id": "2612.39800",
+   "group": "general",
+   "title": "From Parts to Sim: Bottom-Up Autoregressive Generation of Sim-Ready 3D Assets",
+   "title_ja": "From Parts to Sim: シミュレーション対応3Dアセットのボトムアップ自己回帰生成",
+   "summary_ja": "物理シミュレーションに即座に利用可能な可動3Dアセットを自動生成するボトムアップ自己回帰フレームワークを提案。幾何形状の生成と同時にパーツの運動学的階層や自由度、物理特性を統合的にモデル化することで、既存手法で難しかった高精細な外観と破綻のない関節構造の維持を両立した。",
+   "summary_en": "This paper proposes a bottom-up autoregressive framework to generate simulation-ready articulated 3D assets. By jointly modeling fine-grained geometry and kinematic articulation structures, it produces ready-to-simulate objects with compact physical hierarchies, overcoming limitations of prior methods that separated geometry from kinematic modeling.",
+   "authors": [
+    "Xinyu Lian",
+    "Jian Mao",
+    "Wanshui Gan",
+    "Jinghao Yan",
+    "Kaixu Chen",
+    "Manwen Liao",
+    "Weipeng Zhong",
+    "Qiao Yu",
+    "Yunsong Zhou",
+    "Jiafei Cao",
+    "Chunhua Shen",
+    "Guang Chen",
+    "Bo Dai",
+    "Zhaoyang Lyu"
+   ],
+   "categories": [
+    "cs.CV",
+    "cs.GR",
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.39800",
+   "image": "figures/2026-12-25/2612.39800.jpg"
+  },
+  {
    "date": "2026-12-24",
    "rank": 0,
    "id": "2612.39768",
