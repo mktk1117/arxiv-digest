@@ -1,0 +1,128 @@
+{
+ "title_ja": "Constrained Chunking: 推論時リファインメントを用いた接触リッチ操作向けオンライン方策最適化",
+ "tldr_ja": "報酬最大化と接触コストの抑制を切り離し、推論時に微分可能なCost Criticで行動チャンクを修正することで、ハードウェアを壊さずに実機で高速かつ安全にオンライン強化学習を行う手法を提案しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "既存手法と提案手法（CC）の接触挙動の比較です。リスクを無視する強化学習は過剰な接触力で破損リスクを生み、従来のSafe RL（USL）は接触を嫌ってフリーズや接触回避に陥りますが、CCは必要な接触を保ちつつ過度な力を逃がす柔軟な接触（Compliant Contact）を実現しています。",
+  "caption": "Fig. 1: Safety–efficacy trade-off. Existing approaches can produce high-cost Excessive Force or conservative Contact Avoidance . CC combines temporal extension and cost-aware refinement to achieve force-aware Compliant Contact while preserving task progress.",
+  "image": "details/2612.40531/F1.jpg"
+ },
+ "overview_ja": "プラグの挿入や拭き掃除のような「接触リッチ（contact-rich）」なタスクは、ロボットの微小な位置ズレが急激な接触力に直結するため、自律学習が極めて難しい領域です。模倣学習は静的なデータセットの外（OOD）に対応できず、標準的な強化学習（RL）を実機で回すと探索時に大きな衝突力を発生させてアームや対象物を壊しかねません。かといって従来の安全強化学習（Safe RL）を適用すると、接触の非凸で急峻な物理特性に足をとられ、接触そのものを避けて停止（フリーズ）してしまう過度な保守性に悩まされてきました。\n\nそこで著者らは、時間的一貫性をもたせる「アクションチャンキング（Action Chunking）」と、推論時に微分可能なコスト関数で行動を修正する「推論時アクション修正（Inference-Time Refinement）」を組み合わせた「Constrained Chunking（CC）」を考案しました。ポイントは、ポリシーの学習ループに複雑な安全制約を直接埋め込まず、タスク達成（報酬最大化）と接触力抑制（コスト低減）の役割を構造的に切り離した（デカップリングした）点にあります。\n\n実機のFranka Pandaロボットを用い、2ピンプラグ、3ピンプラグ、USB-Aの各挿入タスクとホワイトボード拭きタスクの計4種類で検証を行いました。その結果、CCは制約なしのベースラインと同等の高い成功率を維持しながら、接触力のピークと累積コストの超過を大幅に削減し、既存の最先端手法と比較して約1.5倍の速さで収束することを実証しました。",
+ "contributions_ja": [
+  "報酬最大化と接触コスト抑制を切り離し、時間的一貫性のある行動チャンクを推論時に修正する実機オンライン強化学習フレームワーク「Constrained Chunking（CC）」を提案しました。",
+  "微分可能なCost Criticの勾配を用いて高リスクな行動チャンクを実行直前に修正し、その修正済みデータをリプレイバッファに蓄積することで、ポリシーが安全な挙動を徐々に内部化（internalize）する学習ループを構築しました。",
+  "Franka Panda実機を用いた4つの接触タスクにおいて、不完全な10回のデモから学習を開始し、既存のSafe RLベースラインに比べて約1.5倍高速に収束しつつ過度な接触力を抑制できることを実証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "II Introduction",
+   "heading_ja": "接触タスクにおける「破壊的探索」と「接触拒否フリーズ」の板挟みを解く",
+   "summary_ja": "接触リッチな操作を実機強化学習で解こうとすると、危険な大接触力を伴う探索か、安全制約に縛られて接触を避けて固まる保守性のどちらかに陥ります。本研究はこのジレンマを打破するため、報酬追求とコスト修正を分離し、推論時に行動チャンクを滑らかに補正するアプローチを提案します。",
+   "details_ja": "精密組み立てや嵌合（かんごう）、表面研磨といった接触を伴う作業は、空間を自由に動くタスクと違って不連続で硬い接触ダイナミクスに支配されています。ミリ単位以下のわずかなズレが致命的な反力を生むため、模倣学習（Diffusion Policyなど）でカバーしきれない分布外状態に出会うと容易に破綻してしまいます。\n\n自律的な適応力を求めて強化学習（RL）を実機適用しようとすると、深刻な安全性の問題に直面します。一般的なRLはリスク中立であり、ミリ秒単位で発生する剛体衝突に対して人間の介入操作では反応速度が追いつきません。一方で、ペナルティ関数やラグランジュ乗数法を用いた従来の安全強化学習（Safe RL）を導入すると、極端に保守的な解に縮退し、接触面の手前で高周波振動を起こしたり完全にフリーズ（停止）して接触自体を放棄したりする病的な振る舞いを示します。\n\nこの課題に対し、本論文は「Constrained Chunking（CC）」を提案します。連続した複数ステップの行動を一括生成するアクションチャンキングによってフリーズや振動を防ぎつつ、実行直前に微分可能なCost Criticを用いて危険な行動チャンクを低コストな領域へと押し戻します。ポリシー学習そのものを複雑な非凸制約で縛らないため、探索効率を損なわずに安全な接触を実現できます。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "接触操作の学習と安全強化学習の系譜",
+   "summary_ja": "模倣学習の分布外耐性の低さやSim-to-Realの接触ギャップに対し、実機オンラインRLが有効ですが、安全性とサンプル効率が壁でした。CCは、射影・回復型の安全RLの思想と多段階Q学習（Q-chunking）の利点を巧みに融合させています。",
+   "details_ja": "### 接触リッチな操作の学習\nモデルベース制御が苦手とする非線形な接触現象に対し、デモデータから学ぶ模倣学習（IL）は有力ですが、専門家データの質に依存し、分布外状態への脆弱性が残ります。シミュレーションを用いたSim-to-Real強化学習は実機破損のリスクを回避できるものの、接触ダイナミクスのモデリング誤差（Reality Gap）が大きな障害となります。実機オンラインRLはダイナミクス乖離がない反面、探索時の破損リスクとサンプル効率が極めて深刻でした。\n\n### ロボティクスにおける効率的かつ安全な強化学習\n実機Safe RLの制約処理は、大きく2系統に分かれます。一つはラグランジュ法に代表される軟制約の双対最適化ですが、学習時の振動が起きやすく瞬間的な安全保証が困難です。もう一つは実行直前に行動を射影・修正するリカバリー機構（Recovery RLやUnrolling Safety Layer: USL）です。CCはこの射影・回復の枠組みに属しますが、タスク達成用のReward Criticとコスト評価用のCost Criticを完全に分離している点がユニークです。\n\nまた、模倣学習のACTやDiffusion Policyで実証されたアクションチャンキングをRLに愚直に導入すると、価値推定バイアスが生じます。CCは多段階ホライズンでQ学習を行うQ-chunkingの着想を取り入れ、時間的な探索の一貫性を確保しながら時間ステップをスキップして効率的な価値更新を可能にしています。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "推論時の行動修正と内部化：CCのアルゴリズム",
+   "summary_ja": "CCは制約付きマルコフ決定プロセス（CMDP）を行動チャンク単位に拡張した上で、候補生成・リターン選択・推論時コスト修正の2段階パイプラインを実行します。修正された安全な行動がリプレイバッファに蓄積されることで、ポリシー自身が低コストな接触行動を徐々に内部化します。",
+   "details_ja": "### 問題定式化と概要\n接触タスクをCMDP $(\\mathcal{S}, \\mathcal{A}, \\mathcal{P}, \\mathcal{R}, \\mathcal{C}, \\gamma)$ として定式化します。コスト $c_t$ は手先反力のノルム $\\|\\mathbf{f}_t\\|_2$ です。瞬間的な力の上限値で行動を一律遮断するのではなく、エピソード全体の割引累積コストを指標とします。ホライズン $H$ の行動チャンク $\\mathbf{a}_{t:t+H}$ を扱うため、Sequence-wise CMDPを定義しました。エピソード全体の予測コスト $\\bar{C}_{\\psi}$ は、既に実行された過去の観測コスト $C_t^{\\mathrm{acc}}$ と、Cost Critic $C_\\psi$ が予測する将来の残余コストの和で表されます。許容コスト境界 $\\delta$ は、10本の不完全なデモの累積コストの30パーセンタイル（$q=0.30$）としてタスクごとに設定します。\n\n### 候補生成とリターン最大化の選択\nポリシー $\\pi_\\theta$ は各ステップで $N$ 個の候補チャンクをサンプリングします。まず、学習済みのReward Critic $Q_\\phi$ を用いて最も期待リターンの高い初期チャンク $\\mathbf{a}^*$ を選択します（Best-of-N選択）。この時点では安全制約を考慮せず、タスク達成度を最優先します。\n\n### 推論時のコスト認識型アクション修正\n選択されたチャンクの予測累積コストが許容境界を超える場合（$\\bar{C}_\\psi(s_t, \\mathbf{a}^*) > \\delta$）、Cost Criticのパラメータ $\\psi$ を固定したまま、行動チャンクに対する勾配 $\\nabla_{\\mathbf{a}} \\bar{C}_\\psi = \\gamma^t \\nabla_{\\mathbf{a}} C_\\psi$ を用いて最急降下法で最大 $K$ 反復の更新を行います。Cost Criticは行動チャンク空間で直接定義されているため、出力勾配の次元はチャンクと完全に一致し、複雑な空間変換なしに直接行動を低コスト領域へと引き戻せます。\n\n### 開ループ実行と閉ループ更新による制約の内部化\n修正された行動チャンク $\\mathbf{a}^{\\mathrm{ref}}$ を実機で開ループ実行します。得られた遷移データ（修正後の行動を含む）はリプレイバッファ $\\mathcal{D}$ に蓄積されます。両Criticはバッファからサンプリングした $H$ ステップTD誤差で更新され、ポリシー $\\pi_\\theta$ はConditional Flow Matching（CFM）により更新されます。修正済みの低コスト行動を模倣するようにポリシーが更新されるため、学習が進むにつれて推論時修正に頼らずとも最初から低コストな行動を出力できるようになります（制約の内部化）。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "Constrained Chunking（CC）の全体アーキテクチャです。ポリシーが生成した候補チャンクからReward Criticが最高リターンの行動を選び、それが危険な場合は微分可能なCost Criticの勾配で安全領域へ修正してから実機で実行します。修正された軌道データでポリシーを更新することで、安全な行動が自律的に内部化されます。",
+     "caption": "Fig. 2: Overview of CC. The Online Learning Policy generates candidates, the Reward Critic selects the highest-return chunk, and Cost-Aware Action Refinement uses Cost Critic gradients ( $\\nabla_{\\mathbf{a}}C_{\\psi}$ ) to reduce predicted contact cost. Executed transitions update the policy and critics.",
+     "image": "details/2612.40531/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiment Setup",
+   "heading_ja": "実機Franka Pandaを用いた4つの高難度接触タスク",
+   "summary_ja": "7自由度アームを用い、2ピン/3ピンプラグ挿入、USB-A挿入、ホワイトボード拭きの4タスクで実機検証を行いました。すべてのベースラインに対して同一のマルチモーダル観測（RGB画像＋自己受容感覚＋力トルク推定値）を与え、公平な比較環境を構築しています。",
+   "details_ja": "### システム構成\nFranka Emika Panda（7-DoF）に平行グリッパーと手先RGBカメラを装着して実験を行いました。低レベル制御には1000 Hzで動作するデカルト座標インピーダンスコントローラを採用し、高レベルの学習ポリシーは10 Hzでベース座標系に対する6自由度デルタ姿勢を出力します。観測空間は手先カメラとサイドカメラのRGB画像（$256\\times 256$）、および関節トルクセンサから射影された手先力トルク推定値を含む自己受容感覚データで構成されます。画像特徴量はImageNet事前学習済みのResNet-10で抽出し、MLPで埋め込んだ自己受容感覚データと結合して各ネットワークに入力します。\n\n### 実験プロトコルとタスク\n対象物とターゲットの配置を固定した上で、初期相対姿勢に $\\pm 2\\,\\text{cm}$、$\\pm 10^{\\circ}$ のランダムな摂動を加えるプロトコルで初期姿勢ロバスト性を評価しました。タスクは以下の4つです。\n- 2-prong Plug Insertion（2ピンプラグ挿入）：回転のズレによるかじり（binding）を防ぐ必要があります。\n- 3-prong Plug Insertion（3ピンプラグ挿入）：接地ピンが追加され、より幾何学的クリアランスが厳しくなります。\n- USB-A Insertion（USB挿入）：摩擦の大きい境界面での正確な位置合わせが求められます。\n- Whiteboard Wiping（ホワイトボード拭き）：消し残しを防ぐため約 $9\\,\\text{N}$ の法線力を維持し続ける必要があります（接触奨励のため $5\\,\\text{N}$ 以上で補助報酬付与）。\n\n各タスクともSpaceMouseによる遠隔操作で収集した10本のエピソード（不完全なデータを含む）をバッファに初期投入してオンライン学習を開始します。\n\n### 比較ベースライン\n模倣学習とSafe RLから代表的な5手法を比較対象としました：1) BC（Flow Matchingベース）、2) HG-DAgger（人間の介入ラベルを用いる対話型模倣学習）、3) HIL-SERL（人間の介入を組み込んだ高効率RL）、4) Q-Chunking（行動チャンキングを用いた制約なしRL）、5) USL（推論時に単一行動を修正するSafe RL）。すべての手法に同一の画像・力センサ入力を提供しています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "評価を行った4つの実機タスクと各手法の定性的な振る舞い比較です。BCやHIL-SERLは位置ズレや過剰な押し付け力で失敗し、USLは接触を極端に避けて失敗しますが、CCは適切な接触力を保ちながら正確にタスクを完遂しています。",
+     "caption": "Fig. 3: Experimental setup and qualitative comparison across four tasks. The left column shows 2/3-prong plug assembly, USB-A insertion, and whiteboard wiping. BC and HIL-SERL exhibit excessive force or misalignment, whereas USL avoids contact. CC preserves task success with compliant contact, illustrating its cost-aware safety–efficacy balance.",
+     "image": "details/2612.40531/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Results and Discussion",
+   "heading_ja": "過度な力を逃がしつつ1.5倍高速に収束、制約内部化も確認",
+   "summary_ja": "CCは制約なしRLと同等の高成功率を達成しつつ、ピーク接触力と人間の介入ステップを大幅に低減し、既存手法比で約1.5倍高速に収束しました。また、学習の進行とともに推論時修正の量が減少し、ポリシーが安全な接触を自律的に獲得していく様子が確認されました。",
+   "details_ja": "### (Q1) 学習効率と安全性のトレードオフ\n定性的には、BCやHIL-SERLが過大な接触力やアライメント不良を起こし、USLが接触回避に陥る中、CCは柔軟な接触を維持して成功しました。定量評価（Fig. 4a、Table II）において、CCは制約なしのQ-Chunkingと同等の高い最終成功率（ほぼ100%）を達成しました。さらに、最先端ベースライン群と比較して約1.5倍高速に3回連続成功基準へと収束しています。重要なのは、USLのように極端に低いピーク力（$F_{\\max}$）を示す手法は接触そのものを放棄して成功率が著しく低いのに対し、CCはタスク達成に必要な接触力（例：拭き取り時の約9 N）を維持しながら、危険なスパイク力を選択的に抑え込んでいる点です。\n\n### (Q2) 制約の内部化（Internalization）の検証\nホワイトボード拭きタスクのZ軸行動分布の推移（Fig. 4b）を調べると、学習初期（Step 0）では押し付け強度がアグレッシブなモード（1.0付近）と控えめなモード（0.5付近）に二峰性で分散していました。学習が進むにつれて（Step 5,000）、適切な接触力に対応する単一の鋭いピークへと収束しました。また、修正前後の行動差（$L_1$ ノルム）の推移（Fig. 4c）を見ると、3,000ステップ以降で修正量が大きく減衰しています。これは、外部の修正機構に頼り続けるのではなく、ポリシー自身が安全な行動生成を内在化した証拠です。\n\n### (Q3) 不安定フェーズでの修正機能の挙動\n学習の過渡期（約3,000ステップ付近）でポリシーのドリフトによる介入回数の増加が見られた際、推論時修正量も同期して増大しました。修正機構が一時的なポリシー劣化をしっかり検知して危険な行動を食い止めており、学習の安定化に寄与していることが確認されました。\n\n### (Q4) アブレーション：2段階構造の必然性\nUSB挿入タスクでの切除実験（Table III）では、Best-of-Nによる報酬選択を省くと成功率が100%から20%へと激減しました。単に低コストな領域を目指すだけではタスク達成と無関係な行動に縮退してしまいます。逆にコスト修正を省くと、成功はするもののピーク力が17.4 Nまで跳ね上がりました。タスク推進と力抑制の二者が必要不可欠です。\n\n### (Q5) チャンクサイズ $H$ の影響\nチャンク長 $H$ の感度分析（Table IV）では、$H=1$（単一ステップ）だと行動が近視眼的になり高周波の振動と高い力（10.8 N）を招き、収束が最も遅くなりました。一方、$H=10$ だと滑らかですが再計画の遅延でオーバーシュートが発生します。バランスの取れた $H=5$ が、滑らかさと俊敏な位置合わせを両立し、最も早く（1,959ステップで）基準を達成しました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "学習曲線と挙動の分析です。(a) 各タスクの成功率・介入回数・最大接触力。(b) 拭きタスクにおけるZ軸行動分布の推移（初期の二峰性から適正な単一モードへ収束）。(c) 学習に伴う推論時修正量（Refinement）の減衰と、介入回数・習熟度との相関関係を示しています。",
+     "caption": "Fig. 4: Experimental results and training dynamics. (a) Success rate (top), human intervention steps (middle), and maximum resultant force (bottom) across four tasks. Following real-world online RL protocols, each curve represents one hardware training trial. Force-domain shading denotes the constant-force-equivalent of the demonstration-derived boundary $\\delta$ , a visualization aid rather than an $F_{\\max}$ threshold or binary physical safety boundary. (b) Policy actions shift from stochastic exploration to a stable constraint-compliant mode. (c) Refinement magnitude, intervention frequency, task proficiency, and success rate, aggregated over three trials. …",
+     "image": "details/2612.40531/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "VI Conclusion and Limitation",
+   "heading_ja": "まとめと今後の展望：プラグイン可能な安全層へ",
+   "summary_ja": "CCは行動チャンキングと推論時コスト修正を分離統合することで、接触タスクの実機RLにおける高いサンプル効率と低コスト接触を両立しました。今後は固定境界 $\\delta$ の適応化や、事前学習済みVLAモデルへのプラグイン適用が期待されます。",
+   "details_ja": "本研究は、接触リッチな操作タスクのための実機オンライン強化学習フレームワーク「Constrained Chunking（CC）」を提案しました。報酬最大化とコスト修正を分離し、推論時にCost Criticの勾配で行動チャンクを補正することで、従来のSafe RLの不安定性を排除し、わずか10本の不完全なデモから高効率かつ安全な学習を達成しました。\n\n一方で、著者らはいくつかの限界と発展の方向性も挙げています。\n- **プラグイン安全ラッパーとしての拡張**：推論時修正はチャンクの生成元に依存しないため、行動チャンクを直接出力する近年のVision-Language-Action（VLA）モデルに対する推論時安全機構として転用できる可能性があります。\n- **コスト境界の適応性**：現在はデモから求めた固定のコスト境界 $\\delta$ を用いており、経験的な補正にとどまります。逆強化学習による制約学習や、不確実性を考慮した適応的境界の導入が望まれます。\n- **チャンク長と汎化性**：固定ホライズン $H$ は滑らかさと俊敏性のトレードオフを伴うため適応的チャンキングが有効と考えられます。また、本実験は固定配置に対する初期姿勢のロバスト性検証にとどまっており、未知物体や異なる環境への汎化性能の検証は今後の課題です。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "接触タスクの強化学習では、ポリシー最適化ループの中に安全制約を直接組み込むのではなく、推論時の行動修正（Refinement）として切り離すことで、フリーズや振動などの病的な縮退を回避できる。",
+  "推論時に微分可能なCost Criticの勾配を使って行動を修正し、その修正済み行動でポリシーを学習させると、ポリシー自体が安全制約を自然と内部化（Internalize）する。",
+  "アクションチャンキング（Action Chunking）は模倣学習だけでなく実機強化学習でも極めて有効であり、接触ダイナミクスの時間スケールに合わせたホライズン設定が学習の成否を分ける。"
+ ],
+ "limitations_ja": [
+  "安全性の担保がCost Criticの予測精度とデモ由来の固定閾値（$\\delta$）に依存しており、数学的な厳密な安全保証（ハードセーフティ）を提供するものではない点。",
+  "チャンクサイズ $H$ が固定値であり、タスクの局面に応じた柔軟な切り替えができない点。",
+  "実験検証が同一セットアップ内での初期姿勢摂動（$\\pm 2\\,\\text{cm}, \\pm 10^{\\circ}$）に限られており、未知の物体形状や異なる摩擦係数に対する汎化性能は未検証である点。"
+ ],
+ "keywords": [
+  "Contact-Rich Manipulation",
+  "Safe Reinforcement Learning",
+  "Action Chunking",
+  "Inference-Time Refinement",
+  "Sim-to-Real"
+ ],
+ "id": "2612.40531",
+ "title": "Constrained Chunking: Online Policy Optimization for Contact-Rich Manipulation via Inference-Time Refinement",
+ "authors": [
+  "Yuxing Qin",
+  "Shuai Tian",
+  "Yuhui Chen",
+  "Yupeng Zheng",
+  "Mingcai Zhou",
+  "Zhengtao Zhang",
+  "Haoran Li",
+  "Dongbin Zhao"
+ ],
+ "date": "2026-12-25",
+ "group": "general",
+ "tags": [
+  "manipulation",
+  "reinforcement-learning",
+  "safety"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.40531",
+ "pdf_url": "https://arxiv.org/pdf/2612.40531",
+ "summary_ja": "接触リッチなロボット操作において、推論時のコスト最適化により安全性を担保するオンライン強化学習Constrained Chunkingを提案。アクションチャンキングによる効率的な時間モデリングと微分可能なコスト制約ソルバーを統合し、過度な接触力によるハードウェア破損を防ぎつつ高いタスク達成率を達成した。",
+ "generated": "2026-12-25",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.40531"
+}
