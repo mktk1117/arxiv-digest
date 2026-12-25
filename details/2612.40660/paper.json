@@ -1,0 +1,140 @@
+{
+ "title_ja": "SteerWBC: ヒューマノイドのための高精度かつ操縦可能な全身制御",
+ "tldr_ja": "手先や骨盤など少数のキーポイント軌道を与えるだけで、ミリ単位の精度で追従しながら全身を自然に協調動作させるヒューマノイド向け全身制御ポリシー（SteerWBC）を開発しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "SteerWBCのネットワーク構造と学習フレームワークです。指定されたキーポイント（Target）は高精度に追従し、体幹などの支持部（Guidance）には歩行や姿勢を促す緩やかな誘導を与え、指示のない腕（Released）はバランスを取るための自由なカウンターウェイトとして扱います。",
+  "caption": "Fig. 2: SteerWBC architecture and command-dependent training. Active keypoint slots supply heading-frame target windows and current pose errors to a Target–State Transformer, where masked attention excludes inactive slots and an action head reads 29-DoF actions from the joint-state token. During training, a privileged critic observes the full reference while command-dependent rewards separate per-keypoint precision $r_{\\mathrm{prec}}$ , supporting-body guidance $r_{\\mathrm{coord}}$ , and uncommanded-arm regularization $r_{\\mathrm{inact}}$ .",
+  "image": "details/2612.40660/F2.jpg"
+ },
+ "overview_ja": "ヒューマノイドの操作データ収集は非常にコストがかかりますが、人間の手やハンディグリッパー、他機種のロボットから取得されたデモデータは豊富に存在します。これらをヒューマノイドで再利用する自然な方法は手首などの疎な6次元キーポイント軌道として渡すことですが、従来の全身モーション追従手法では全身への誤差分散やグローバル位置フィードバックの欠如によって数センチ単位のドリフトが生じ、把持などの精密操作に失敗していました。一方で上半身と下半身を分離して制御する手法では、手先の精度は出ても、脚や体幹を連動させて作業域を広げることが困難でした。\n\nそこで著者らは、単一の強化学習ポリシーで多様なキーポイント指定に対応しつつ、ミリ単位の追従精度と全身協調を両立する「SteerWBC」を提案しました。核心となるアイデアは「コマンドに応じて各身体部位の役割を切り替える」ことです。指示されたキーポイントには急峻な高精度報酬を与え、指示のない支持部位には自然な歩行を促す緩やかな誘導を与え、自由な腕は追従を免除してバランス調整に専念させます。さらに、ロボットの向き基準のヘディング座標系で現在位置の誤差を直接入力することでドリフトを大幅に抑え込みました。\n\n検証では、未見の動作軌道（9.8時間分）に対して手首誤差約7 mmを達成し、既存のScaleBFMやAnchor 1を大きく上回る精度を示しました。さらにシミュレータおよび実機のUnitree G1において、手持ちグリッパーの軌道直接再生や、視覚運動ポリシー（GR00T N1.7）の実行レイヤーとして高精度なマニピュレーションを実現できることを実証しました。",
+ "contributions_ja": [
+  "全身のリターゲティングを必要とせず、疎な6次元キーポイント軌道を直接ミリ単位の精度で追従できる統一全身コントローラSteerWBCを提案した点",
+  "指示された部位には精密追従、支持部位には緩やかな動作誘導、指示外の腕にはバランス役を割り当てるコマンド依存型の学習報酬設計を導入した点",
+  "マスク付きアテンションを用いて6つのキーポイントから8通りの指示モードを柔軟に切り替えられる単一のTarget-State Transformerを構築した点",
+  "実機のUnitree G1において、手持ちグリッパーの動作直接再生および閉ループ視覚運動ポリシーによる高精度マニピュレーションを実証した点"
+ ],
+ "sections": [
+  {
+   "heading": "I Introduction",
+   "heading_ja": "なぜヒューマノイドの全身制御に「操縦性」と「ミリ精度」が必要なのか",
+   "summary_ja": "ヒューマノイドのデータ不足を解決するには、人間の手やグリッパーなど他形態のデモを再利用することが有効です。しかし、そこから抽出される疎な手先軌道を精密に再現しつつ全身を破綻なく連動させることは、既存の追従手法では困難でした。",
+   "details_ja": "ヒューマノイドロボットで大規模な操作データを集めるのは大変な労力がかかります。そこで、人間の手や手持ちグリッパー、別ロボットのデモを活用するアプローチが期待されています。こうした異形態のデータから共通して取り出せるのは、手首や骨盤といった「疎な6次元キーポイント軌道」です。しかし、このキーポイント軌道をヒューマノイドで実行するには、2つの大きな壁がありました。\n\n第1に「ミリ単位の精密さ」です。軌道の形状がどれだけ再現できていても、数センチのズレがあるだけで物体の把持は失敗してしまいます。第2に「操縦性（Steerability）」です。手持ちグリッパーのデモなら手首軌道しかありませんが、全身動作なら骨盤や足先も指定されることがあります。入力されるキーポイントの組み合わせが変わっても、柔軟に対応できる単一の制御器が求められます。\n\n既存のコントローラは、この精度と操縦性の両立に苦戦してきました。上半身と下半身を切り離すデカップル手法では全身の協調（しゃがみや踏み込み）ができず、全身追従モデルは誤差が全身に分散して手先の精度が犠牲になったり、グローバルな位置フィードバックがないために累積ドリフトを起こしたりしていました。\n\nそこで本論文が提案するのが「SteerWBC」です。指示された部位を精密に追従させつつ、指示のない部位はバランス維持や協調のために柔軟に動かす「コマンド依存型」の学習を行うことで、高精度な追従と全身協調動作を1つのポリシーで両立させました。",
+   "figures": []
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "先行研究の限界とSteerWBCの立ち位置",
+   "summary_ja": "異形態データの転移、部分目標追従トラッカー、タスク空間制御という3つの系統を整理しています。SteerWBCは全身リターゲティングや複雑な階層計画を挟まず、強化学習による直接追従で高精度と柔軟性を両立した点が新規性です。",
+   "details_ja": "### 異形態データの転移と再利用\n人間の手や手持ちグリッパーのデータを利用する先行研究では、全身の関節角度へのリターゲティングを行ったり、オンラインで全身動作を生成する別のプランナーを介在させたりすることが一般的でした。これに対してSteerWBCは、疎なキーポイント軌道から直接関節トルク（PD目標）を出力できるため、事前の全身リターゲティングが不要になります。\n\n### 部分的な目標を追従する全身トラッカー\nMaskedMimicやHOVER、ScaleBFMなどの手法は、マスクされた目標に対する追従を学習しますが、多くの場合は全身教師モデルの蒸留であったり、指示のない部位に対しても全身のリファレンスを真似させようとします。その結果、手先の誤差許容度が全身に薄まってしまいます。SteerWBCは蒸留ではなく強化学習を直接適用し、指示されたキーポイントだけに急峻な精度報酬を集中させます。\n\n### タスク空間の精度と全身協調\n操作精度を高めるタスク空間コントローラ（Anchor 1やResGACなど）は、追従可能なキーポイントの組み合わせが固定されていたり、手首単体・片手のみといった柔軟な指示に対応できませんでした。SteerWBCは、ロボットの向きを基準としたヘディング座標系での明示的な誤差フィードバックを取り入れ、単手・両手・骨盤追従など柔軟なモード変更を可能にしています。",
+   "figures": []
+  },
+  {
+   "heading": "III Method",
+   "heading_ja": "コマンドに応じた役割分担とヘディング座標系フィードバックの仕組み",
+   "summary_ja": "骨盤・頭・両手首・両足首の6つのキーポイントから8通りのモードを構成し、マスク付きTransformerで処理します。指示部位（Target）、支持部位（Guidance）、自由部位（Released）の3つの役割に分けた報酬設計と、ヘディング座標系による明示的な誤差入力が精度を支えています。",
+   "details_ja": "### III-A 操縦可能なキーポイントインターフェース\nSteerWBCは、骨盤（P）、頭頂部（H）、左右の手首（L, R）、左右の足首（LA, RA）の計6つのキーポイントを扱います。これらを6ビットのバイナリマスクで指定し、骨盤のみ、片手・両手（骨盤あり/なし）、6点全指定など8通りのコマンドモードを切り替えます。各キーポイントには、速度情報のための過去-0.16秒から先行動作のための未来+0.64秒までの軌道ウィンドウが50 Hzで与えられます。\n\n### III-B コマンド依存型の精度監視（報酬設計）\n追従報酬には広域用（$\\sigma_{\\mathrm{c}}=0.30$ m）と微細用（$\\sigma_{\\mathrm{f}}=0.04$ m）の2つの指数カーネルを併用します。これにより、初期学習時の大まかな誘導と、1〜5 cm範囲での急峻な勾配による高精度化を両立しています。\n身体の各部位には3つの役割が割り振られます。\n- **Target（指示部位）**: 高精度な位置・姿勢・速度追従を課します。\n- **Guidance（支持部位）**: 骨盤が非指示の場合でも、自然なステップや踏ん張りを促すための緩やかな追従報酬を与えます。\n- **Released（非指示の腕）**: リファレンス追従や早期終了条件を免除し、全身のバランスを取るためのカウンターウェイトとして自由に動かします。\n\n### III-C ポリシーの表現形式（ヘディング座標系）\nワールド座標系のままでは絶対位置に依存し、骨盤基準の座標系では胴体のピッチやロールが目標位置に混入してしまいます。そこで、骨盤の水平位置とヨー回転（$R_{\\mathrm{yaw}}$）のみを取り出した「ヘディング座標系」を定義し、目標軌道と現在の位置姿勢誤差（$\\delta p_k, \\delta R_k$）をこの座標系に変換して入力します。明示的な誤差をネットワークに入力することが、累積ドリフトの抑制に決定的な役割を果たします。モデルは3層のマスク付きTarget–State Transformerを採用し、無効化されたスロットをマスクして干渉を防ぎます。\n\n### III-D 学習データと最適化\n高速走行やアクロバットを除外し、日常的な移動・操作（ロコマニピュレーション）に特化した90.9時間の物理検証済みデータセットを作成しました。物理シミュレータ上でリプレイして足の埋まり込みや転倒を除去したモーション（80%）と、シミュレーションによる全方位歩行データ（20%）を混合して学習させています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "SteerWBCのネットワーク構造と学習の全体像です。6つのキーポイントスロットから指示されたものだけをマスク付きアテンションで処理し、関節状態トークンから29自由度の動作指令を出力します。",
+     "caption": "Fig. 2: SteerWBC architecture and command-dependent training. Active keypoint slots supply heading-frame target windows and current pose errors to a Target–State Transformer, where masked attention excludes inactive slots and an action head reads 29-DoF actions from the joint-state token. During training, a privileged critic observes the full reference while command-dependent rewards separate per-keypoint precision $r_{\\mathrm{prec}}$ , supporting-body guidance $r_{\\mathrm{coord}}$ , and uncommanded-arm regularization $r_{\\mathrm{inact}}$ .",
+     "image": "details/2612.40660/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "物理検証による学習データセットの構築パイプラインです。キネマティクス変換で生じた足の接地埋まり（平均約2.5 cm）や不安定な動作をシミュレータ内で事前に排除し、高品質なデータのみを残しています。",
+     "caption": "Fig. 3: Physical rollout pipeline for the curated loco-manipulation corpus. We replay retargeted reference motions in mjlab to correct foot penetration and discard rollouts with falls or severe penetration. The resulting mocap and simulated locomotion are sampled at an $80{:}20$ ratio during training.",
+     "image": "details/2612.40660/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "7 mmの手先精度と異形態デモの直接再生能力",
+   "summary_ja": "未見のテスト動作1,383件において、手首位置誤差約7 mmという驚異的な追従精度を達成しました。全身協調により手先作業域を63%拡大できること、人間や他ロボットの手先軌道をそのまま再生できること、実機Unitree G1での高精度な閉ループ操作が可能であることを示しました。",
+   "details_ja": "### 指示モード別の追従精度と作業域（Q1, Q2）\n1,383件（約9.8時間）の未見動作を用いた評価において、SteerWBCは片手のみから6点全身追従までの全モードで、手首誤差7.0〜7.2 mmを維持しました。これは先行手法のScaleBFM-XLに比べて約85%の誤差削減であり、最新のAnchor 1（グローバルモード）に対しても約3分の1の誤差です。また、右腕のみを指示して足を固定した実験では、脚や体幹が協調して沈み込むことで、腕単体の可動域（0.77 m）に対して鉛直方向の作業域が1.25 mへと63%拡大することを確認しました。\n\n### 異形態デモの再利用性（Q3）\n人間の手データ（EgoDex）、手持ちグリッパー（HiFi-UMI-2K）、大型ヒューマノイド（H1-2）の手首軌道を、空間リサイズや時間伸縮なしで直接G1に与えて追従させました。SteerWBCは99.94%以上の追従成功率を記録し、手首誤差を10 mm前後に抑えました。さらにSIMPLEベンチマーク（4タスク358件）の再生では、ScaleBFMの2倍となる88.8%のタスク完了率を達成しました。\n\n### 閉ループ視覚運動ポリシーとの連携（Q4）\nシミュレータ（Isaac Sim）内で視覚運動ポリシーGR00T N1.7を実行する際の下位制御器として検証しました。ピック＆プレースや引き出し開けなどの3タスクにおいて、SteerWBCは平均成功率86.7%を達成し、最強のベースライン（Anchor 1の56.0%）を30.7ポイント引き離しました。同じ上位ポリシーを使っていても、下位コントローラの精度差が決定的であることが分かります。\n\n### 実機Unitree G1での展開とアブレーション（Q4, Q5）\n実機G1に手持ちUMIグリッパーを取り付け、ペン立てへの挿入やブロック積みを実施しました。オープンループ再生で53/60回、閉ループ実行で41/60回の成功を収めました。アブレーション解析の結果、ヘディング座標系による明示的な誤差フィードバックを抜くと手首誤差が61%悪化し、微細スケール報酬を抜くと骨盤位置誤差が倍増することが判明しました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "右腕手首のみを指示したときの作業域拡大の様子です。足を接地した状態でも体幹や脚が連動して屈伸することで、腕単体（点線）と比べて上下のリーチが63%広がっています。",
+     "caption": "Fig. 4: Emergent whole-body reachability under wrist-only commands. Side view of reachable right-wrist targets from nominal standing with feet planted (blue) compared with the fixed-base 7-DoF arm-only envelope (dashed), expanding vertical reach by 63%.",
+     "image": "details/2612.40660/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "異形態デモ（人間の手、手持ちグリッパー、他社ロボット）からの手首軌道追従の比較です。SteerWBC（最下段）は目標のオレンジ色の手先軌道にぴったり沿って追従できています。",
+     "caption": "Fig. 5: Wrist tracking and task replay across demonstration sources. (a)–(c) ScaleBFM-M and SteerWBC track wrist trajectories from EgoDex human hands, HiFi-UMI-2K grippers, and a Unitree H1-2 using only wrist commands (Table IV ). Translucent orange hands indicate target poses. (d)–(e) Three-frame overlays compare SONIC v1.1, ScaleBFM-M, and SteerWBC on a held-out walking sequence (Table III ) and the SIMPLE PickBetweenTables task (Table V ). In these examples, SteerWBC reaches the floor marker and carries the object over the basket.",
+     "image": "details/2612.40660/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "Isaac Sim環境で視覚基盤モデルGR00T N1.7と組み合わせた閉ループ操作の様子です。ピック＆プレース、ブロック積み、引き出し開けの各タスクを滑らかに実行しています。",
+     "caption": "Fig. 6: Closed-loop manipulation in Isaac Sim. SteerWBC executes commands from GR00T N1.7. Each sequence shows three stages of a rollout for (a) pick and place, (b) block stacking, and (c) drawer opening (Table VI ).",
+     "image": "details/2612.40660/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "実機Unitree G1での検証風景です。手持ちUMIで収集したデモから学習したポリシーにより、ペン挿入などの精密作業を成功させ、歩行しながらの文字書き（ライトペインティング）なども破綻なくこなしています。",
+     "caption": "Fig. 7: Real-world evaluation on a Unitree G1. (a)–(c) Closed-loop GR00T N1.7 execution of three tasks learned from hand-held UMI demonstrations (top-right insets). Blue curves show end-effector trajectories (Table VII ). (d) The robot follows a 7.7 m figure-eight path back to the blue floor marker. (e)–(h) The same controller traces light patterns while walking, moving both wrists, and squatting.",
+     "image": "details/2612.40660/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "SteerWBCは、ミリ単位の追従精度と高い操縦性を備えたヒューマノイド全身制御コントローラです。異形態のデータ資産をそのまま活用し、閉ループ操作まで支える基盤的な実行レイヤーとして機能することを示しました。",
+   "details_ja": "本論文では、疎な6次元キーポイント軌道を精密かつ柔軟に追従できるヒューマノイド向け全身制御ポリシー「SteerWBC」を提案しました。コマンドに応じた役割分担に基づく報酬設計と、ヘディング座標系での明示的な誤差フィードバックを取り入れたマスク付きTransformer構造により、単一ポリシーでありながら8つのコマンドモードでミリ単位の追従精度を達成しました。\n\nこれにより、人間や他ロボットで収集された多様なデモデータを事前の全身リターゲティングなしで直接ヒューマノイドで再生できるようになり、さらに上位の視覚運動ポリシーを安定して支える実行層としても機能することが確認されました。今後の汎用ヒューマノイド操作に向けた強固な基盤となる技術です。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「全身追従」から脱却し、指示された点だけを急峻なカーネルで精密追従させ、支持部位は緩く誘導し、指示外の腕はバランス役に任せる役割分担が極めて有効である",
+  "ワールド座標系でも骨盤完全追従座標系でもなく、ヨー回転のみを抽出した「ヘディング座標系」での明示的な位置姿勢誤差入力がドリフト抑制の鍵を握る",
+  "アクロバットや高速走行などの不要な動作を排除し、物理シミュレーションで接地の埋まり込みを取り除いた高品質なデータ選定が高精度制御の土台となる"
+ ],
+ "limitations_ja": [
+  "物理的な接触や大きな外力（重い扉を引く、大きな負荷を押すなど）が加わった際の全身の接触力制御やコンプライアンスについては詳しく検証されていない",
+  "人間の手先がG1の身体的な可動範囲（リーチ）を物理的に超えているデモ軌道の場合には、当然ながら追従誤差が大きくなる",
+  "実機での評価において、骨盤や手先位置の把握に高精度な外部モーションキャプチャ環境（またはそれに準ずるローカリゼーション）を前提としている点"
+ ],
+ "keywords": [
+  "Humanoid Whole-Body Control",
+  "Reinforcement Learning",
+  "Loco-Manipulation",
+  "Cross-Embodiment Transfer",
+  "Masked Transformer"
+ ],
+ "id": "2612.40660",
+ "title": "SteerWBC: Precise and Steerable Whole-Body Control for Humanoids",
+ "authors": [
+  "Jingze Zhang",
+  "Ziyu Meng",
+  "Dianyi Yang",
+  "Min Yang",
+  "Haoyu Shao",
+  "Xianhao Wang",
+  "Zimeng Yuan",
+  "Song-Chun Zhu",
+  "Baoxiong Jia",
+  "Siyuan Huang"
+ ],
+ "date": "2026-12-25",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "control",
+  "locomotion"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.40660",
+ "pdf_url": "https://arxiv.org/pdf/2612.40660",
+ "summary_ja": "ヒューマノイドが全身の協調を保ちながら高精度な手先作業を行うための全身制御器SteerWBCを提案。スパースな6次元キーポイント軌道追従を単一のマスクドTransformerで直接学習することで、従来の追従器で課題だった数センチ単位のドリフトを解消し、ミリメートル単位の高精度制御と協調した全身支持動作を両立した。",
+ "generated": "2026-12-25",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.40660"
+}
