@@ -1,0 +1,137 @@
+{
+ "title_ja": "MWM: ロボット制御のための運動世界モデル",
+ "tldr_ja": "事前学習済みの動画生成モデルを使い、RGB画像から将来のRGB・高密度ピクセルモーション・相対深度をタイル状に並べて1つのバックボーンで同時予測し、その内部特徴から直接ロボットの行動を予測する枠組みを提案しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "提案手法MWMsと従来手法の比較です。(a) 見た目（RGB）だけを予測する従来モデル、(b) モダリティごとに専用ブランチを増設するRynnWorld-4Dに対し、(c) MWMsは複数視点とRGB・動き・深度を1枚のグリッド画像に並べる「View Tiling」を採用し、単一の共有バックボーンで効率よくマルチモーダル予測を実現します。",
+  "caption": "Figure 1 : Conceptual comparison: MWMs predict RGB, motion, and depth with one shared backbone. (a) RGB world models predict appearance only. (b) RynnWorld-4D [ 62 ] adds modality-specific branches and cross attention between modality branches. (c) MWMs use view tiling to combine camera views and modality images in one image grid. One pretrained video DiT with LoRA jointly predicts future RGB, dense pixel motion, and relative depth with RGB-only visual conditioning, without extra modality branches or cross attention between them.",
+  "image": "details/2612.41448/F1.jpg"
+ },
+ "overview_ja": "ロボットの視覚ワールドモデル（Visual World Models）は、現在の観測から未来の映像を想像することで行動学習や計画を助ける強力な技術です。しかし、RGB画像だけを予測対象にすると、物体の幾何学的な位置関係や細かな動きの変化を捉えきれないという課題がありました。一方、深度やオプティカルフロー（ピクセルの移動量）を予測しようとすると、従来はモダリティごとに個別のネットワークや交差注意機構（クロスアテンション）を追加していたため、モデルパラメータが肥大化し、膨大な追加データが必要になっていました。\n\nそこで著者らは、事前学習済みの動画拡散モデル（Wan2.2-TI2V-5B）の構造を一切変えずに、カメラ視点と「RGB・動き・相対深度」を1枚のグリッド状に並べて1本の動画として扱う「View Tiling」を着想しました。入力は現在のRGB画像のみですが、LoRAによる微調整を通じて「Motion Dreamer」が未来の3つのモダリティを同時に予測します。そして方策の学習には、未来の映像をわざわざデコードして生成するのではなく、モデルの最終層から1回のフォワードパスで取り出した特徴量を小型のTransformer（Action Expert）に渡し、ロボットの行動チャンク（連続した行動列）を直接予測させました。\n\nシミュレータ環境（CALVIN）と実機ロボット（xArm7による果物整列・箱詰め、Galaxea A1Xによる両腕での鍋移動）で検証したところ、RGBのみを予測する従来モデルを大きく上回るタスク成功率を達成しました。さらに、動きや深度を同時に予測させる学習自体が、副産物としてRGB予測の画質や時間的一貫性をも向上させるという興味深い知見も得られています。",
+ "contributions_ja": [
+  "視点とモダリティ（RGB・高密度ピクセルモーション・相対深度）を1枚のグリッドに並べる「View Tiling」により、追加の専用ブランチなしに単一の動画拡散モデルでマルチモーダルな未来予測を実現した点",
+  "推論時に未来動画を生成せず、Motion Dreamerの内部特徴量からAction Expertが1回のフォワードパスで行動チャンクを直接出力する軽量で高速な制御設計を示した点",
+  "動きと深度の予測タスクを同時に課すことで、方策の性能向上だけでなく、RGB未来予測自体の画質や長期予測精度も向上することを示した点"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "RGBだけでは足りない：動きと幾何学を1つのモデルで予測する",
+   "summary_ja": "動画事前学習モデルをロボット方策に転用する際、RGBだけの予測ではシーンの変化や物理的な幾何情報が不足しがちです。本論文では、モデル構造を複雑化させずに、単一のバックボーンでRGB・動き・深度を同時に予測・利用するMWMsを提案しています。",
+   "details_ja": "近年、大規模な動画データで事前学習された拡散モデルをロボットの行動学習（Vision-Language-Actionモデルなど）に応用する研究が盛んです。動画モデルが持つ物理現象や時間変化の事前知識を制御に活かせるからです。\n\nしかし、RGBの外見だけを予測対象にすると、どこがどう動いたのかという「動き情報」や、物体の前後関係を示す「幾何情報」を直接捉えることが難しくなります。先行研究のRynnWorld-4Dなどでは、RGBとは別にオプティカルフローや深度を予測する専用のブランチを設け、それらの間をクロスアテンションで繋ぐ手法が取られていました。しかしこれではパラメータ数が約9.82Bも増加し、学習に膨大なデータ（数億フレーム）が必要になるという大きな弱点がありました。\n\nここがポイントなのですが、MWMsでは事前学習済みモデルのアーキテクチャに一切手を加えません。複数カメラの視点と、RGB・動き・深度の3つのモダリティを1つの画像タイル（View Tiling）としてグリッド状に敷き詰め、通常の動画として処理させます。これにより、追加パラメータを最小限（LoRAのみ）に抑えつつ、データ効率の良いマルチモーダル適応を可能にしました。\n\nベンチマークCALVIN ABC $\\rightarrow$ Dでは、CALVINのデータのみを用いた学習で5タスク中4.743という極めて高い平均完了系列長を達成し、実機ロボットでもRGBのみのワールドモデルを大きく凌駕することを示しています。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related works",
+   "heading_ja": "未来予測とロボット制御の融合：先行手法との決定的な違い",
+   "summary_ja": "視覚予測を制御に利用する研究や、オプティカルフローなど明示的な空間・時間表現を組み込む研究の流れを整理しています。MWMsは、RGBのみの観測入力から単一パスで内部特徴量を抽出し、余計な推論コストをかけずに行動を導く点で独自性を持っています。",
+   "details_ja": "### 2.1 視覚未来予測によるロボット制御\n未来の画像を予測するワールドモデルをロボットに使う試みは、予測画像をゴールとする手法（UniPiやSuSIE）や、予測表現を行動学習の補助にする手法（GR-1やVPP）などがあります。さらに最近では、動画予測と行動予測を1つのモデルで行うWorld-Action Models（WAM）も登場しています。本研究のMWMsも予測モデルの内部特徴を行動生成に使いますが、後述するマルチモーダルな目標設計とLoRAの共同微調整によって、既存のWAM構造とも直交して組み込める汎用的な訓練枠組みとなっています。\n\n### 2.2 ロボット制御のための空間・時間表現\n制御精度を高めるため、点追跡（Point Tracking）や密なピクセルモーション（オプティカルフロー）を予測する研究（DAWNやLangToMoなど）が増えています。しかし、これらは1視点の動き予測にとどまっていたり、推論時にも拡散モデルのノイズ除去を反復してフロー画像を生成する必要があったりと、計算コストが課題でした。またRynnWorld-4Dのようにブランチを分ける手法はモデルが巨大化します。MWMsは観測としてはRGBのみを受け取り、単一のバックボーンで画像生成を行わずに1回のフォワードパスで行動を決める点が異なります。\n\n### 2.3 マルチモーダル予測ワールドモデル\nRGBに加えて深度や触覚などを扱うモデルもありますが、それらの多くは推論時にも深度カメラや触覚センサの入力を要求します。対照的にMWMsは、学習時には動きや相対深度を予測目標（教師信号）としてフル活用しますが、推論時にロボットが見るのは通常のRGB画像とロボット自身の関節情報（プロプリオセプション）だけです。センサ構成を変えずに賢い表現を獲得できるのが強みです。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "MWMsの仕組み：タイル状配置と2段階の学習プロセス",
+   "summary_ja": "カメラ視点とモダリティを1枚にまとめる「View Tiling」と、動画拡散モデルから行動を直接出力する「Action Expert」の構成を解説します。学習は、マルチモーダル動画予測の事前適応（Stage 1）と、行動模倣を交えた共同学習（Stage 2）の2段階で進めます。",
+   "details_ja": "### 3.1 問題設定\n言語指示 $\\ell$ と現在の観測 $o_t$（RGB画像 $v_t$ とロボット状態 $s_t$）から、連続する $H$ ステップの行動列（行動チャンク $\\mathbf{a}_t$）を予測する模倣学習（Behavior Cloning）を解きます。\n\n### 3.2 全体像\n核となるのは、Wan2.2-TI2V-5Bをベースにした「Motion Dreamer」と、行動を出力するTransformer「Action Expert」の2つです（図 F2）。\n\n### 3.3 Motion Dreamer：View Tilingによるマルチモーダル予測\n予測ターゲットとして、RGB画像に加えてRAFTで抽出したオプティカルフロー（HSV色空間で方向と大きさをRGB画像化）と、Video Depth Anythingで推定した相対深度を用意します。これらはすべて3チャンネルの画像として扱えます。\nここで登場するのが「View Tiling」です。例えば外付けカメラと手先カメラの2視点がある場合、縦2行×横3列（RGB、動き、深度）のグリッド状に並べた1枚の合成画像を作ります。入力となる現在時刻のフレームではRGBタイルのみに画像を配置し、動きと深度のタイルは黒（ゼロパディング）にしておきます。これにより、単一のVAEとDiffusion Transformer（DiT）をそのまま流用して、複数視点と複数モダリティの時系列変化を同時に処理できます。\n\n### 3.4 Action Expert：内部特徴からダイレクトに行動を予測\n推論時に未来の動画を何ステップもかけてノイズ除去・デコードするのは非常に時間がかかります。そこでVPPと同様に、DiTの最終ブロック（block 29）から1回のフォワードパスで取り出した内部特徴量 $\\mathbf{F}_t$ を利用します。Action Expertは小型の6層Transformerで、言語トークン、DiT特徴量、ロボット状態トークン、そして学習可能な $H$ 個の行動クエリを結合して入力します。行動出力はL1回帰や拡散ではなく、256個の均等なビンに離散化してクロスエントロピー損失で分類予測します。この離散化アプローチが最も高い性能を示しました。\n\n### 3.5 2段階の訓練\n- Stage 1（マルチモーダル動画適応）：DiTにLoRA（低ランク適応）を導入し、タイル化されたクリップの潜在空間フローマッチングによって、RGB・動き・深度の同時予測を学習させます。\n- Stage 2（共同方策学習）：Stage 1で得たLoRAパラメータ $\\phi$ を固定せず、Action Expertのパラメータ $\\theta$ と一緒に行動のクロスエントロピー損失で微調整（End-to-End）します。この追加の共同学習が性能を大きく引き上げます。\n\n### 3.6 MWMs-Plus：さらなる強化策\nさらに性能を伸ばすため、微小な画像シフトを施した2つの観測間で予測確率分布のKLダイバージェンスを最小化する一貫性損失（Consistency Loss）や、プロプリオセプションのフーリエ特徴量埋め込みなどを導入した「MWMs-Plus」も提案しています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "MWMsの全体パイプラインです。Stage 1でView Tilingされた未来のRGB・動き・深度を予測するようにLoRA（$\\phi$）を訓練し、Stage 2ではLoRAを維持したままAction Expert（$\\theta$）とともに行動模倣損失で共同微調整します。推論時は単一パスの特徴量だけを取り出して瞬時に行動を出力します。",
+     "caption": "Figure 2 : Overview of MWMs. Stage 1 trains the Motion Dreamer’s LoRA $\\phi$ for joint RGB, dense pixel motion, and relative-depth prediction. Stage 2 jointly trains $\\phi$ and the Action Expert parameters $\\theta$ using a cross-entropy loss on demonstrated action bins. The Action Expert predicts action chunks from single-pass DiT features, language, and robot state. The DROID [ 23 ] panel shows recorded future RGB with motion and relative-depth targets derived from the recorded clip. Solid arrows show forward computation, and dotted arrows show gradient flow during training. Badges mark the stages in which each component is trainable, and locks mark frozen weights.",
+     "image": "details/2612.41448/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "驚異的な性能：シミュレーションから実機両腕マニピュレーションまで",
+   "summary_ja": "CALVINベンチマークで平均系列長4.743（満点5.0）を記録し、アブレーションにより動きと深度の同時予測の優位性を証明しました。実機実験（果物の箱詰め・整列、両腕での鍋移動）でもRGB単体のワールドモデルを圧倒し、事前学習済みVLAベースラインをも上回る結果を示しました。",
+   "details_ja": "### 4.1 CALVINベンチマークでの評価\nCALVIN ABC $\\rightarrow$ D（環境A, B, Cで学習し、未知の環境Dで5連続タスクを評価）で検証を行いました。\nベースラインを大きく引き離し、MWMsは4.625、MWMs-Plusは4.743という極めて高い平均連続達成長（全1,000チェーン評価）を記録しました（表 1）。追加のロボット外部データなしでこのスコアに達しています。\n\nアブレーション実験（表 2）では以下の重要な事実が判明しました：\n- 予測ターゲットの効果：RGB単体（4.195）に対し、「RGB＋動き＋深度」のMWMs（4.542）は大幅に向上しました。動きや深度が物理的相互作用の良い手掛かりになっていることを意味します。\n- ブランチ増設との比較：RynnWorld-4Dのように別ブランチを作ってクロスアテンションで繋ぐ構成（Dual branch）を試したところ、MWMsの共有バックボーン方式の方が性能も高く、パラメータ効率も優れていました。\n- 共同学習の必要性：Stage 2でLoRAを固定してヘッドだけを学習させる（Head only）と性能が著しく落ち、行動損失でバックボーンLoRAも一緒に更新し続けることが極めて重要だと分かりました。\n- 行動デコーダ：Action DiffusionやL1回帰よりも、離散分類（256ビン）が最も安定して高い成功率を出しました（表 3）。\n\nまたRTX 5090での推論速度は、テキスト埋め込みをキャッシュした場合、実行行動あたりわずか8.1 msであり、リアルタイム制御に十分な速度を達成しています。\n\n### 4.2 実機ロボット実験\n2種類のロボット、3つのタスクで検証しました（図 F5, F6）：\n1. 果物の箱詰め（xArm7 単腕）：5種類の果物玩具を順番にカゴへ入れるタスク。RGBワールドモデルが合計17個（全50個中）しか詰められず全達成が0回だったのに対し、MWMsは33個を詰め、4回のエピソードで全5個の完遂に成功しました（表 6）。\n2. 果物の整列（xArm7 単腕）：散らばった果物を12 cm間隔の直線上に並べるタスク。配置誤差2 cm以内の個数でMWMsは32/50を記録し、大規模データで事前学習された$\\pi_{0.5}$（29/50）やRGBモデル（14/50）を上回りました（表 7）。\n3. 両腕による鍋のコンロ移動（Galaxea A1X 双腕）：細いワイヤーの取っ手を両腕で掴んで持ち上げ、コンロの上に置く高精度タスク。RGBワールドモデルが成功率0/10、$\\pi_{0.5}$が1/10と苦戦する中、MWMsは3/10の成功を収めました（表 8）。\n\n### 4.3 予測精度の副次的向上\n驚くべきことに、動きと深度を同時に予測させることで、RGB画像自体の予測品質（DreamSim指標）も向上しました（図 8）。4ステップのノイズ除去を行ったMWMsのRGB画像が、16ステップかけたRGB単体予測モデルの画質を上回る結果となっています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "CALVINでのブロック回転タスク中の予測結果です。左端のRGB観測（動きと深度は黒）から、Motion Dreamerが未来のRGB・動き・相対深度を見事に想像している様子が分かります。手先の移動方向やブロックの姿勢変化が明示的に捉えられています。",
+     "caption": "Figure 3 : Motion Dreamer predictions during block rotation on CALVIN. Left: the current RGB conditioning frame, with black motion and depth tiles. Top right: stage 1 predictions of RGB, dense pixel motion, and relative depth at five future steps. Middle right: directions recovered from the predicted motion tiles, shown on faded predicted RGB with arrow lengths normalized per tile. Bottom right: actual static and gripper RGB observations after the same numbers of executed actions. Predictions are decoded with sixteen denoising steps for visualization; the policy uses single-pass DiT features and decodes no video. More examples appear in Fig. S5 .",
+     "image": "details/2612.41448/F3.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "実機実験に使用した2台のロボットです。左は果物の箱詰め・整列タスクを行った7自由度の単腕ロボットxArm7、右は鍋をコンロへ運ぶ高精度タスクを行ったGalaxea A1X双腕ロボットです。",
+     "caption": "Figure 5 : Real-world robots. Left: single-arm xArm7 with a static and a wrist camera, used for fruit packing and alignment. Right: bimanual Galaxea A1X with a static camera and two wrist cameras, used to move a pot onto the left stove burner.",
+     "image": "details/2612.41448/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "実機タスクのカメラ視点と実行結果です。上段はxArm7による果物整列タスク（固定カメラと手先カメラの視点、初期配置、MWMsによる整列完了状態）、下段はGalaxea A1Xによる両腕での鍋移動タスクの様子を示しています。",
+     "caption": "Figure 6 : Camera views and rollout snapshots. Top row (xArm7 fruit alignment): (a) static RealSense D435 view and (b) wrist RealSense D405 view during grasping, with static views of (c) a randomized initial layout and (d) the aligned final layout produced by MWMs (mean error 0.90 cm). Bottom row (Galaxea A1X pot on stove): (e) left wrist D405, (f) static ZED 2, and (g) right wrist D405 views during bimanual grasping and transfer, with (h) the final placement on the left burner produced by MWMs (error 1.72 cm).",
+     "image": "details/2612.41448/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "実機制御中のMotion Dreamerの予測結果です。(a) xArm7がリンゴを掴みにいく際のアームの移動、(b) A1Xが3台のカメラで両腕協調して鍋を運ぶ様子が、RGB・動き・深度の全タイルで綺麗に先読みされていることが確認できます。",
+     "caption": "Figure 7 : Motion Dreamer predictions during real-world rollouts. (a) xArm7 fruit alignment with a $2\\times 3$ image grid (static and wrist rows; RGB, dense pixel motion, and relative depth columns). (b) Galaxea A1X pot on stove with a $3\\times 3$ image grid (RGB, dense pixel motion, and relative depth rows; left-wrist, static, and right-wrist columns). Left: the current RGB conditioning frame, with black motion and depth tiles. Top right: stage 1 predictions at five future steps; brighter depth denotes closer. Middle right: directions recovered from the predicted motion tiles, shown on faded predicted RGB. Bottom right: recorded RGB views after the same numbers of executed actions. …",
+     "image": "details/2612.41448/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：動画生成の事前知識をフル活用する新しいロボット制御",
+   "summary_ja": "MWMsは、単一の動画拡散モデルを拡張することなく、タイル状の配置によってRGB・動き・幾何情報を同時に予測し、ロボットの制御性能を大幅に向上させました。今後のマルチモーダル・ワールドモデル研究における強力な基盤となります。",
+   "details_ja": "本研究では、事前学習済みの動画拡散モデルをロボット制御に適応させる新しい枠組み「Motion World Models（MWMs）」を提案しました。\n\n複数のカメラ視点と、RGB・ピクセルモーション・相対深度という異なるモダリティを「View Tiling」によって1枚の画像グリッドにまとめることで、モデル構造を一切肥大化させることなく、単一の共有バックボーンでマルチモーダルな未来予測を可能にしました。そして、推論時には動画生成をスキップして内部特徴量から直接アクションを出力することで、高速な実機動作を実現しています。\n\n実験では、RGB単独のワールドモデルに比べて方策の成功率が劇的に向上すること、さらに動きや深度を同時に学習させることがRGB動画自体の予測精度向上にも寄与することが実証されました。動画生成AIの事前知識をロボットの「運動の理解」へと昇華させる、非常にスマートで実用的なアプローチです。",
+   "figures": []
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "実装と実機実験の舞台裏：プロンプト設計から推論速度の秘密まで",
+   "summary_ja": "CALVINおよび実機実験の詳細なパラメータ設定、データ収集手順、潜在変数の扱い方について補足します。特に推論時の潜在ノイズ固定やEMAの活用など、安定した方策学習のための細かな工夫が明かされています。",
+   "details_ja": "### 実機データ収集とセットアップ詳細\nxArm7の実験では、SAM 3を用いた自動検出パイプラインで果物玩具を認識し、スクリプトによる自動把持・配置動作でデータを収集しました。整列タスクには6,751クリップ、箱詰めタスクには8,770クリップを使用しています。また、双腕ロボットA1Xによる鍋移動タスクでは、ワイヤー取っ手とコンロの位置を自動検出し、376エピソードの双腕協調クリップを収集しました。\n\n### CALVINでの実装上の工夫\nWan2.2のVAEは空間方向に16倍のダウンサンプリングを行い、17フレームの入力動画を5つの潜在フレーム（先頭1フレーム＋4フレームごとのグループ×4）に圧縮します。方策の推論時、現在の観測RGBは先頭の潜在フレームに格納され、未来の4つの潜在フレームにはガウスノイズを流し込みます。MWMs-Plusでは、学習時にこの未来潜在ノイズをステップごとにリサンプリングし、推論時には固定シードで固定することで、ノイズに対するロバスト性と決定論的な制御出力を両立させています。\n\n### 行動デコードとレイテンシ\nAction Expertは17ステップの行動チャンクを出力し、そのうち最初の12ステップを実行してから次の再計画（Re-planning）を行います。この「12ステップ実行」が最もバランス良く高い性能を発揮することがグリッドサーチで確かめられています。また、RTX 5090環境においてプロンプトのテキスト埋め込みをキャッシュすることで、1アクションあたり約8.1 msという超低遅延で推論できることが確認されています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "マルチモーダル予測（RGB＋動き＋深度）は、モデルのブランチを分けなくても「画像をタイル状に敷き詰める（View Tiling）」だけで1つの事前学習済み動画モデルで十分に処理できる",
+  "オプティカルフローや深度を予測タスクに加えることで、ロボットの行動学習だけでなく、RGB映像の生成クオリティそのものも底上げされる",
+  "動画モデルを行動方策として使う際、推論時に未来画像を生成する必要はなく、内部特徴量を1回取り出して離散分類ヘッドに渡す構成が速くて強い",
+  "予測モデルの重み（LoRA）を行動模倣損失でエンドツーエンドに共同微調整し続けることが、高いタスク成功率を得るための決定打になる"
+ ],
+ "limitations_ja": [
+  "高精度な双腕マニピュレーション（鍋の細い取っ手を掴むなど）ではベースラインより優れるものの、成功率は3/10にとどまり、依然として難易度が高い課題として残っている",
+  "View Tilingは画像解像度を分割して使用するため、カメラ視点数やモダリティ数を過度に増やすと各タイルの解像度が落ち、細かな物体の認識に影響を与える可能性がある",
+  "学習時にはオプティカルフロー（RAFT）や深度（Video Depth Anything）の擬似教師データをオフラインで事前に抽出・生成しておく前処理コストがかかる"
+ ],
+ "keywords": [
+  "World Models",
+  "Video Diffusion Models",
+  "Robot Manipulation",
+  "Optical Flow",
+  "View Tiling",
+  "Behavior Cloning"
+ ],
+ "id": "2612.41448",
+ "title": "Motion World Models for Robot Control",
+ "authors": [
+  "Xiang Li",
+  "Yichi Zhang",
+  "Kanchana Ranasinghe",
+  "Ryan Burgert",
+  "Michael S. Ryoo"
+ ],
+ "date": "2026-12-26",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "manipulation",
+  "control"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.41448",
+ "pdf_url": "https://arxiv.org/pdf/2612.41448",
+ "summary_ja": "言語指示に基づき、未来のRGB画像、密なピクセル運動、相対深度をRGB入力のみから同時予測するMotion World Modelを提案。拡散モデルから得られる幾何・運動特徴量をTransformer行動エキスパートへ供給することで、RGB単体よりも高精度な操作制御を可能にする。",
+ "generated": "2026-12-26",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.41448"
+}
