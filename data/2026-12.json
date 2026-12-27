@@ -1,6 +1,303 @@
 {
  "entries": [
   {
+   "date": "2026-12-27",
+   "rank": 0,
+   "id": "2612.41052",
+   "group": "focus",
+   "title": "PhysBarrier-WM: Division-Free Polytope Control Barriers, Stateless Antithetic Dithering, and Structure-Preserving Online World Models",
+   "title_ja": "PhysBarrier-WM: 接触リッチ制御向け除算フリー制御バリアと高効率ワールドモデル",
+   "summary_ja": "GPU並列な接触リッチ制御で課題となる量子化誤差やQP計算の遅延を解決する制御アーキテクチャを提案。除算フリーな主双対KKT離散制御バリアフィルタ（DCBF）をTritonカーネル1つで実装し、40万件の多胞体検証でFP64誤判定ゼロかつ従来比15倍以上の高速化を達成した。",
+   "summary_en": "This paper presents PhysBarrier-WM, a control architecture addressing quantization bias and QP latency in GPU-parallel contact-rich manipulation. Its division-free Primal-KKT discrete control barrier filter runs in a single Triton kernel, achieving zero FP64 false negatives across 400,000 polytopes and accelerating computation by 15.03x to 15.19x.",
+   "authors": [
+    "Lngel Kyo"
+   ],
+   "categories": [
+    "cs.LG",
+    "cs.RO",
+    "eess.SY"
+   ],
+   "tags": [
+    "control",
+    "simulation",
+    "world-model"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41052",
+   "image": null
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 1,
+   "id": "2612.40834",
+   "group": "focus",
+   "title": "WorldPACE: Physically Aligned Post-Training for Reliable World Modeling",
+   "title_ja": "WorldPACE: 物理法則と整合した高信頼ワールドモデルのためのポストトレーニング",
+   "summary_ja": "身体性知能のワールドモデルが接触ダイナミクスや物体状態遷移を幻覚する問題に対し、物理整合性を高めるポストトレーニング手法を提案。実ダイナミクスの時間発展に対する制約を課すことで、シミュレーションや方策評価に耐えうる物理的に実行可能な予測を実現した。",
+   "summary_en": "Addressing physical hallucinations in embodied world models—such as inaccurate contact dynamics and object transitions—this paper proposes WorldPACE, a post-training framework that aligns future predictions with physical laws. It enforces consistent dynamic constraints to ensure reliable simulation and policy evaluation.",
+   "authors": [
+    "Yuquan Xue",
+    "Chuanrui Zhang",
+    "Zhiliang Zhu",
+    "Zhirui Fang",
+    "Jinwei Liu",
+    "Baorui Ma",
+    "Ziwei Wang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "world-model",
+    "simulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40834",
+   "image": "figures/2026-12-27/2612.40834.jpg"
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 2,
+   "id": "2612.41128",
+   "group": "focus",
+   "title": "MF-OPD: On-Policy Distillation for Multi-Task Flow VLAs",
+   "title_ja": "MF-OPD: マルチタスクFlow型VLAモデルのためのオンポリシー蒸留",
+   "summary_ja": "フローベースの視覚言語行動（VLA）モデルをマルチタスク環境で継続的に改善する初のオンポリシー蒸留（OPD）フレームワークを提案。学生方策が生成した軌道から効率的に学習を進めることで、従来の単一タスク最適化の限界を克服し、汎用的な操作方策の学習を実現する。",
+   "summary_en": "The paper introduces MF-OPD, the first on-policy distillation framework for flow-based vision-language-action (VLA) models. By continually improving policies from student-generated trajectories across diverse tasks, it overcomes the single-task limitations of existing post-training methods and advances multi-task manipulation capabilities.",
+   "authors": [
+    "Yifan Chang",
+    "Jiangnan Shao",
+    "Xiaofeng Wang",
+    "Guosheng Zhao",
+    "Xinyu Zhou",
+    "Hengtao Li",
+    "Boyuan Wang",
+    "Guan Huang",
+    "Zheng Zhu",
+    "Xingang Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "reinforcement-learning",
+    "vision-language-action",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41128",
+   "image": "figures/2026-12-27/2612.41128.jpg"
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 3,
+   "id": "2612.40796",
+   "group": "focus",
+   "title": "ORIGIN-0: Embracing Action-Centric Physical AI Pretraining",
+   "title_ja": "ORIGIN-0: 行動中心のPhysical AI事前学習フレームワーク",
+   "summary_ja": "物理知能の学習において、画像生成を行わず物理インタラクション列の自己教師あり次潜在予測と行動デコードのみを行う行動中心の事前学習パラダイムを提案。大規模言語モデルの次トークン予測に倣い、計算資源を効率的に使って物理AIをスケールさせる学習基盤を提供する。",
+   "summary_en": "ORIGIN-0 introduces an action-centric pretraining paradigm for Physical AI, relying on self-supervised next-latent prediction over physical interaction sequences to decode actions directly without pixel generation. Analogous to next-token prediction in LLMs, it provides a scalable, computationally efficient learning foundation for physical intelligence.",
+   "authors": [
+    "Zikang Zhou",
+    "Chantong Wang",
+    "Hongxin Chen",
+    "Liang Zhong",
+    "Yangxin Wu",
+    "Yiming Wan",
+    "Bin Zhang",
+    "Ruixiang Sun",
+    "Yi Sun",
+    "Kai Liang",
+    "Ruoyu Chen",
+    "Hua Hu",
+    "Xingtai Gui",
+    "Chuangrong Chen",
+    "Jianming Li",
+    "Hao Sun",
+    "Haokun Wang",
+    "Linjunhao Xiao",
+    "Lu Zhang",
+    "Wei Zhang",
+    "Zhaoyuan Zou",
+    "Zichao Guo",
+    "Peiliang Li",
+    "Xiaozhi Chen"
+   ],
+   "categories": [
+    "cs.AI",
+    "cs.CV",
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "control",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40796",
+   "image": "figures/2026-12-27/2612.40796.jpg"
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 4,
+   "id": "2612.40948",
+   "group": "focus",
+   "title": "SplatWorlds: Scaling Visual Environment Diversity with 3D Gaussian Splatting World Model for Generalizable Robot Manipulation",
+   "title_ja": "SplatWorlds: 3Dガウススプラッティングワールドモデルによる環境多様性のスケーリング",
+   "summary_ja": "ロボット操作方策の未知環境への汎化性を高めるため、3Dガウススプラッティング（3DGS）ワールドモデルを用いたデータ生成エンジンを提案。静的な背景環境とロボット・物体の動的インタラクションを分離生成することで、視覚的リアリズムと効率的な環境多様性のスケーリングを両立する。",
+   "summary_en": "To enhance the generalization of visuomotor policies to unseen scenes, SplatWorlds leverages a 3D Gaussian Splatting world model to generate diverse training data. By decoupling static visual environments from dynamic robot-object interactions, it achieves both high visual realism and scalable environment diversity efficiently.",
+   "authors": [
+    "Wenzhi He",
+    "Yang Li"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "simulation",
+    "world-model",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40948",
+   "image": "figures/2026-12-27/2612.40948.jpg"
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 5,
+   "id": "2612.41434",
+   "group": "general",
+   "title": "ProDigi: Towards Generalized Dexterous Manipulation with Agentic Policies",
+   "title_ja": "ProDigi: エージェント型方策による汎用的両手器用マニピュレーション",
+   "summary_ja": "LLMを活用して腕・手・胴体の多関節を協調制御する両手器用マニピュレーション方策を提案。事前準備段階でロボットモデルに基づき知覚や把持のコードを自律生成・テストし、実行時には視覚フィードバックを受けながら1秒ごとの動作計画を生成することで複雑な操作を達成する。",
+   "summary_en": "ProDigi introduces an agentic policy for bimanual dexterous manipulation coordinating arms, hands, and torso. In a preparation phase, it autonomously generates and validates code for perception and motion planning, then plans real-time motions with visual feedback during task execution to handle complex dexterous interactions.",
+   "authors": [
+    "Sooyoung Kim",
+    "Nicolas Dickenmann",
+    "Sai Haneesh Allu",
+    "Daniel Wu",
+    "Jack Xu",
+    "Ankit Goyal"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "planning",
+    "llm-agent"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41434",
+   "image": "figures/2026-12-27/2612.41434.jpg"
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 6,
+   "id": "2612.41192",
+   "group": "general",
+   "title": "One-shot contact-rich manipulation via keypoint-anchored retargeting",
+   "title_ja": "キーポイント基準リターゲティングによるワンショット接触リッチマニピュレーション",
+   "summary_ja": "外観やスケールが変化する新規環境に対し、追加訓練なしで1回の実演データからミリ単位の接触リッチ操作を移植する手法を提案。視覚言語モデルによるキーポイント判定と幾何計算を分離することで、短サイクル生産現場でも再学習コストなしに6自由度姿勢と軌道を高精度に生成する。",
+   "summary_en": "This paper presents a training-free retargeting method that transfers contact-rich manipulation skills with millimeter precision from a single demonstration. By decoupling visual ambiguity resolution via a VLM from deterministic geometric computing, it enables one-shot robot programming for short-batch industrial lines without data retraining.",
+   "authors": [
+    "Xinjian Deng",
+    "Jianhua Liu",
+    "Haozhe Wang",
+    "Huishi Huang",
+    "Hao Gong",
+    "Marcelo H. Ang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "perception",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41192",
+   "image": "figures/2026-12-27/2612.41192.jpg"
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 7,
+   "id": "2612.41122",
+   "group": "general",
+   "title": "HyViGS-SLAM: Hybrid Gaussian Splatting SLAM with Classical Visual-Inertial Estimation and Geometric Foundation Model",
+   "title_ja": "HyViGS-SLAM: 古典的VIOと幾何基盤モデルを融合したハイブリッドGS-SLAM",
+   "summary_ja": "3Dガウススプラッティングを用いたSLAMにおいて、古典的視覚慣性オドメトリ（VIO）と幾何基盤モデル（GFM）を非同期に統合するハイブリッド構成を提案。高速な自己位置推定とGFMによる密な幾何事前分布を両立し、計算コストを抑えながら高精度な地図作成と描画を実現した。",
+   "summary_en": "HyViGS-SLAM proposes a hybrid Gaussian Splatting SLAM system that asynchronously couples classical visual-inertial estimation with a geometric foundation model (GFM). This design balances computational efficiency, precise trajectory tracking, and high-fidelity dense map reconstruction using feed-forward geometric priors.",
+   "authors": [
+    "Junxiang Pang",
+    "Lipu Zhou"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "perception",
+    "navigation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41122",
+   "image": "figures/2026-12-27/2612.41122.jpg"
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 8,
+   "id": "2612.41306",
+   "group": "general",
+   "title": "A two-finger harvesting end-effector with belt-driven active surfaces for in-hand reorientation and continuous transfer of fruit: design analysis and laboratory proof of concept",
+   "title_ja": "果実の姿勢変更と連続搬送を可能にするベルト駆動アクティブ面を備えた2指収穫ハンド",
+   "summary_ja": "収穫後の果実放出動作を不要にするため、指面に能動駆動ベルトを組み込んだ2指エンドエフェクタを開発。51〜95mmの果実に対応し、損傷限界力と摩擦力の設計基準を導出した上で、実験室試験にて把持・姿勢変更・連続搬送の有効性を実証した。",
+   "summary_en": "This paper presents a belt-type two-finger harvesting end-effector with actively driven surfaces that grip, reorient, and continuously transport fruit out of the hand without requiring the arm to return to a release point. Laboratory tests validate grasping, reorientation, and transfer across fruit diameters from 51 to 95 mm.",
+   "authors": [
+    "Ashan M. Kariyapperuma",
+    "Hussein Gharakhani",
+    "Sree Kalyan Patiballa",
+    "Dong Chen"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "hardware",
+    "manipulation",
+    "grasping"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41306",
+   "image": "figures/2026-12-27/2612.41306.jpg"
+  },
+  {
+   "date": "2026-12-27",
+   "rank": 9,
+   "id": "2612.40603",
+   "group": "general",
+   "title": "GRAM: Geometric Relational Action Model for Robotic Manipulation",
+   "title_ja": "GRAM: ロボットマニピュレーションのための幾何関係行動モデル",
+   "summary_ja": "視覚目標条件付けによるショートカット学習を防ぎ空間汎化性能を高めるため、幾何学的関係性を組み込んだ操作モデルを提案。幾何知覚、相互作用する対象間の関係性モデリング、行動候補生成を統合し、物体の配置や形状の変化に対しても堅牢な操作を実現した。",
+   "summary_en": "GRAM (Geometric Relational Action Model) addresses spatial generalization limits in VLA models caused by shortcuts in visual-goal conditioning. By explicitly coupling geometric perception, entity relation modeling, and action proposal generation, it achieves robust manipulation under varying object geometries and configurations.",
+   "authors": [
+    "Yingji Zhong",
+    "Xiaoji Zheng",
+    "Xiaoyang Guo",
+    "Xiaoyu Yue",
+    "Jiawang Bai",
+    "Jiacheng Wei",
+    "Yixiao Ge",
+    "Dan Xu"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "manipulation",
+    "perception",
+    "vision-language-action"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40603",
+   "image": "figures/2026-12-27/2612.40603.jpg"
+  },
+  {
    "date": "2026-12-26",
    "rank": 0,
    "id": "2612.41247",
