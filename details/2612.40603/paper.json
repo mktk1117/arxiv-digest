@@ -1,0 +1,136 @@
+{
+ "title_ja": "GRAM: ロボットマニピュレーションのための幾何関係行動モデル",
+ "tldr_ja": "将来の視覚ゴールを予測するVLAモデルが幾何情報を無視してしまう「ショートカット学習」を突き止め、ロボット手と対象物の幾何関係を明示的にモデル化してアクション候補を生成する新手法「GRAM」を提案しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "GRAMの全体アーキテクチャです。ステレオ画像から点群マップを構築する幾何知覚、手（アクター）と物体（ターゲット）を分離してペア関係を計算する関係性モデリング、そしてそれらをアクション候補へ変換して行動生成を導く3つのステージから構成されています。",
+  "caption": "Figure 2 : Framework overview of GRAM. GRAM builds on a VLA framework that predicts future visual latents through visual-goal tokens and incorporates geometry through three stages. (i) Geometric perception estimates a pointmap from stereo input by FoundationStereo [ 42 ] . (ii) Relational modeling uses target tokens to localize instruction-relevant objects through semantic matching, and actor tokens derived from proprioceptive states to localize hands. Both sets of tokens retrieve features from the geometric latent space, followed by pairwise enumeration to construct relation tokens. …",
+  "image": "details/2612.40603/F2.jpg"
+ },
+ "overview_ja": "近年、将来の画像（視覚ゴール）を予測しながらロボットの動作を生成するVLA（Vision-Language-Action）モデルが注目を集めています。しかし、こうしたモデルは2D画像上の予測という「近道（ショートカット）」に過剰適応してしまい、机の高さや物体の奥行きが変わると途端に失敗する、という深刻な空間汎化の弱点を抱えていました。驚くべきことに、単に3D点群などの幾何情報を追加で入力しても、最適化の容易な視覚ゴールばかりが使われ、幾何情報はほとんど無視されてしまいます。\n\nそこで著者らは、「ロボットの手（アクター）」と「操作対象や配置場所（ターゲット）」の幾何特徴を独立して抽出し、両者の間の相対的な幾何関係を明示的に計算してアクション候補（プロポーザル）を作る「GRAM（Geometric Relational Action Model）」を提案しました。幾何情報をそのまま渡すのではなく、操作に必要な関係性として構造化することで、ポリシーが幾何推論を自然に活用できるようにしています。\n\n検証のために、横・奥行き・高さの3軸にわたる内挿・外挿や未知の幾何関係を体系的にテストできるベンチマーク「RoboCasa-Geom」を新たに構築しました。シミュレーション実験では、既存手法と比べて高さ変化を伴う設定で約10%の成功率向上を達成し、実機ヒューマノイドロボット「IRON」による実験でも、机の高さ変更や棚の段数指定に対して抜群の頑健性を示しました。",
+ "contributions_ja": [
+  "視覚ゴール予測を組み込んだVLAにおいて、幾何情報が軽視されショートカット学習に陥る問題を定量的に解明しました。",
+  "手（アクター）と物体（ターゲット）の幾何特徴を分離抽出してペアワイズ関係を計算し、行動候補へ変換するGRAMアーキテクチャを提案しました。",
+  "横・奥行き・高さの単軸変化（内挿・外挿）、多軸の組合せ、物体間の相対関係の変化を網羅的に評価するベンチマーク「RoboCasa-Geom」を構築・公開しました。",
+  "シミュレーション環境と実機ヒューマノイドロボットの両面で、空間的な位置変動に対してSOTAとなる汎化性能を実証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "2Dの「予測」に頼りすぎるVLAと、幾何推論の壁",
+   "summary_ja": "将来の視覚ゴールを予測して逆ダイナミクスで動作を導く最新VLAは強力ですが、3D空間での配置変化に弱いという弱点があります。幾何特徴を追加しても2D視覚予測へのショートカット依存が続くため、本研究では関係性を構造化して行動生成につなぐGRAMを提案します。",
+   "details_ja": "言語指示と画像からロボットの行動を直接生成するVLA（Vision-Language-Action）モデルや、世界モデルのように将来の視覚状態を予測するアプローチが急速に発展しています。特に、潜在空間で将来の視覚ゴールを予測し、現在の観測との差分から逆ダイナミクス（状態変化から必要な行動を逆算する仕組み）を解く手法は非常に高い性能を示してきました。\n\nしかし、ここには大きな落とし穴がありました。モデルが2D画像予測という解きやすい「最適化の近道（ショートカット）」に過度に依存してしまい、操作に本来不可欠な3D空間の幾何推論を怠るようになってしまうのです。その結果、机の高さが数センチ変わっただけでも手先が空を切るなど、空間の汎化性能が極端に制限されてしまいます。さらに厄介なことに、点群などの幾何情報を追加で入力しても、モデルは依然として2Dの視覚ゴールばかりを参照し、幾何入力を事実上無視し続けることが分かりました。\n\nこの問題を解決するための鍵が「関係性の構造化」です。ロボットの操作とは本質的に、「ロボットの手」と「掴むべき物体や置く場所」の相対的な位置関係を合わせる作業です。そこで本研究では、幾何情報をただ渡すのではなく、手（アクター）と物体（ターゲット）を別々に捉え、両者の幾何学的関係性を陽にモデル化してアクション候補へと変換するフレームワーク「GRAM」を提案します。さらに、この空間汎化を厳密に評価するための新ベンチマーク「RoboCasa-Geom」を導入し、有効性を確かめました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "予測モデル、3D拡張VLA、構造化表現の交差点",
+   "summary_ja": "視覚予測による制御、3D点群を取り入れたVLA、キーポイントなどの構造化表現という3つの先行研究の流れを整理します。GRAMはこれらを融合し、幾何情報を「アクターとターゲットの関係性」として再構築した点に新規性があります。",
+   "details_ja": "本研究の立ち位置を理解するために、関連する3つの系統の研究を振り返ってみましょう。\n\n- 視覚予測に基づくロボット操作：WAM（World Action Model）やDIALのように、将来の画像や潜在ゴールを予測して制御に繋げる手法です。先を見通す表現として非常に強力ですが、先述の通りショートカット学習を引き起こし、3D空間の変化に脆いという課題を抱えています。\n- 3D拡張型VLA：点群特徴量や3D位置埋め込みをVLAに統合する試み（SpatialVLAなど）が盛んに行われています。しかし従来の研究は、幾何情報を単に追加の特徴量として混ぜ合わせているだけのものが多く、モデルが視覚情報へ依存することを根本的には防げていませんでした。対してGRAMは、幾何を「アクター（手）」と「ターゲット（物体）」に明示的に分解して関係性を構築する点で決定的に異なります。\n- 行動生成のための構造化表現：古くからキーポイントやオブジェクト中心座標系、動作フレームなどを用いて知覚と操作を橋渡しする研究が存在します。GRAMはこれをVLAの文脈に持ち込み、幾何関係性からアクションプロポーザル（動作のアンカーとなる粗い予測点）をデコードするインターフェースとして再設計しました。\n\nまた評価ベンチマークの観点では、既存のLIBERO-Spatialなどが物体同士の定性的な配置変化を主に扱っていたのに対し、本研究のRoboCasa-Geomは横・奥行き・高さを定量的に制御し、内挿・外挿・組合せを切り分けて評価できる点が独自のアプローチとなっています。",
+   "figures": []
+  },
+  {
+   "heading": "3 The Proposed Method",
+   "heading_ja": "幾何知覚・関係性・プロポーザルを繋ぐ3段階アーキテクチャ",
+   "summary_ja": "GRAMはステレオ画像から点群を作る幾何知覚、手と対象物を別々に抽出してペアワイズに結ぶ関係性モデリング、そして行動候補を復元するプロポーザル生成の3段階で動作します。各段階に補助損失を設けることで、幾何情報が確実に保持されます。",
+   "details_ja": "### 3.1 予備知識：視覚ゴール条件付けVLA\nDIALなどのベースラインでは、現在の観測 $o_t$ と言語指示 $l$ からLLMを通じて将来の視覚ゴール表現 $\\mathbf{z}_t^{\\mathrm{goal}}$ を予測します。そして、現在の観測特徴量とこのゴール表現をもとに、Flow Matching（確率分布を徐々に変形して行動軌道を生成する拡散モデルに似た手法）を用いたアクションエキスパートが長さ $H$ ステップの行動チャンク $A_t = (a_{t+1}, \\dots, a_{t+H})$ を出力します。しかし、この逆ダイナミクスの最適化が容易すぎるため、幾何推論が置き去りにされていました。\n\n### 3.2 GRAMのアーキテクチャ\nGRAMはこの問題を解決するため、図 F2 にある3つのステージを導入します。\n\n1. 幾何知覚（Geometric Perception）：頭部ステレオカメラ画像からFoundationStereoを用いて深度を推定し、カメラ内部パラメータを使って点群マップ $p_t$ へ逆投影します。これをSelf-Attentionで処理し、幾何潜在空間 $\\mathbf{p}_t$ を構築します。\n2. 関係性モデリング（Relational Modeling）：手（アクター）と操作対象（ターゲット）を独立してモデル化します。アクター側はロボット自身の固有受容感覚 $s_t$（関節角や手先姿勢）をMLPでクエリ化し、幾何潜在空間からCross Attentionで $N_{\\mathrm{actor}}$ 個の特徴量 $\\mathbf{z}_t^{\\mathrm{actor}}$ を取得します。ターゲット側は、LLMに $N_{\\mathrm{target}}$ 個の学習可能トークンを入力し、言語指示と観測の文脈を反映したセマンティック表現を得た上で、同様に幾何空間をクエリして特徴量 $\\mathbf{z}_t^{\\mathrm{target}}$ を取り出します。その後、列挙モジュールにおいてアクターとターゲットの全ペアについて、特徴の差分とアダマール積（要素ごとの積）をMLPに通し、関係トークン $\\mathbf{z}_t^{\\mathrm{rel}}$（計 $N_{\\mathrm{actor}} \\times N_{\\mathrm{target}}$ 個）を明示的に作成します。\n3. アクションプロポーザル生成（Action Proposal Generation）：関係トークンに対し、少数の学習可能トークン $z^{\\mathrm{prop}}$ を用いてCross Attentionを行い、粗い動作目標を表すプロポーザルトークン $\\mathbf{z}_t^{\\mathrm{prop}}$ を生成します。最終的に、観測、視覚ゴール、幾何、アクター、ターゲット、関係、プロポーザルの全トークンを結合してアクションエキスパートに入力します。\n\n### 3.3 学習目標（損失関数）\n幾何情報が途中で失われないよう、各トークンに補助的な3D座標予測ヘッドを設けて教師あり学習を行います。アクター表現には現在の手先位置、ターゲット表現には把持（Grasp）時と解放（Release）時の手先目標位置をハンガリアン風の貪欲マッチングで対応づけてMSE損失を計算します。関係表現には手先から目標位置への変位ベクトルを、プロポーザル表現には行動チャンク内の等間隔な手先座標列を教師として与えます。全体の損失関数は、行動生成損失、視覚ゴール損失、そしてこれら補助幾何損失の重み付き和で最適化されます。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "アテンションマップと3D位置予測の可視化です。(a) アクタートークンがロボットの手、ターゲットトークンが操作対象や配置領域に正しく注目していることが分かります。(b) 各トークンから手先の現在位置や把持・解放時の3D座標が高精度に予測できています。",
+     "caption": "Figure 3 : Visualization results. (a) Cross attention maps show that actor tokens can attend to hands, while target tokens can attend to objects and placement regions. (b) The actor and target representations can predict current hand positions, and hand positions at grasp and release, respectively.",
+     "image": "details/2612.40603/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Benchmark for Spatial Generalization",
+   "heading_ja": "空間汎化を徹底的に試す新ベンチマーク「RoboCasa-Geom」",
+   "summary_ja": "モデルが3D空間の変化にどこまで適応できるかを測るため、RoboCasaのGR-1タスクをベースにRoboCasa-Geomを設計しました。単軸の内挿・外挿、多軸の組合せ、物体同士の相対位置変化の3つの観点で1,549の有効テストケースを評価します。",
+   "details_ja": "従来のベンチマークでは、カメラ位置のランダム化やテクスチャの変更などは行われていましたが、空間的な変位に対する体系的な評価が困難でした。そこで著者らは、ヒューマノイドロボットGR-1向けのキッチン環境シミュレータ「RoboCasa GR1 Tabletop」（24タスク）を拡張し、空間汎化に特化した「RoboCasa-Geom」を策定しました（図 F4 参照）。\n\n本ベンチマークは、センチメートル単位で厳密に制御された3つの汎化カテゴリから構成されています。\n\n- 単軸変化の内挿と外挿：ロボットベースを固定したまま、ワークスペース全体を横方向 $X$（$-25\\sim+10$ cm、7段階）、奥行き $Y$（$-5\\sim+15$ cm、8段階）、机の高さ $Z$（$-12\\sim+8$ cm、10段階）のいずれか1軸のみ平行移動させます。学習データの範囲内を内挿（Interpolation）、範囲外を外挿（Extrapolation）として分類します。\n- 組合せ汎化（Combinatorial Generalization）：2つの軸を同時に動かします（$Z \\times Y$、$Z \\times X$、$Y \\times X$ で計32設定）。学習時には1軸ずつの変化しか見ていないため、各軸単体では学習範囲内であっても、その「同時発生」は完全に未知のシチュエーションとなります。\n- 関係性汎化（Relational Generalization）：机全体を動かすのではなく、机の上にある操作対象物と配置先コンテナの相対的な位置関係を独立にずらします（奥行きと横方向で各16設定）。\n\nなお、極端なオフセットでは逆運動学（IK）が解けずに物理的に手が届かなくなるケースがあるため、事前にデモ軌道の再生による到達可能性チェック（Feasibility Check）を行い、1,656候補のうちクリアした1,549テストケースのみを採用しています。また、モデルの空間感度を高めるための学習データ拡張版「RoboCasa-Geom-Train」も用意されました。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "RoboCasa-Geomベンチマークの概要です。横（Lateral）、奥行き（Depth）、高さ（Height）の各軸における単軸変位だけでなく、2軸を同時に動かす組合せ汎化、物体と配置先の相対位置を変える関係性汎化を網羅しています。",
+     "caption": "Figure 4 : Overview of RoboCasa-Geom. It evaluates spatial generalization through interpolation and extrapolation along lateral, depth, and height axes (color bars), as well as combinatorial and relational generalization (color grids). Dashed outlines indicate the original positions of task-relevant entities.",
+     "image": "details/2612.40603/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Experiments",
+   "heading_ja": "シミュレーションと実機で証明された幾何推論の圧倒的効果",
+   "summary_ja": "シミュレーション比較では高さ変化を伴う設定で従来比約10%の大差をつけてGRAMが圧勝しました。実機ヒューマノイド「IRON」でも未知の机の高さや本で底上げした難条件をクリアし、アブレーションによってショートカット学習の抑制メカニズムが実証されました。",
+   "details_ja": "### 5.1 実験設定\nシミュレーションでは、GR00T、$\\pi$、FAST、OFT（いずれもQwen3-VLバックボーン）、SpatialVLA、$\\pi_{0.5}$、FastWAM、X-WAM、DIALなどを比較対象としました。実機実験では実身ヒューマノイドロボット「IRON」を用い、約6万軌道の遠隔操作データで学習させたモデルをファインチューニングなしでゼロショット評価しました。\n\n### 5.2 主な結果（シミュレーション＆実機）\nシミュレーションのRoboCasa-Geomにおいて、GRAMは全8カテゴリで首位を獲得しました（表1）。特に高さを変化させた設定での強さは圧倒的で、$Z$ 軸単独や $Z \\times Y$、$Z \\times X$ の組合せ設定において、2位の手法（DIALやSpatialVLAなど）に対して約10%もの成功率のマージンを叩き出しました。\n\n実機実験（図 F6）でもその優位性は顕著でした。\n- タスク1（絶対的な机の高さ変化：88〜96 cm）：学習データに存在した90 cm以外の未知の高さでも手先が迷わず、特に低い机で高い成功率を維持しました。\n- タスク2（相対的な高さ変化）：物体の下に本を1〜2冊、または配置カゴの下に本を1〜3冊敷いて高さを変える超難関設定です。従来手法はカゴをなぎ倒すミス（図 F7）が多発したのに対し、GRAMは安定して物体を入れ切りました。\n- タスク3（構造的な高さの理解）：2段ラックの「上段に置け」「下段に置け」という言語指示に従うタスクにおいて、GRAMは指示された段の高さを幾何的に正しく捉えて配置できました。\n\n### 5.3 ショートカットの分析とアブレーション\nなぜGRAMだけがここまで空間変化に強いのかを調べたのが図 F8 です。DIALに単純に点群特徴を足したモデル（DIAL w/ geom）で入力特徴量を別の軌道のものにすり替える実験を行うと、視覚ゴールを変えると予測行動が95%激変するのに対し、幾何特徴を変えても行動は全く変化せず（0%）、成功率も落ちませんでした。つまり幾何情報を完全にスルーしていたのです。一方、GRAMは視覚ゴール、観測、幾何関係の3つをバランスよく利用していることが確認されました。\n\n表3のアブレーション実験でも、ターゲットトークンによる物体の幾何位置特定を抜くと成功率が65.0%から35.0%へ半減すること、プロポーザルトークンを4個導入することで65.0%から69.0%へ精度が向上すること（図 F9）、各トークンの補助損失をすべて外すと大幅に精度が低下することが明らかになりました。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "ショートカット学習の検証結果です。(a) 単純に幾何を足したDIAL w/ geomは高さ変化に弱いままでした。(b, c) 特徴量を差し替える実験では、DIAL w/ geomが視覚ゴールばかりに依存し幾何入力を無視しているのに対し、GRAMは幾何特徴もしっかり使っていることが分かります。",
+     "caption": "Figure 8 : Shortcut analysis. (a) Concatenating geometry features to DIAL (DIAL w/ geom) brings limited gain. (b, c) probe the reliance on each feature by replacing one at a time. For DIAL w/ geom, replacing geometry barely changes the action (b) or the success rate (c), while replacing the visual goal is destructive.",
+     "image": "details/2612.40603/F8.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "実機ヒューマノイドロボットIRONによる検証環境です。机の高さを変えるタスク1、本を積み重ねて物体やカゴの高さを変えるタスク2、言語で指定された棚の段に置くタスク3の3種類で空間汎化性能を試しました。",
+     "caption": "Figure 6 : Real-world robot experiments. Task 1 evaluates performance under absolute height variations by varying table height. Task 2 evaluates performance under relational height variations by stacking different numbers of books beneath the object or placement target. Task 3 evaluates structural height understanding, requiring the robot to place the object into a container at the height specified by instruction.",
+     "image": "details/2612.40603/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Conclusion",
+   "heading_ja": "まとめ：幾何関係の構造化が拓く、真の3D空間知能",
+   "summary_ja": "視覚予測型VLAにおけるショートカット学習の存在を突き止め、幾何関係性をモデル化するGRAMによって世界モデルと幾何推論の統合を実現しました。空間汎化の新標準RoboCasa-Geomとともに、今後のロボット基盤モデル研究に重要な指針を与えています。",
+   "details_ja": "本論文では、将来の視覚ゴール予測に依存する最新のVLAモデルが、実は2D予測のショートカットに囚われて3D幾何情報を活用できていないという重要な盲点を明らかにしました。\n\nこの課題に対し、ロボット自身の手（アクター）と対象物（ターゲット）の幾何学的関係性を分離して明示的に計算し、アクションプロポーザルを介して行動チャンクを生成する「GRAM」を提案しました。このアーキテクチャ設計によって、予測的世界モデルの恩恵を享受しながら、3D幾何推論をフルに活かした頑健な操作が可能になります。\n\nまた、空間汎化を厳密かつ多角的に評価する「RoboCasa-Geom」ベンチマークの提供は、今後のロボティクス・具現化AIコミュニティにとって非常に有益な貢献です。シミュレーションと実機実験の双方が示す通り、幾何情報をただ巨大なモデルに投げ込むのではなく、「操作に必要な関係性として構造化して渡す」ことの重要性が改めて示されたと言えます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "視覚ゴール予測を行うVLAは2D予測に過剰依存しやすく、幾何特徴をただ連結して入力しても無視される「ショートカット学習」が発生する。",
+  "ロボットの手（アクター）と操作対象（ターゲット）の幾何特徴を独立して抽出し、ペアワイズな相対関係からアクション候補（プロポーザル）を作る構造化が極めて有効である。",
+  "トークンごとの3D目標位置に対する補助教師あり損失を与えることで、潜在表現の中に操作に必要な幾何情報が確実に保持される。",
+  "空間汎化を評価する際は、単純なドメインランダム化だけでなく、単軸の内挿・外挿、多軸の組合せ、相対位置変化を切り分けた体系的評価が欠かせない。"
+ ],
+ "limitations_ja": [
+  "RoboCasa-Geomにおいて最高精度を達成したものの、大きな外挿領域（訓練範囲から大きく離れたオフセット）では成功率が50%を下回る設定があり、大幅な外挿問題は依然として未解決である点。",
+  "幾何情報の取得にステレオカメラからの深度推定（FoundationStereo）と点群逆投影を前提としており、ステレオ視差が得られない単眼カメラ環境や透明体・反射面などの悪条件下での検証は含まれていない点。",
+  "計算コストとして、FoundationStereoの推論や幾何ブランチの追加により、DIALと比較してポリシー呼び出し1回あたり約177 ms（環境ステップあたり約11 ms）の推論オーバーヘッドが発生する点。"
+ ],
+ "keywords": [
+  "Vision-Language-Action Models",
+  "Spatial Generalization",
+  "Geometric Relational Modeling",
+  "Shortcut Learning",
+  "Humanoid Manipulation"
+ ],
+ "id": "2612.40603",
+ "title": "GRAM: Geometric Relational Action Model for Robotic Manipulation",
+ "authors": [
+  "Yingji Zhong",
+  "Xiaoji Zheng",
+  "Xiaoyang Guo",
+  "Xiaoyu Yue",
+  "Jiawang Bai",
+  "Jiacheng Wei",
+  "Yixiao Ge",
+  "Dan Xu"
+ ],
+ "date": "2026-12-27",
+ "group": "general",
+ "tags": [
+  "manipulation",
+  "perception",
+  "vision-language-action"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.40603",
+ "pdf_url": "https://arxiv.org/pdf/2612.40603",
+ "summary_ja": "視覚目標条件付けによるショートカット学習を防ぎ空間汎化性能を高めるため、幾何学的関係性を組み込んだ操作モデルを提案。幾何知覚、相互作用する対象間の関係性モデリング、行動候補生成を統合し、物体の配置や形状の変化に対しても堅牢な操作を実現した。",
+ "generated": "2026-12-27",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.40603"
+}
