@@ -1,0 +1,168 @@
+{
+ "title_ja": "ORIGIN-0: 行動中心のPhysical AI事前学習フレームワーク",
+ "tldr_ja": "既存の大規模視覚・言語基盤モデルへの依存を一切捨て、行動を起点とする潜在空間の自己教師あり学習（RAW学習）と物理ネイティブなアーキテクチャ（WoT）によって、自動運転からロボット操作までゼロから1段かつ完全エンドツーエンドで事前学習した10億パラメータ級のフィジカルAI基盤モデルを提案しました。",
+ "hero_figure": {
+  "key": "F3",
+  "caption_ja": "ORIGIN-0のシステム全体像です。約28,000時間のマルチドメインデータを整流化するデータエンジン（下）、行動生成・潜在状態予測・潜在行動予測を三位一体で最適化する学習エンジン（左上）、そして潜在空間での想像と即座な行動決定を両立する推論エンジン（右上）が統合されています。",
+  "caption": "Figure 3: System overview of ORIGIN-0. (a) Training Engine pretrains ORIGIN-0 over a $\\sim$ 28,000 h multi-domain corpus via joint action reconstruction, latent state prediction, and latent action prediction. (b) Inference Engine performs closed-loop control in latent space with optional imagination rollouts, feeding real-world interactions back into the data flywheel. (c) Data Engine transforms raw data into pretraining-ready episodes through collection, spatiotemporal alignment, and curation, as detailed in the next section.",
+  "image": "details/2612.40796/F3.jpg"
+ },
+ "overview_ja": "いまのフィジカルAI（ロボットや自動運転向けのAI）は、言語モデルや動画生成モデルなど、デジタル空間向けに作られた既存モデルを転用するアプローチが主流です。しかし、言語中心のモデルは物理的な因果関係を直接捉える目的関数を持たず、動画生成モデルは行動に無関係な背景ピクセルの再現に膨大な計算リソースを費やしてしまうという根本的な問題を抱えています。\n\nそこで著者らは、「フィジカルAIの表現学習は、行動（Action）を中心に据えるべきだ」という原点に立ち返りました。提案された「RAW（Representation-Action-World）学習」は、ピクセルを一切復元せず、潜在空間のなかで「次の潜在状態」と「潜在行動」を予測しつつ、最終的な物理行動だけを明示的に復元する自己教師ありアプローチです。これにより、表現学習・世界モデリング・方策学習が行動のために完全に一体化されます。\n\nこの思想を支えるため、静的な2D画像処理を前提とした従来のVision Transformer（ViT）を脱却し、多様なカメラ配置や物理時間を4D時空間として直に扱う「World Transformer（WoT）」を開発しました。さらに、自動運転、ロボット操作、移動ナビゲーションを網羅する約28,000時間のマルチドメインデータを共通の物理座標・時間軸へ統一しました。\n\nこの巨大データを用いてゼロから蒸留なしで学習されたわずか10億パラメータ（1B）の「ORIGIN-0」は、WaymoやNVIDIA AlpaSimといった自動運転ベンチマーク、LIBERO-PlusやRoboTwin 2.0、RoboDojoといったロボット操作ベンチマークの双方で、既存の巨大VLAや動画生成ベースのモデルを凌駕する卓越した汎化性能を実証しました。",
+ "contributions_ja": [
+  "ピクセル生成を行わず行動を軸に表現学習・世界モデリング・方策学習を潜在空間で統一する「RAW事前学習パラダイム」を提案したこと。",
+  "ViTを排してマルチモーダル入力をコンパクトな潜在状態へ直接融合し、4D時空間と連続物理時間を扱う新骨格「World Transformer（WoT）」を開発したこと。",
+  "自動運転・ナビゲーション・マニピュレーションにまたがる約28,000時間の異種データを統合する汎用データ整流化・キュレーションパイプラインを確立したこと。",
+  "既存の視覚・言語基盤モデルからの蒸留を一切行わず、1B規模の単一モデルとしてゼロから学習し、自動運転とロボット操作の双方で最高水準の汎化性能を達成したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ既存の基盤モデルを借りてくるだけでは不十分なのか",
+   "summary_ja": "デジタル世界で大成功を収めた大規模言語・動画モデルをロボティクスに流用する現在の開発手法には、目的関数と物理現実との間に根本的なミスマッチが存在します。フィジカルAIには、既存モデルの継ぎ接ぎではなく、行動を中心とした目的関数と物理ネイティブな新アーキテクチャが不可欠です。",
+   "details_ja": "チェスや知能テストのような人間にとって高度な知的能力を機械に再現させるのは容易ですが、1歳児が当たり前に行う知覚や身体運動を再現するのは極めて困難であるという「モラベックのパラドックス」は、現代のAI研究でも依然として大きな壁です。\n\n現在のアプローチの多くは、既存の基盤モデルをどう借りてくるかという選択に終始しています。例えば、Vision-Language-Action（VLA）モデルは大規模視覚言語モデル（VLM）を出発点としますが、言語中心の次トークン予測は行動に伴う物理ダイナミクスを学ぶ目的関数になっていません。また、動画生成モデルを転用した世界行動モデル（WAM）は、行動とは関係のない背景テクスチャの細かいピクセル復元に計算容量の多くを浪費してしまいます。さらに実機ロボットは、単一視点の低解像度画像ではなく、複数台のカメラによる高解像度動画や異種センサが混在する過酷なストリームをリアルタイムに処理しなければなりません。\n\nここがポイントなのですが、本研究では「借り物のモデル」に頼るのをやめ、行動中心（Action-Centric）の学習原理と物理ネイティブ（Physics-Native）な骨格をゼロから設計することを選択しました。自然言語モデルが次トークン予測で統合されたように、フィジカルAIも「行動のための潜在予測」で統合できるはずだという着想です。\n\n具体的には、潜在空間での自己教師あり予測と物理行動復元を一体化させた「RAW学習」、そしてViTを用いずに多視点・連続時間を直接扱う「World Transformer（WoT）」を導入しました。これらを28,000時間のマルチドメインデータで単一ステージかつ完全スクラッチ学習させることで、わずか1Bパラメータの「ORIGIN-0」を誕生させました。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "自己教師あり学習・世界行動モデル・潜在世界モデルの系譜と限界",
+   "summary_ja": "自己教師あり視覚表現、動画拡散モデルベースの世界行動モデル、そして強化学習に端を発する潜在世界モデルの歴史を整理し、それぞれの設計思想とフィジカルAIにおける課題を浮き彫りにします。ORIGIN-0はこれらを止揚し、行動のためにすべてを捧げる統一パラダイムを築きます。",
+   "details_ja": "### 2.1 自己教師あり表現学習\n表現の良さは「何を捨てて何を保持するか」で決まります。DINOやV-JEPAなどの自己教師あり視覚表現は静的な意味理解には優れていますが、「その視覚変化が修正行動を必要とするか」という観点を持っていません。フィジカルAIにおいては、行動に影響しない見た目の違いは無意味です。最近ではLLMのKimi K3が事前学習済みSigLIPを捨ててゼロから言語予測で視覚表現を育てたように、行動という最終目標から逆算して視覚表現を直接育てるべき段階に来ています。\n\n### 2.2 世界行動モデル（WAM）\n動画拡散モデルをロボットの行動生成に転用するWAMが注目を集めていますが、潜在変数がVAEの画像復元に縛られているため、行動に関係のないピクセル再現に膨大なモデル容量とサンプリング時間を費やしてしまいます。推論時に動画生成を省く工夫も登場していますが、学習段階でピクセル復元損失に縛られている点は変わりません。また、凍結されたDINO特徴空間を流用する手法も、視覚エンコーダが行動と切り離されて学習されているという本質的な限界を抱えています。\n\n### 2.3 潜在世界モデルとJEPA\nピクセル復元を排した潜在世界モデルの歴史は、強化学習のMuZeroやTD-MPC、さらにはLeCunが提唱するJEPA（Joint-Embedding Predictive Architecture）へと連なります。しかし、ピクセルを復元しない潜在空間予測は「表現の崩壊（すべての入力に対して一定値を出力してしまう現象）」を起こしやすく、これまで多くの安定化トリックが必要でした。また、従来の潜在世界モデル（LeWMなど）は行動を単なる条件付け入力として扱い、制御にはテスト時の軌道探索を必要とするなどトイタスクにとどまっていました。RAW学習は、潜在行動の予測と物理行動の明示的な復元を主軸に据えることで、明示的な正則化項やテスト時探索に頼ることなく表現の崩壊を防ぎ、本格的な実課題で動作するSystem-1基盤モデルを実現しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Action-Centric Objective: RAW Learning in Latent Space",
+   "heading_ja": "ピクセルを一切描かない：RAW学習がもたらす三位一体の目的関数",
+   "summary_ja": "観測と行動の系列を自己回帰的に定式化し、変分下界の導出を通じて「行動復元」「潜在状態予測」「潜在行動予測」の3要素に分解しました。ピクセル生成を完全に排除し、勾配停止（stop-gradient）という極めてシンプルな工夫のみで潜在空間の崩壊を抑え込みます。",
+   "details_ja": "### 問題設定と変分目的関数\nロボットのマルチモーダル観測 $\\mathbf{x}_t$（カメラ画像、自己受容感覚、指示）と物理行動チャンク $\\mathbf{u}_t$ に対し、過去の行動による因果の混同を避けるため、観測履歴のみを条件とする自己回帰分布を考えます。高次元な画像を直接復元するのは計算負荷が大きすぎるため、観測エンコーダ $f_\\phi$ によって潜在状態 $\\mathbf{s}_t$ へ射影し、行動の背後にある抽象的意図を潜在行動 $\\mathbf{a}_t$ として定義します。\n\n物理行動と次状態の同時分布 $p_\\theta(\\mathbf{u}_t, \\mathbf{s}_{t+1} \\mid \\mathbf{s}_t)$ に対し、観測された状態遷移 $(\\mathbf{s}_t, \\mathbf{s}_{t+1})$ から事後潜在行動を推論する逆ダイナミクスエンコーダ $q_\\psi(\\mathbf{a}_t \\mid \\mathbf{s}_t, \\mathbf{s}_{t+1})$ を変分分布として導入します。イェンセンの不等式を適用することで、以下の3つの項からなるRAW目的関数が自然に導出されます：\n\n- **行動復元（$\\mathcal{L}_{\\mathrm{action}}$）**: 現在の潜在状態 $\\mathbf{s}_t$ と事後潜在行動 $\\mathbf{a}_t$ から、行動デコーダを用いて実際の物理行動チャンク $\\mathbf{u}_t$ を復元します。潜在表現が現実世界の制御にしっかりと接地（グラウンディング）されるための項です。\n- **潜在状態予測（$\\mathcal{L}_{\\mathrm{dynamics}}$）**: 前進ダイナミクスモデルが、$\\mathbf{s}_t$ と $\\mathbf{a}_t$ をもとに次の潜在状態 $\\mathbf{s}_{t+1}$ を予測します。ピクセルを描くことなく世界の物理的変化を先読みする能力を育てます。\n- **潜在行動予測（$\\mathcal{L}_{\\mathrm{policy}}$）**: 未来の状態を見ず、現在の $\\mathbf{s}_t$ だけから事後潜在行動を真似て予測する事前分布モデルです。これにより、推論時には未来の画像や逆ダイナミクスモデルが不要になります。\n\n### 学習の安定化と推論\n潜在空間予測モデルで常に問題となる表現崩壊ですが、本手法ではSimSiamのようにターゲット側の潜在状態 $\\operatorname{sg}(\\mathbf{s}_{t+1})$ と潜在行動 $\\operatorname{sg}(\\mathbf{a}_t)$ にストップグラディエント（$\\operatorname{sg}$）をかけるだけで、複雑な正則化項（SIGRegなど）を一切使わずに完全に防いでいます。行動復元損失からの勾配はエンコーダまで流れるため、行動に有用な特徴だけが研ぎ澄まされます。\n\n推論時は、現在の観測からエンコーダで $\\mathbf{s}_t$ を得て、潜在行動予測器で $\\hat{\\mathbf{a}}_t$ を予測し、行動デコーダで物理行動 $\\hat{\\mathbf{u}}_t$ を一発で生成するリアクティブなSystem-1制御が可能です。さらに、前進ダイナミクスを繰り返し回せば、潜在空間内だけで超高速な先読み（イマジネーション）も実行できます。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "RAW学習の3つの目的関数の関係です。(a) 逆ダイナミクスから得た潜在行動を物理制御に接地する行動復元、(b) ピクセルを描かずに次の状態を当てる潜在状態予測、(c) 現在の状態から行動を直接選ぶ潜在行動予測が、互いに連携して潜在空間を構築します。",
+     "caption": "Figure 1: Intuitive breakdown of the RAW training objective. (a) Action Reconstruction ( $\\mathcal{L}_{\\mathrm{action}}$ ): Conditioned on the current latent state $\\mathbf{s}_{t}$ and the posterior latent action $\\mathbf{a}_{t}=g_{\\psi}(\\mathbf{s}_{t},\\mathbf{s}_{t+1})$ , the action decoder grounds unified latent representations into executable physical control $\\hat{\\mathbf{u}}_{t}$ matched against ground-truth actions $\\mathbf{u}_{t}$ . …",
+     "image": "details/2612.40796/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Physics-Native Architecture: From ViT to WoT",
+   "heading_ja": "ViTを捨てて時空間を直視する：World Transformer（WoT）の機構",
+   "summary_ja": "固定グリッド前提のViTを廃し、多視点カメラ・自己受容感覚・指示を512個の潜在スロットに初期融合するWorld Transformerを構築しました。3D光線幾何（プルッカー座標）と連続物理時間RoPEを組み込むことで、あらゆるセンサ配置やサンプリング周期に自然に適応します。",
+   "details_ja": "### 4.1 マルチモーダル・トークン化と3D幾何接地\n従来のViTは画像を単なる2Dグリッドとして扱いますが、車載カメラとロボットの手先カメラでは同じピクセル位置でも物理的意味が全く異なります。ORIGIN-0では、カメラの内部・外部パラメータや歪みモデル（魚眼やKannala–Brandtなど）に基づき、各パッチの視線方向と光学中心からなる6次元のプルッカー光線（Plücker ray）座標を埋め込みます。これにより、カメラがアームとともに動いても、幾何学的自己同一性が保たれます。また、自己受容感覚や言語指示、ナビ用ゴール点もロボット基準の3D座標系へ統合され、パッチの可変長パッキング技術によって解像度やアスペクト比の違いをパディングなしで扱えます。\n\n### 4.2 ViTを用いない潜在融合：World Transformer\nWoTの最大の特徴は、画像ごとに独立した重いViTエンコーダを持たない点です。直交初期化された $N_s=512$ 個の潜在状態クエリが、全入力トークンを直接クロスアテンションで読み込みます。各層は「局所クロスアテンション $\\to$ スロット内の因果的時間アテンション $\\to$ スロット間の空間自己アテンション」に分解されており、計算量は入力トークン数に対して線形にしか増えません。これにより、7台以上の高解像度カメラストリームも軽快に処理できます。\n時間方向のエンコーディングには、離散的なフレーム番号ではなく、秒単位の実時間（物理クロック）に基づく1D Rotary Position Embedding（RoPE）を採用しています。これにより、フレームレートが不揃いなデータセットも同一の重みでそのまま処理可能です。\n\n### 4.3 潜在ダイナミクスモジュール\nモデルは全5モジュール構成で、いずれも同一のTransformerブロック（隠れ層幅 $C=1024$、12層、SwiGLU採用）で設計されています。逆ダイナミクスエンコーダ $g_\\psi$ は2時点の状態差から $N_a=32$ 個のコンパクトな潜在行動を抽出します。前進ダイナミクスモデル $p_\\theta(\\mathbf{s}_{t+1}\\mid\\mathbf{s}_t, \\mathbf{a}_t)$ と潜在行動予測器は、対角ガウス分布のパラメータを出力します。推論時には逆ダイナミクスが不要になるため、全体で1.3Bあるパラメータのうち、わずか0.9B〜1.1Bがアクティブになります。\n\n### 4.4 汎用行動インターフェース\n車の走行軌道、犬型ロボットの関節角、双腕アームの6-DoF制御など、多種多様な身体に対応するため、連続時間クエリ型のFlow Matchingデコーダを開発しました。各クエリは目標部位の識別埋め込み、相対的な物理経過時間、ノイズ付きコマンドを入力とし、10次元の統一表現（3次元位置変化、6次元連続回転、1次元グリッパー）を予測します。サンプリングレートに縛られず、任意のタイムスタンプでスムーズな物理行動を出力できます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "ORIGIN-0の全体構造です。(a) 学習時は逆ダイナミクスで潜在行動を抽出し、行動復元と次状態予測を同時に学習します。(b) 推論時は観測から即座に潜在行動を予測して制御するか、前進ダイナミクスを用いて潜在空間内で将来を想像（ロールアウト）します。",
+     "caption": "Figure 2: Overview of the ORIGIN-0 architecture. Multimodal observations (video, proprioception, language, goal points, and navigation maps) are fused by the ViT-free World Transformer into unified latent state tokens $\\mathbf{s}_{t}$ , while the generalist action interface decodes physical action chunks across diverse embodiments. (a) Training: given consecutive latent states $(\\mathbf{s}_{t},\\mathbf{s}_{t+1})$ , the inverse dynamics encoder $g_{\\psi}(\\mathbf{s}_{t},\\mathbf{s}_{t+1})$ infers a posterior latent action $\\mathbf{a}_{t}$ , which conditions both the generalist action interface for physical action decoding and the forward dynamics predictor $p_{\\theta}(\\mathbf{s}_{t+1}\\mid\\mathbf …",
+     "image": "details/2612.40796/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Universal Data Engine: Unifying Cross-Domain Physical Experience",
+   "heading_ja": "28,000時間の混沌を整流化する：ユニバーサル・データエンジン",
+   "summary_ja": "自動運転（約8,700時間）、ナビゲーション（約1,800時間）、マニピュレーション（約17,000時間）からなる約28,000時間の異種データを集約しました。時空間の厳密なアライメントと3段階の品質キュレーションにより、負の転移を防ぎ協調的な学習を可能にします。",
+   "details_ja": "### 5.1 データ収集\n物理スケールと相互作用の複雑さが異なる3領域を網羅しました。自動運転では世界25カ国をカバーするPhysicalAI-AV、Waymo、トラック走行ログ、さらにネット動画からカメラ軌道を3D復元して擬似行動を付与した独自データ（IVPA-Driving）など約8,741時間を収集。ナビゲーションでは室内MPC軌道（VLN-CE）や四足歩行、車いすロボットなど約1,769時間を集約。マニピュレーションではDROIDやOXE、大規模シミュレーション（InternData-A1）、双腕ロボットデータなど約17,378時間を統合しました。\n\n### 5.2 データのアライメント（整流化）\nばらばらなセンサ周波数や座標系を混ぜると勾配が衝突してしまいます。そこで以下の3軸で規格化を施しました：\n- **時間アライメント**: 主カメラを基準とする共通タイムラインを敷き、許容誤差窓を用いたゲーティングで非同期ストリームを厳密に同期。\n- **空間アライメント**: すべての基底座標系を右手系FLU（前+X、左+Y、上+Z）に変換。カメラは標準的なRDF系とし、マニピュレータの手先定義はツールセンターポイント（TCP）に統一。\n- **統計的正規化**: 車両のメートル級移動とロボットアームのミリ単位移動ではスケールが違いすぎます。部位カテゴリ（EEF、移動台車、関節など）ごとにパーセンタイル値（$q_{01}, q_{99}$）と平均・分散を独立集計し、損失関数における勾配の食い合いを根本から解消しました。\n\n### 5.3 3段階のデータキュレーション\n集めた生データにはセンサ不良や破綻した動作が大量に含まれます。これらを除くため3段階の選別を実施しました：\n- **単一モダリティ検査**: 黒画面・フリーズ・手先が映っていないフレームの除外、外れ値加速度の平滑化、URDF順運動学（FK）による手先姿勢の復元、指示文の自動修正。\n- **クロスモダリティ整合性**: SAM3によるロボットアームのセグメンテーションマスクと3Dモデル投影の一致度（IoU）を用いた較正ズレ検出、指令と実応答の相互相関ラグ補正、VLMを用いた指示文と実際の動画内容の厳格な照合。\n- **セグメント選定**: 自動運転における信号待ち停車と無駄なアイドリングの識別、操作タスクにおける把持直前・直後の重要区間の保護と前後トリミングなど、ドメインごとの意味を考慮した切り出しを行いました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "3段階のデータキュレーションパイプラインです。(a) 単一ストリームの異常値除去とURDFによる姿勢復元、(b) 視覚マスクと3D投影モデルの照合による較正ズレ検知などのクロスモダル検査、(c) ドメインごとの意味あるセグメント抽出を実施しています。",
+     "caption": "Figure 5: Overview of the three-stage multimodal data curation pipeline. (a) Single-Modal Quality filters corrupted, frozen, and hand-out-of-FoV video frames (OXE-Bridge #19569 ( Walke et al., 2023 ) ), suppresses kinematic spikes via cascaded median-Gaussian smoothing (RoboCOIN #422 ( Wu et al., 2025b ) ) with URDF FK recovery, and cleans or re-captions malformed instructions (InternData-A1 #11439, #65414 ( Tian et al., 2025 ) ). (b) Cross-Modal Consistency verifies video-state alignment via SAM3 mask vs. …",
+     "image": "details/2612.40796/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Experiments",
+   "heading_ja": "自動運転から双腕ロボットまで：1Bモデルが示した驚異の汎化力",
+   "summary_ja": "WaymoやAlpaSim、LIBERO-Plus、RoboTwin 2.0、RoboDojoといった主要ベンチマークでORIGIN-0を包括的に評価しました。わずか1Bのスクラッチ学習モデルでありながら、何倍も巨大な先行モデルや商用最先端モデルに匹敵・凌駕する性能を叩き出しています。",
+   "details_ja": "### 6.1 実装の詳細と学習設定\n事前学習では1ウィンドウあたり15フレームを抽出し、時間間隔を基本刻みの1倍・2倍・3倍（操作なら14〜42秒間、運転なら7〜21秒間）でランダムに変化させました。これにより、モデルは短時間の俊敏な動作から長時間の緩やかなダイナミクスまで同時に学習します。\n\n### 6.2・6.3 ベンチマーク結果\n- **自動運転（Waymo WOD-E2E & AlpaSim）**: オープンループ計画の難関ベンチマークWOD-E2Eにおいて、全体RFS（評価者フィードバック指標）8.22を記録し、2025年コンペ勝者Poutineなどを抑えてトップの性能を示しました。また閉ループシミュレータAlpaSimでは、シミュレータ環境を一切見ずにゼロショットで80.5点を獲得。デコーダのみを運転用に微調整した軽量ポストトレーニング版では85.2点に達し、衝突やコースアウトを大幅に低減しました。\n- **ロボット操作（LIBERO-Plus）**: 7種類の大規模な外乱（視点変更・照明・テクスチャ・ノイズ等）に対するゼロショット頑健性を測るLIBERO-Plusにおいて、78.1%の成功率を達成。オープン系ベースラインのOpenWAM-$\\alpha$（69.2%）やX-VLA（71.4%）を大きく引き離しました。特に照明変化（97.4%）やセンサノイズ（96.3%）に対してずば抜けた強さを示しています。\n- **双腕操作（RoboTwin 2.0 & RoboDojo）**: RoboTwin 2.0（50タスク）では、クリーン環境のデモのみで学習したにもかかわらず、ランダム環境を含む平均成功率で73.69%を記録。これは8Bパラメータを誇るUniWAM（71.34%）や6BのOpenWAM-$\\alpha$（69.0%）を、1B強のサイズで上回る結果です。さらに高難度なRoboDojo（42タスク）でも、全体成功率21.75%・スコア27.07をマークし、フロンティア商用モデルであるGPT-6 Astra（22.48% / 28.97）に肉薄する性能を達成しました。特に長期的記憶を要するタスク（Memory）では48.44%を記録し、動画世界モデル系ベースライン（9.11%以下）に対して5倍以上の圧倒的な大差をつけています。\n\n### 6.4 定量的分析とアブレーション\n事前学習のステップが進むにつれて、オープンループの軌道予測誤差（ADE）はマニピュレーションで73.0%、運転で80%以上削減され、これに完全に同期して閉ループ制御の成功率も急上昇しました。また、未知のセンサ解像度やアスペクト比に対するデータ拡張の有効性を検証したところ、適切なデータ拡張によりゼロショット転移時のADE悪化がほぼ完全に解消されることが確認されました。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "時間間隔のマルチスケールサンプリングの様子です。同じ動画クリップに対して0.5秒刻み（5ステップ行動）、1.0秒刻み（10ステップ行動）、1.5秒刻み（15ステップ行動）の遷移をランダムに課すことで、様々な時間解像度の物理法則を学習させます。",
+     "caption": "Figure 7: Observation intervals and action supervision. Each row shows the first transition from the same starting frame of a driving sequence. The percentages give the sampling probability of each multiplier. Blue dots mark sampled observations, and arrows indicate predictions of the next latent state. Each green tick marks one supervised action timestamp. At 10 Hz, intervals of 0.5, 1.0, and 1.5 s contain 5, 10, and 15 action steps, respectively.",
+     "image": "details/2612.40796/F7.jpg"
+    },
+    {
+     "key": "F15",
+     "caption_ja": "異なる解像度およびアスペクト比における軌道予測誤差（ADE）の比較です。データ拡張なし（薄青）では未知の解像度で誤差が急増しますが、幾何学的データ拡張（濃青）を施すことであらゆる解像度に安定してゼロショット適応できています。",
+     "caption": "Figure 15: ADE across resolutions and aspect ratios, with and without data augmentation. PhysicalAI-AV and Waymo are in-domain datasets, while Argoverse 2 is a dataset for zero-shot evaluation, i.e., the model has never seen any data from Argoverse 2 during training.",
+     "image": "details/2612.40796/F15.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "7 Conclusion",
+   "heading_ja": "世界を描くのではなく行動するために：フィジカルAIの新たな出発点",
+   "summary_ja": "ORIGIN-0は、行動中心のRAW学習と物理ネイティブなWoTにより、既存基盤モデルへの依存を断ち切った初の本格的エンドツーエンドJEPAモデルです。この1Bモデルの成功は、フィジカルAI独自のスケーリング則に向けた確かな第一歩となります。",
+   "details_ja": "本研究は、「フィジカルAIのスケーリングを支える真の原理とは何か」という根源的な問いに対し、デジタルAIの流用から脱却した新しい解を提示しました。ピクセル復元を一切行わず、潜在空間での状態・行動予測を通じて行動生成を最適化する「RAW学習」、そして多視点・連続時間を直接統合する「World Transformer（WoT）」の組み合わせにより、完全スクラッチかつ単一ステージの学習で1B規模の「ORIGIN-0」を構築しました。\n\n自動運転とロボット操作という、従来は別々のコミュニティで研究されてきた領域が、同一の表現基盤から高精度に実行できることが示された意義は極めて大きいです。トイタスクにとどまっていたJEPA（Joint-Embedding Predictive Architecture）の枠組みが、現実のオープンエンドな物理世界ベンチマークにおいて最先端の性能を発揮できることが証明されました。\n\n今後の展望として、著者らは(1) モデル規模とデータフライホイールのさらなるスケーリング（行動ラベルのない大量のWeb動画の取り込み）、(2) 高速なSystem-1制御と高次のSystem-2推論・強化学習との融合、(3) より複雑な五本指ハンドや人型全身協調制御への拡張を挙げています。物理世界で行動するための真の知能に向けた、力強いマイルストーンと言えます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "動画生成モデルのようにピクセルを復元しなくても、潜在空間での次状態予測と行動復元だけで、制御に必要な高品質な視覚・物理表現を十分に獲得できる。",
+  "画像ごとにViTを挟まず、最初からクエリベースで多視点・異種センサを潜在スロットに集約するWoT構造により、高解像度・多カメラ環境の計算量を劇的に圧縮できる。",
+  "秒単位の実時間に基づくRoPEや3D光線幾何埋め込みを採用することで、フレームレートやセンサ配置が不揃いなマルチドメインデータを同一モデルで直接共学習できる。",
+  "外部の巨大なVLMや画像モデルからの知識蒸留を行わず、行動中心の目的関数でゼロから学習した1Bモデルが、数倍大きな先行モデルを凌駕する高い運動制御性能を発揮する。"
+ ],
+ "limitations_ja": [
+  "VLMの事前学習重みを利用せずゼロから学習しているため、未見の複雑な語彙や抽象的な言語指示への追従性（オープンボキャブラリ性能）は既存のVLAモデルに劣る（System-2的な外部推論モデルとの連携が必要）。",
+  "潜在世界モデルによる先読み（イマジネーション）機能は備えているものの、現在の評価では主に自己回帰的な多チャンク生成にとどまっており、テスト時の本格的なモデル予測制御（MPC）や軌道最適化の効果は十分に検証されていない。",
+  "カメラ較正パラメータ（内部・外部パラメータ）の精度に依存する部分があり、幾何情報が完全に欠落した劣悪なネット動画のみからどこまで汎用的な3D表現を抽出できるかは今後の検証課題である。"
+ ],
+ "keywords": [
+  "Physical AI",
+  "World Transformer",
+  "Joint-Embedding Predictive Architecture (JEPA)",
+  "Action-Centric Pretraining",
+  "Autonomous Driving",
+  "Embodied Manipulation"
+ ],
+ "id": "2612.40796",
+ "title": "ORIGIN-0: Embracing Action-Centric Physical AI Pretraining",
+ "authors": [
+  "Zikang Zhou",
+  "Chantong Wang",
+  "Hongxin Chen",
+  "Liang Zhong",
+  "Yangxin Wu",
+  "Yiming Wan",
+  "Bin Zhang",
+  "Ruixiang Sun",
+  "Yi Sun",
+  "Kai Liang",
+  "Ruoyu Chen",
+  "Hua Hu",
+  "Xingtai Gui",
+  "Chuangrong Chen",
+  "Jianming Li",
+  "Hao Sun",
+  "Haokun Wang",
+  "Linjunhao Xiao",
+  "Lu Zhang",
+  "Wei Zhang",
+  "Zhaoyuan Zou",
+  "Zichao Guo",
+  "Peiliang Li",
+  "Xiaozhi Chen"
+ ],
+ "date": "2026-12-27",
+ "group": "focus",
+ "tags": [
+  "world-model",
+  "control",
+  "imitation-learning"
+ ],
+ "categories": [
+  "cs.AI",
+  "cs.CV",
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.40796",
+ "pdf_url": "https://arxiv.org/pdf/2612.40796",
+ "summary_ja": "物理知能の学習において、画像生成を行わず物理インタラクション列の自己教師あり次潜在予測と行動デコードのみを行う行動中心の事前学習パラダイムを提案。大規模言語モデルの次トークン予測に倣い、計算資源を効率的に使って物理AIをスケールさせる学習基盤を提供する。",
+ "generated": "2026-12-27",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.40796"
+}
