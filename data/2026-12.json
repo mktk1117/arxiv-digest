@@ -1,6 +1,186 @@
 {
  "entries": [
   {
+   "date": "2026-12-28",
+   "rank": 0,
+   "id": "2612.40976",
+   "group": "focus",
+   "title": "$η_0$: On the Emergence of Robot Use Capabilities in Agentic Models",
+   "title_ja": "η₀：エージェントモデルにおけるロボット利用能力の創発",
+   "summary_ja": "シミュレータと実機を統一インターフェースで制御する27Bモデルη₀を提案。シミュレーション上の軌道データのみで微調整を行い、RoboCasaタスクの成功率を25.0%から50.4%へ向上させ、実機Frankaアームでも途中で動かされたブロックを把持・配置する頑健なsim-to-real転移を実現した。",
+   "summary_en": "This paper introduces η₀, a 27B agentic model that controls simulated and physical robots via a shared OpenETA interface. Fine-tuned solely on simulated trajectories from LIBERO, it doubles the success rate on RoboCasa kitchen tasks from 25.0% to 50.4% and successfully adapts to physical Franka arm tasks under dynamic disturbances, demonstrating robust sim-to-real transfer.",
+   "authors": [
+    "Yifei Zhang",
+    "Zezheng Huai",
+    "Jinhao Wu",
+    "Yitong Chen",
+    "Yubang Wang",
+    "Yang Wang",
+    "Changyi Li",
+    "Yuhao Xu",
+    "Haocheng Xu",
+    "Jiahao Lu",
+    "Shicheng Fang",
+    "Sixian Li",
+    "Haozhe Zhang",
+    "Xuyang Ge",
+    "Lei Xiao",
+    "Pengfang Qian",
+    "Qiming Fan",
+    "Yikang Zhou",
+    "Jingjing Gong",
+    "Yang Gao",
+    "Jing Huo",
+    "Jie Tang",
+    "Hechang Chen",
+    "Yuxin Wang",
+    "Kai Lv",
+    "Xipeng Qiu"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "sim-to-real",
+    "imitation-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40976",
+   "image": "figures/2026-12-28/2612.40976.jpg"
+  },
+  {
+   "date": "2026-12-28",
+   "rank": 1,
+   "id": "2612.41331",
+   "group": "general",
+   "title": "GroundedRUA: Local Physical Grounding for Long-Horizon Robot-Use Agents",
+   "title_ja": "GroundedRUA：長期間モバイルマニピュレーションのための局所物理グラウンディング",
+   "summary_ja": "長期的なモバイル操作において、追加の方策学習や特権情報を用いずに、車載センサと機体状態に基づく決定論的な物理計算を基盤モデルに統合するGroundedRUAを提案。物理的実行結果に基づいて失敗箇所をピンポイントで復帰動作に結びつけ、安定したタスク達成を可能にした。",
+   "summary_en": "This paper presents GroundedRUA, which equips a frozen foundation model with lightweight, deterministic physical computation derived solely from onboard observations and local robot states. Without policy training or privileged information, it grounds the closed loop in physical execution to target missing effects during recovery, enabling robust long-horizon mobile manipulation.",
+   "authors": [
+    "Yuanshuai Li",
+    "Yuping Yan",
+    "Yunqi Zhao",
+    "Jiaqi Cheng",
+    "Bingxun Guo",
+    "Yaochu Jin"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "planning",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41331",
+   "image": "figures/2026-12-28/2612.41331.jpg"
+  },
+  {
+   "date": "2026-12-28",
+   "rank": 2,
+   "id": "2612.41073",
+   "group": "general",
+   "title": "AdaFF-SLAM: Dense Monocular SLAM with Adaptive Feed-forward Mapping",
+   "title_ja": "AdaFF-SLAM：適応型フィードフォワードマッピングによる密な単眼SLAM",
+   "summary_ja": "単眼密SLAMにおいて、事前学習済み幾何予測モデルのドメインギャップと時間的予測矛盾を解消するAdaFF-SLAMを提案。オンライン適応を用いてフィードフォワードモデルを逐次更新することで、実環境において大域的一貫性を保持した高精度な密幾何再構成を達成した。",
+   "summary_en": "This paper proposes AdaFF-SLAM, a dense monocular SLAM framework that performs online adaptation of feed-forward geometric prediction models. By addressing domain gaps and inconsistencies across sequential predictions, it achieves globally consistent, high-accuracy dense 3D reconstructions in real-world environments.",
+   "authors": [
+    "Lipu Zhou",
+    "Yaoyun Kang",
+    "Shengkai Sun",
+    "Junxiang Pang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "perception",
+    "navigation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41073",
+   "image": "figures/2026-12-28/2612.41073.jpg"
+  },
+  {
+   "date": "2026-12-28",
+   "rank": 3,
+   "id": "2612.41035",
+   "group": "general",
+   "title": "WSP4VLA: Cross-Task Generalization in Weight Space Programming for Vision-Language-Action Models",
+   "title_ja": "WSP4VLA：VLAモデルにおける重み空間プログラミングのタスク間汎化",
+   "summary_ja": "LLMが重み更新プログラムを記述するWeight Space Programming（WSP）をVLAモデルの視覚射影層に適用し、タスク間での編集転移性を検証。SmolVLAとX-VLAを用いた実験により、カメラ回転などの外乱下でも方策の汎化と性能維持が可能であることを示した。",
+   "summary_en": "This paper investigates Weight Space Programming for vision-language-action policies, where an LLM writes programs to directly update model weights. Evaluating SmolVLA and X-VLA under camera rotations and perturbations across LIBERO and Meta-World benchmarks, it demonstrates effective cross-task transfer of policy editing rules without retraining.",
+   "authors": [
+    "Hankyeol Kim",
+    "Jinwoo Park",
+    "Woojun Lee",
+    "Jaeik Park",
+    "Pilsung Kang"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "vision-language-action",
+    "imitation-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41035",
+   "image": "figures/2026-12-28/2612.41035.jpg"
+  },
+  {
+   "date": "2026-12-28",
+   "rank": 4,
+   "id": "2612.40637",
+   "group": "general",
+   "title": "Inner PieceS: Temporally Consistent Depth for Dynamic Regions via Piecewise-Rigid Motion Averaging",
+   "title_ja": "Inner PieceS：区分剛体運動平均化による動的領域の時間的一貫性深度推定",
+   "summary_ja": "動的物体を含む環境向けに、学習不要かつモデル非依存で時間的一貫性のある深度を推定するInner PieceSを提案。動的領域を局所的な剛体運動要素に分解し、予測深度と2Dトラッキングからフレーム間の剛体運動を平均化することで深度の揺らぎを抑制する。",
+   "summary_en": "This paper introduces Inner PieceS, a training-free and model-agnostic method to achieve temporally consistent depth estimation for dynamic regions. By decomposing moving content into locally rigid pieces and averaging rigid motions from predicted depth and 2D tracks, it substantially reduces depth fluctuations on moving objects.",
+   "authors": [
+    "Adam Betis",
+    "Yoni Kasten"
+   ],
+   "categories": [
+    "cs.CV"
+   ],
+   "tags": [
+    "perception",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.40637",
+   "image": "figures/2026-12-28/2612.40637.jpg"
+  },
+  {
+   "date": "2026-12-28",
+   "rank": 5,
+   "id": "2612.41074",
+   "group": "general",
+   "title": "ForeGuard: Task-Grounded Predictive Multimodal Safety for Embodied Agents",
+   "title_ja": "ForeGuard：身体化エージェントのためのタスク根拠型予測的マルチモーダル安全フレームワーク",
+   "summary_ja": "自然言語指示に従う身体化エージェント向けに、プロンプトインジェクションやタスク衝突、物理衝突を事前に予測・検知する安全フレームワークForeGuardを提案。テキスト解析と行動条件付き空間クエリ、目標誘導型視覚照合を統合してリスクを評価する。",
+   "summary_en": "This paper introduces ForeGuard, a task-grounded framework for predictive multimodal safety in embodied agents. By combining complementary textual representations, action-conditioned spatial queries, and goal-guided visual matching, it proactively detects prompt injections, task conflicts, and physical collisions.",
+   "authors": [
+    "Bohao Liao",
+    "Boyu Deng",
+    "Qipeng Song",
+    "Jin Cao",
+    "Jieling Wang",
+    "Jingchao Wang"
+   ],
+   "categories": [
+    "cs.LG"
+   ],
+   "tags": [
+    "safety",
+    "planning",
+    "llm-agent"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.41074",
+   "image": "figures/2026-12-28/2612.41074.jpg"
+  },
+  {
    "date": "2026-12-27",
    "rank": 0,
    "id": "2612.41052",
