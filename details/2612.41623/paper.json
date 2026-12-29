@@ -1,0 +1,141 @@
+{
+ "title_ja": "3DProgramWorld：密な3Dダイナミクスを解釈可能なプログラムとして学習するワールドモデル",
+ "tldr_ja": "大規模ニューラルネットワークに頼らず、LLMが「自己完結した学習アルゴリズムを持つPythonコード」を設計し、CPUのみで動作する高精度な3次元点群ダイナミクス予測モデルを実現しました。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "3DProgramWorldの開発ループ（全5ステップ）。LLM（設計者）は学習アルゴリズムを含むプログラムを書き、サンドボックスでデータから学習・評価させ、プローブや失敗ログから反復修正を行います。さらにシミュレータ上で能動的な「介入実験」を設計して未知の行動への予測力を鍛えます。",
+  "caption": "Figure 2 : 3DProgramWorld in five steps ( Sections 3.1 , 3.2 , 3.3 , 3.4 and 3.5 ). (1) The designer (LLM) generates the world model as an executable program with its own learning algorithm. (2) The lab executes the program in a sandbox, where learn fits it to the available data without exposing them to the designer’s context, and evaluates its performance through 5-fold cross-validation. (3) The designer uses feedback (illustrated by the ground-truth and predicted motion of one of the worst-performing clips), probe outputs, and its notebook to refine the program. …",
+  "image": "details/2612.41623/F2.jpg"
+ },
+ "overview_ja": "ロボットが自律的に作業を計画するには、「自分の行動によって周囲の物体がどう動くか」を予測するワールドモデルが不可欠です。これまでは膨大な実機・シミュレーション軌道データからディープニューラルネットワーク（DNN）に暗黙的に学習させる手法が主流でした。しかし、これらはGPUを必須とし、既知の物理法則や幾何学的な関係性までゼロから学習させるため、数百万件もの莫大なデータが必要になるという難点がありました。\n\nそこで本研究は、「プログラム型ワールドモデル（コードで書かれた環境モデル）」に注目しました。LLMが持つ物理知識を活かしてPythonプログラムとしてダイナミクスを記述するアプローチですが、従来のコード生成型はLLM自身のコンテキスト内でルールを推論していたため、大規模な3次元点群データを直接処理できず、未経験の行動に対する予測（反実仮想）にも弱いという壁がありました。この問題を解決するため、本論文では「LLMに予測ルールだけでなく、データから学習するアルゴリズム自体もPythonコードとして書かせる」という大胆な枠組み『3DProgramWorld』を提案しています。大量の点群データはサンドボックス内で生成コード自身が学習し、LLMには評価スコアやデバッグ出力のみを返すことで、APIコストをデータ量から完全に切り離しました。さらに、シミュレータ上で「途中で手を離したらどうなるか」といった介入実験を能動的に設計・実行して反実仮想のダイナミクスを補強します。\n\n家庭用ロボット操作ベンチマークBEHAVIOR-1KとRoboTwinで検証したところ、約200万軌道で事前学習されたDNNモデルPointWorldや約2.7万エピソードを用いたUNITASを相手に、大幅に少ないデータ量でありながら同等以上の予測精度を達成しました。推論時はLLMもGPUも不要で、CPU上のNumPy/SciPyだけで高速に動作することが実証されています。",
+ "contributions_ja": [
+  "LLM自身が学習アルゴリズム（決定木や幾何テンプレート選択など）を内包したPythonプログラムを生成し、大規模点群データをLLMのコンテキスト外のCPU計算で自己学習させる世界初の密な3次元プログラム型ワールドモデルを構築しました。",
+  "シミュレータ内でロボットの計画を改変（途中で把持解除、アーム停止など）する能動的な介入実験をLLMに設計させ、記録データには存在しない行動に対する汎化性能を飛躍的に高める実験駆動型のモデル探索手法を提案しました。",
+  "BEHAVIOR-1KおよびRoboTwinベンチマークにおいて、200万軌道で学習した巨大ニューラルモデルPointWorldやUNITASに対し、桁違いに少ないデータから学習しながら平均誤差や移動点誤差で上回る精度を達成しました。",
+  "完成したワールドモデルは独立したPythonコードとして凍結され、推論時にニューラルネット、LLM、シミュレータ、GPUを一切必要とせず、CPUのみで軽量・高速に動作することを示しました。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "巨大ニューラルネットに対抗する「LLMが書く自己学習プログラム」",
+   "summary_ja": "従来のDNNによる3Dワールドモデルは膨大なデータとGPU計算を要求し、既存のコード型モデルは点群のような大規模データを扱えず未知の行動に弱いという限界がありました。本研究は、LLMが学習アルゴリズムそのものをコードとして書き出し、さらにシミュレータ実験で反実仮想データを補うことで両者の弱点を克服する3DProgramWorldを提案します。",
+   "details_ja": "ロボット操作におけるワールドモデルは、「計画された行動を実行したとき、環境の各部位がどう動くか」を予測する基盤です。代表格であるPointWorld（Huang et al., 2026）は、初期点群とロボット軌道からシーン内全点の3次元運動を予測できますが、約200万件もの軌道データを学習し、13億パラメータの重みに暗黙的に知識を蓄えるため、GPU推論が必須で内部の修正も困難です。幾何拘束や物理法則といった当たり前の関係性すら大量データから強化学習しなければなりません。\n\n一方、LLMが遷移関数を実行可能なコードとして書き出す「プログラム型ワールドモデル（コードワールドモデル）」は、解釈性が高くCPUで自立動作する利点があります。しかし、密な3次元ダイナミクスへの適用には2つの根本的な壁がありました。1つ目は、LLM自身が学習器としてデータを読むか、固定オプティマイザが数個の定数を調整する程度だったため、数千シーンに及ぶ大規模な点群データをAPIコンテキストに収めきれない点です。2つ目は、記録されたデータには「ロボットが実際に行った動作」しか含まれず、「もし途中で物を離したらどう落ちるか」という反実仮想的な挙動を学べない点です。\n\n3DProgramWorld（図 F2）は、この2つの課題を次のアプローチで解決します。まず、ワールドモデルの「設計（LLM）」と「データ駆動学習（生成コード）」を明確に分離しました。LLMは `learn(data)` と `predict(theta, input)` を持つ1本のPythonプログラムを書き上げます。学習処理はNumPy等で書かれた決定フォレストなどのアルゴリズムとしてプログラム自身の中に組み込まれ、サンドボックス内で数千件のクリップから自律学習します。LLMにはスコアや失敗クリップのデバッグ情報（プローブ出力）だけが返るため、データ量を増やしてもLLMのAPI費用は一切跳ね上がりません。\n\nさらに2つ目の課題に対しては、LLM自身がシミュレータ（OmniGibson）上で「もしこのタイミングでグリッパを開いたら？」という介入実験を能動的に設計し、その結果を学習データに追加する仕組みを導入しました。これにより、未記録の動作計画に対する汎化能力が劇的に向上します。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "ニューラル3Dモデルとプログラム型モデルの系譜",
+   "summary_ja": "点群の流れを予測する密なニューラルワールドモデルと、記号世界を中心としてきたプログラム型ワールドモデルの先行研究を整理しています。本研究は、プログラムの明示性・独立性と、大規模データから学習できるニューラルモデルの利点を融合させた位置づけとなります。",
+   "details_ja": "### ニューラル3Dワールドモデル\n3次元ダイナミクスの予測モデルは、予測する状態表現によって分類されます。物体単位の剛体運動を予測するものや、グラフニューラルネットワーク（GNN）でスパースな粒子を追跡する粒子ベースモデル（流体や布向け）が存在します。中でも最も関連が深いのが、観測された全ピクセル・全点の変位を予測する「密な（dense）モデル」です。PointWorldは200万軌道で学習してBEHAVIOR-1Kベンチマークを確立し、UNITASは画像からロボット動作と点群変位を共同予測します。これらはすべて勾配降下法によって暗黙的に拘束条件を学習するため、推論にはGPUが必須で、データ規模への依存度が極めて高くなります。\n\n### プログラム型ワールドモデル\nLLMが遷移規則をコードとして出力する手法は、主に記号的な状態が与えられるグリッドワールドやゲーム環境で研究されてきました。LLMがプロンプト内でルールや定数を書き下す手法や、環境とのインタラクションからルールブックをコード化する手法（Memento 3など）があります。近年では、LLMが書いたコードの少数の定数や重みを外部オプティマイザで最適化する試み（EMPIRICなど）も現れましたが、学習アルゴリズム自体は固定されており、扱う状態も低次元や物体ポーズに留まっていました。生の知覚点群から密な3次元点フローを予測するプログラム型アプローチは存在しませんでした。\n\n### 本研究の位置づけ\n3DProgramWorldは、先行研究の枠組みを大きく超え、「学習アルゴリズムそのものをLLMにコードとして書かせる」ことで、点群の大規模データ学習を可能にしました。さらに、ロボットの行動計画を改変するシミュレータ介入実験を組み合わせることで、推論時にはGPUもLLMも使わずCPUコード単体で走る、極めて実用的な3次元ワールドモデルを構築しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 3DProgramWorld",
+   "heading_ja": "自己学習コードの生成と反実仮想実験の5ステップ",
+   "summary_ja": "3DProgramWorldは「設計者（LLM）」と「実験室（サンドボックス環境）」の反復改善ループで構成されます。プログラムが自身の学習器（learn）と予測器（predict）を持ち、クロスバリデーションや介入実験を通じて段階的にモデルを発展させます。",
+   "details_ja": "本フレームワークは、LLMである「設計者（designer）」と、コードの実行・評価・報告を担うソフトウェア「実験室（lab）」の対話的プロセスで進行します（図 F2）。\n\n### 3.1 学習アルゴリズムを自ら内包するプログラム\nロボットへの入力 $x$ は、初期点群 $P_0 \\in \\mathbb{R}^{N \\times 3}$（色・法線付き）、ロボット自身の点群、計画された動作（各ステップのグリッパ姿勢や開閉指令）、タスクIDなどです。物体名やセグメンテーションラベルは一切与えられません。出力 $\\hat{P} \\in \\mathbb{R}^{11 \\times N \\times 3}$ は全点の各ステップの予測座標です。\n設計者（LLM）は、`learn(practice, library) -> theta` と `predict(theta, input) -> forecast` という2つの関数を含む1本のPythonプログラムを書きます。ここで重要なのは、`theta` はDNNの重みではなく、NumPy/SciPyのみで実装された決定木フォレスト、幾何パーツテンプレート、保存ケース、物理定数など、完全に中身を読める明示的なデータ構造である点です。どの候補解剖（グリッパが掴んでいる物体はどれか等）を選ぶかを、自作の決定木でデータから学習させます。\n\n### 3.2 サンドボックス環境での安全な評価\n生成されたコードは、ファイルアクセスや外部通信が遮断されたサンドボックス内で安全に実行されます。約2300万点にもおよぶ練習データはプログラム自身が直接処理し、LLMのプロンプトには一切投入されません。実験室はエピソード単位の5分割交差検証を行い、スコア $S(\\pi) = \\overline{E}_{\\text{moving}} + 5\\,\\overline{E}_{\\text{all}}$（移動点の平均誤差 ＋ 静止点を動かしてしまったペナルティ）を計算してLLMにフィードバックします。\n\n### 3.3 フィードバックと自己修正\n設計者には、総合スコア、運動タイプ別の誤差、最も予測を外した15件のクリップ詳細、実験の予測と実測の比較が返されます。さらにLLMは最大4個の「診断プローブ（任意のクリップで内部変数をprint出力するコード）」を実行してバグや読み違えの原因を調査し、毎ラウンド返却される「ノートブック」に洞察を蓄積しながら次期バージョンのコードを改善していきます。\n\n### 3.4 実験駆動型の発見（介入実験）\n記録されたデータだけでは「途中で手を離したらどう落ちるか」が分かりません。そこで設計者は「ステップ $k$ でグリッパを開く」「アームを停止する」「速度を倍にする」といった物理的介入実験を最大20件提案できます。OmniGibsonシミュレータ上で元クリップの初期状態を正確に再現し、介入後の差分のみを元軌道にアンカリング（合成）して取得します。プログラムは結果を知らされる前に予測を立てて仮説検証を行い、得られた反実仮想データは練習データへと追加されます。\n\n### 3.5 モデルの凍結と単体推論\n練習期間が終了すると、最高スコアを出したプログラム $\\pi^\\star$ がコードハッシュで固定（凍結）されます。全練習データで一度だけ `learn` を実行して状態 $\\theta^\\star$ を保存。テスト時は `predict(\\theta^\\star, x)` のみが呼ばれ、LLMもシミュレータもGPUも不要な純粋なPythonスクリプトとしてCPU上で動作します。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "3DProgramWorldの反復開発プロセス。LLMが学習・推論コードを設計し、外部サンドボックスでデータから学習させてスコアを測定。デバッグプローブや能動的なシミュレータ介入実験を通じてプログラムを洗練させていきます。",
+     "caption": "Figure 2 : 3DProgramWorld in five steps ( Sections 3.1 , 3.2 , 3.3 , 3.4 and 3.5 ). (1) The designer (LLM) generates the world model as an executable program with its own learning algorithm. (2) The lab executes the program in a sandbox, where learn fits it to the available data without exposing them to the designer’s context, and evaluates its performance through 5-fold cross-validation. (3) The designer uses feedback (illustrated by the ground-truth and predicted motion of one of the worst-performing clips), probe outputs, and its notebook to refine the program. …",
+     "image": "details/2612.41623/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "200万軌道のニューラルネットを凌駕する精度と効率性",
+   "summary_ja": "BEHAVIOR-1KとRoboTwinで評価を実施し、PointWorldやUNITASといった巨大モデルを相手に上回る精度を記録しました。また、レーダーを用いた隠れ質量の推定タスクへの拡張や、CPU推論による圧倒的な省リソース性も実証しています。",
+   "details_ja": "### 4.1 BEHAVIOR-1KにおけるPointWorldとの比較\n未見のエピソードから抽出した221クリップ（Test）で評価しました（表 1）。ヒューリスティックな把持ルール（手先30cm以内を一緒に動かす）の平均移動誤差は3.34 cm、シミュレータの物体ラベルを使った特権的ルールでも2.67 cmです。約200万軌道で学習したPointWorldの平均移動誤差は2.13 cm（中央値0.79 cm、誤差0.1 cm未満のクリップは0%）でした。\nこれに対し、3DProgramWorldの凍結プログラムは平均移動誤差1.92 cmを達成し、PointWorldを10%削減しました。全点誤差でも0.155 cmとPointWorld（0.214 cm）より28%低く、実に全クリップの66%で誤差0.1 cm未満という「ほぼ完璧な予測（中央値0.009 cm）」を実現し、81%のクリップでPointWorldに勝利しました。学習に用いたのはわずか853クリップとケースライブラリであり、データ効率は圧倒的です。\n\n### 4.2 RoboTwinにおけるUNITASとの比較\nUNITAS（約2.7万エピソードで学習したマルチモーダル世界・行動モデル）のプロトコルに則り、未見の550エピソード（Test）で比較しました（表 2）。UNITASの移動点誤差0.548 cmに対し、3DProgramWorldは約1,900エピソードの学習のみ（画像入力すら未使用）で0.408 cmと25%削減を達成。静止点誤差は0.003 cmとUNITAS（0.059 cm）を95%削減し、最終フレーム誤差も42%改善しました。\n\n### 4.3 隠れた物理特性の予測（ミリ波レーダー拡張）\nカメラ点群からは見えない「閉じた箱の中身の重さ」を予測する実験です（図 F3、図 F8）。ロボットの手のひらに60 GHz FMCWレーダーとUWBレーダーを搭載し、把持瞬間の反射信号から内容物の密度と重さを推定するモジュールをLLMに追加生成させました（8ラウンド、12ドル）。5 kgを超えるとアームの過負荷制限で持ち上がらないという設定において、レーダー無しでは3.53 cmだった容器誤差が、レーダー連携モジュールにより2.80 cmへと20%削減され、重量超過による「持ち上がらない」現象を的確に予測できました。\n\n### 4.4 誤差の質的分析\n予測軌道の質を比較すると（図 F4、図 F10）、ラケットを持ち運ぶ剛体運動（0.62 cm vs 1.31 cm）やノートPCを開くヒンジ回転（1.62 cm vs 4.59 cm）において、プログラムモデルは真値に極めて近い軌跡を描いています。一方で、誤差が5 cmを超える10%のクリップ（シーンの誤認識）が平均誤差全体の79%を占めており、点群全体が緩やかにズレるPointWorldとは対照的に、「大半が完璧で、一部の解釈ミスで大外れする」という明確な特徴を持っています（図 F11、図 F12）。\n\n### 4.5 アブレーション研究\n「設計者（LLM）のみ（データ学習なし）」では誤差2.37 cmにとどまり、逆に「学習器のみ（最近傍クリップや単純DNN）」では4.92〜9.35 cmと壊滅しました。LLMの予算をすべて使って直接ルールを書かせても誤差2.43 cm止まりであり、コード内に自律学習器を持たせる設計の優位性が証明されました。また、介入実験を省いたモデルは計画改変テストでの誤差が大幅に悪化（6.66 cm vs 10.90 cm）し、能動実験が未経験動作への適応に決定的役割を果たすことが示されました。\n\n### 4.6 サイズ・速度・コスト\n凍結プログラムは5,963行のPythonコードと67 MBの学習パラメータで構成されます。CPU 1コアでの1クリップ（11ステップ×12,000点）の予測時間は2.0秒（PointWorldはCPU 2スレッドで12.0秒、16スレッドで3.4秒）。16並列プロセスでバッチ処理すると1クリップあたり0.18秒で完了し、メモリ消費もわずか5.3 GB（PointWorldはGPUで24.8 GB消費）です。開発にかかったLLM APIコストはBEHAVIOR-1K全体で165ドル、RoboTwinで106ドルと極めて安価でした。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "未見エピソードにおける2秒間の3D運動予測の比較。ラケットの運搬（上段）とノートPCのヒンジ開閉（下段）において、3DProgramWorld（中央）は真値（左）とほぼ一致するシャープな軌跡を予測できており、PointWorld（右）の鈍った予測を大きく上回っています。",
+     "caption": "Figure 4 : Forecasts of 2 s of motion on two additional test clips (unseen episodes), rendered from restored simulator states. Lighter colors indicate ground-truth positions after 2 s. Trajectories of the same sampled moving points are shown for ground truth (left), 3DProgramWorld (middle), and PointWorld (right). Grey dots indicate ground-truth endpoints; numbers denote per-clip moving errors.",
+     "image": "details/2612.41623/F4.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "手のひらレーダーを用いた隠れ質量の推定実験。把持瞬間のレーダー反射プロファイル（b）から内容物の密度を推定し、12 kgの過積載では「持ち上がらず静止する」（c）、3.5 kgでは「持ち上がる」（d）という分岐を正しく予測できています。",
+     "caption": "Figure 3 : Hidden contents: one test event (a closed gift box with three different contents). (a) The grasp in the simulator’s renderer, with the box’s front wall cut away to show the hidden contents, drawn as the block of glass that the simulation uses, filling 90% of the box’s inner height (the cameras see only the closed box); at the grasp, the radar in the holding palm takes a single reading, and the robot adds no motion for sensing. (b) Range profiles of the palm’s 60 GHz and ultra-wideband radar for the three contents of the same box. (c, d) Displacement of the box’s centroid over the 2 s clip. …",
+     "image": "details/2612.41623/F3.jpg"
+    },
+    {
+     "key": "F10",
+     "caption_ja": "テストセットにおける各種動作の軌道予測詳細。上段から玩具の運搬、ラケットの積載、冷蔵庫ドアの開閉。剛体運搬では誤差0.008 cmなど驚異的な精度を示す一方、ヒンジドアのような一部の機構ではPointWorldの方が良好なケースもあります。",
+     "caption": "Figure 10 : Forecasts of 2 s of motion on new episodes ( Test ), rendered from the restored simulator state: the robot and the objects at the first step; light: the moving parts’ true position 2 s later. Tracks of the same sampled moving points: the truth (left), 3DProgramWorld (middle) and PointWorld (right); grey dots: the true end positions. Rows: the clips at the median and the 75th percentile of 3DProgramWorld’s error among clips with motion above 5 cm, and the median clip in which a hinged part moves. Numbers: per-clip moving error. Clips above 5 cm are in Figure 11 .",
+     "image": "details/2612.41623/F10.jpg"
+    },
+    {
+     "key": "F12",
+     "caption_ja": "タスク別の平均移動誤差比較（点線より下が3DProgramWorldの優位領域）。評価した41タスク中23タスクでニューラルモデルPointWorldを上回りました。丸のサイズは5cm以上の大失敗エピソード数を表します。",
+     "caption": "Figure 12 : Per task ( D7 , about 20 episodes each): mean moving error of PointWorld against 3DProgramWorld; colour: the task’s dominant kind of motion; size: episodes with an error above 5 cm. Below the diagonal 3DProgramWorld is better. 3DProgramWorld achieves a lower mean moving error in 23 of the 41 tasks.",
+     "image": "details/2612.41623/F12.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "物理推論の新しい地平：プログラムとして自己進化するワールドモデル",
+   "summary_ja": "LLMが自律的な学習アルゴリズムを持つコードを生成することで、少ないデータから高精度かつ解釈可能な3Dワールドモデルを構築できることが示されました。推論時にGPUもLLMも不要な本アプローチは、ロボットのオンボード処理に新たな道を拓きます。",
+   "details_ja": "本論文は、大規模言語モデルが自身の物理的・幾何学的常識を活用し、独立して動作する3次元プログラム型ワールドモデルを合成できることを実証しました。学習処理をLLM自身の推論コンテキストの外に出すことで、データ規模の拡大とAPI利用コストを完全に分離し、シミュレータでの能動的な介入実験によって反実仮想の推論精度を大幅に向上させました。\n\nBEHAVIOR-1KおよびRoboTwinにおいて、数百万の学習軌道を費やした最新のニューラルワールドモデルと同等以上の精度を、桁違いに少ないデータで達成した意義は大きいです。何より、最終成果物がGPUも外部通信も必要としない軽量なPythonプログラムであるため、安価なロボットのオンボードCPU上でもリアルタイムに近い軌道予測とプランニングが可能になります。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：シミュレータの較正と多段階練習の詳細",
+   "summary_ja": "シミュレータ上で過去の把持状態を正確に再現・較正するキャリブレーション手法や、7段階にわたる段階的な練習プロセス（練習ステージスケジュール）の舞台裏について詳述されています。",
+   "details_ja": "### シミュレータのキャリブレーション（Section F.2）\nシミュレータの保存データには「グリッパがどの物体を把持しているか」の明示的なフラグが含まれていません。そのため、介入実験で状態を復元する際、どの物体を把持対象とみなすかのキャリブレーションが必要です。本研究では、記録動作に最も近い物体を選ぶ方式（flow）や、指の間に挟まっている物体を選ぶ方式（sim）など複数の修復候補を比較検証しました。169クリップ中157クリップでシミュレータ実験が正常に実行可能であり、物体の移動誤差中央値を0.47 cmに抑えて正確に実クリップの挙動を再現しています。\n\n### 7段階の練習ステージ（Section F.1）\nBEHAVIOR-1Kでの開発は、一度にすべてを与えるのではなく7段階（ステージ1〜7）で順次ツールを解放しながら進められました。\n- ステージ1：基礎的な169クリップでの初期開発（12ラウンド）\n- ステージ2：失敗クリップに焦点を当てた詳細フィードバックの導入\n- ステージ3：ヒンジドアなどを含む853クリップへのデータ拡張\n- ステージ4：診断プローブ（デバッグコード実行）とノートブック機能の追加\n- ステージ5：過去の類似ケースを参照する「ケースメモリ」の導入\n- ステージ6：シミュレータのシーン構造（関節情報など）の利用\n- ステージ7：6,100エピソードから集めた約2.4万件の「ケースライブラリ」の投入\n\nプローブやケースライブラリを順次導入するごとにスコアが着実に改善し、最終的な高精度モデルへと結実しました。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「LLMに直接推論させる」のではなく、「データから学習するアルゴリズムをLLMにコードとして書かせる」ことで、APIコンテキストの制限を回避しつつ数千万点規模の点群学習が可能になります。",
+  "シミュレータを用いた能動的な「介入実験（反実仮想のシミュレーション）」をモデル開発ループに組み込むことで、オフラインデータには含まれない行動（把持解除など）に対する予測性能が劇的に改善します。",
+  "完成したワールドモデルはNumPy等で書かれたスタンドアロンコードになるため、GPUを持たない安価なロボットでもオンボードCPUだけで高精度な3次元物理予測を回せる実用性があります。"
+ ],
+ "limitations_ja": [
+  "大半のクリップで誤差0.1 cm未満と驚異的な精度を誇る反面、シーンの解釈ミス（どの物体を掴んでいるか等の誤認識）が起きた10%のクリップで極端に大きな誤差を叩き出しており、全滅的エラーへの耐性に課題があります。",
+  "ヒンジ構造の回転や、物体が押されたり倒れたりする接触リッチな物理挙動に関しては、依然として巨大DNN（PointWorld）の方が安定して低い誤差を出すケースが見られます。",
+  "シミュレータ介入実験はシミュレータ環境（OmniGibson等）が存在することが前提であり、完全な実世界の実機ログのみから介入実験を生成することは現時点ではできません。"
+ ],
+ "keywords": [
+  "World Models",
+  "Dense 3D Dynamics",
+  "Programmatic Models",
+  "LLM Code Generation",
+  "Physical Interventions",
+  "Robotic Manipulation"
+ ],
+ "id": "2612.41623",
+ "title": "3DProgramWorld: Learning Programmatic World Models for Dense 3D Dynamics",
+ "authors": [
+  "Ali Bahri",
+  "Hongliang Li",
+  "Mehrdad Noori",
+  "Mahdi Beitollahi",
+  "Sobhan Hemati",
+  "Mehdi Setayesh",
+  "Jie Chuai",
+  "Zhitang Chen"
+ ],
+ "date": "2026-12-29",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "perception",
+  "planning"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.41623",
+ "pdf_url": "https://arxiv.org/pdf/2612.41623",
+ "summary_ja": "ロボットの行動に伴う3D点群の運動予測において、ニューラルネットの暗黙表現ではなく実行可能なコードを出力するプログラム型ワールドモデルを提案。LLMが物理知識に基づき学習アルゴリズムを含むプログラムを生成し、幾何拘束を満たす高精度な予測を行う。",
+ "generated": "2026-12-29",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.41623"
+}
