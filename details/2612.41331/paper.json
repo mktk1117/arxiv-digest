@@ -1,0 +1,148 @@
+{
+ "title_ja": "GroundedRUA：長期間モバイルマニピュレーションのための局所物理グラウンディング",
+ "tldr_ja": "行動の成否をコントローラの完了フラグではなく「狙った物理効果が生じたか」で捉え直し、局所キネマティクスとセーフガードを組み込むことで、追加学習やグローバル地図なしに長期的な移動マニピュレーションの成功率を大幅に引き上げました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "GroundedRUAの全体コンセプトです。コントローラの到着フラグだけでは実際の把持や持ち上げの成否が分からず、大域地図のドリフトで破綻しがちな従来手法に対し、ロボット基準の局所キネマティクス検証と実行時セーフガードを導入して、過去の成果を壊さずに着実にタスクを進めます。",
+  "caption": "Figure 1 : GroundedRUA uses local kinematics and controller safeguards to preserve progress. (a) Prior status-only and map-based loops break when motion arrival diverges from physical effects or global map drift invalidates saved goals. (b) On BEHAVIOR-1K task T85, GroundedRUA grounds a frozen model in local physical computation and continuity guards without policy training or a persistent 3D map. …",
+  "image": "details/2612.41331/F1.jpg"
+ },
+ "overview_ja": "基盤モデル（VLM）を使ってロボットに複雑な家庭内タスクを解かせる研究が盛んですが、数百ステップに及ぶ長期タスクでは、途中のわずかな動作のズレや失敗が致命的な結果を招きます。実は、コントローラが「目標位置に到達した」と返してきても物体を持ち上げられていなかったり、逆に途中で止まっていても目的が達成されていたりする「状態と物理効果の乖離」が頻繁に起きています。さらに、片腕を動かした反動でもう片方の物体を落とすといった干渉も、長期の成功を阻む大きな壁でした。\n\n著者らはこの問題に対し、「すべての動作を完璧にすること」を目指すのではなく、「足りない物理効果を回復の単位とし、過去の成果を壊さない」というアプローチを考案しました。それが本研究で提案する「GroundedRUA」です。追加のポリシー学習や事前デモ、さらにはドリフトしやすい大域的な3D地図を一切使わず、ロボット自身の車体座標系（robot_base）における決定論的なキネマティクス計算とセーフガードだけで、基盤モデルを物理世界に接地（グラウンディング）させます。\n\n家庭環境シミュレータBEHAVIOR-1Kの全100タスクで検証したところ、単一の凍結GPT-6.2-Solモデルで70.7%の成功率（2回試行のPass@2では78.0%）を達成しました。従来のエージェント（MobileRUA）を同じ推論コストで21.0ポイントも上回っています。さらに実機の双腕車輪型ロボットでもそのまま動作し、現実の複雑なリトライ動作を成功させられることを実証しました。",
+ "contributions_ja": [
+  "大域地図や追加学習を必要とせず、車載センサとロボット基準の局所計算だけで完結する物理実行フレームワーク「GroundedRUA」を提案した点",
+  "コントローラの完了フラグと実際の物理効果が双方向に乖離することを300エピソードの詳細な分析で定量化し、物理効果に着目した回復の重要性を示した点",
+  "BEHAVIOR-1Kの全100タスクにおいて、同一基盤モデルを用いた既存手法を21.0ポイント上回る70.7%の成功率を達成した点",
+  "シミュレーションと全く同じ枠組みを、実機の双腕車輪型ロボット2機種へゼロショットで直接展開できることを実証した点"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜロボットは「長時間の作業」で破綻してしまうのか",
+   "summary_ja": "コード生成ではコンパイラやテストがあるため失敗から回復できますが、物理世界ではコントローラの「動作完了」が目的達成を意味しないため、ステップが進むほど誤差が蓄積して破綻します。本論文では、動作の完全性ではなく「失われた物理効果の回復」を単位とする局所実行フレームワークGroundedRUAを提案します。",
+   "details_ja": "ソフトウェアの世界では、LLMは何百回もの対話を通じてエラーを直し、大きなコードベースを書き上げることができます。コンパイラやユニットテスト、バージョン管理システムが過去の成果を守り、エラー箇所を正確に教えてくれるからです。しかし物理環境ではそうはいきません。ロボットのコントローラが「目標姿勢に到達した（reached）」と返してきても、実際には物体を掴めていなかったり、逆に途中で何かに引っかかって止まったのに、物体はしっかり持ち上がっていたりします。\n\n特に台車・胴体・両腕が連動する双腕移動ロボットでは、空間的・時間的な結合が問題をさらに複雑にします。片方の腕で何かを直そうとした拍子に、もう片方の腕が保持していた物体を落としてしまったり、台車がわずかに動いて視界内の座標系が狂ってしまったりするのです。従来のロボット向けエージェント（RUA）は、カメラ画像とコントローラの完了フラグだけでループを回していたため、こうした連鎖的な破綻を防げませんでした。\n\nそこで著者らは、すべての動作を100%成功させることを諦め、頻繁に起きるズレを前提とした設計に切り替えました。着目したのは「失われた物理効果を回復の単位にする」という考え方です。事前の到達可能性チェック、事後の停止原因の診断、そして過去の成果を守るセーフガードの3つを組み合わせることで、凍結された基盤モデルの能力を最大限に引き出します。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "GroundedRUAの概念図です。コントローラの完了フラグと物理効果の乖離や大域地図の破綻を、局所キネマティクス計算とセーフガードによって解決し、長期タスクを確実に成功へと導きます。",
+     "caption": "Figure 1 : GroundedRUA uses local kinematics and controller safeguards to preserve progress. (a) Prior status-only and map-based loops break when motion arrival diverges from physical effects or global map drift invalidates saved goals. (b) On BEHAVIOR-1K task T85, GroundedRUA grounds a frozen model in local physical computation and continuity guards without policy training or a persistent 3D map. …",
+     "image": "details/2612.41331/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Method",
+   "heading_ja": "地図を持たず、局所計算だけで物理世界を味方につける仕組み",
+   "summary_ja": "GroundedRUAは、推論を行う基盤モデルと決定論的な実行層を明確に分離しています。実行層は事前の動作可能性チェック、事後の停止原因診断、そして過去の成果を守るセーフガードの3つの機能を提供し、すべてロボット基準の局所座標系で完結します。",
+   "details_ja": "GroundedRUAのアーキテクチャは、「判断する基盤モデル」と「物理を担保する実行層」の明確な役割分担が特徴です。世界全体の3D地図（TSDFマップなど）を保持すると、ロボットが移動するたびに累積誤差（ドリフト）で目標位置が狂ってしまいます。そのため、すべての計算はその瞬間のロボット台車座標系（$robot\\_base$）だけで完結させます。\n\n### 2.1 問題設定と役割分担\nロボットは頭部カメラと両手首カメラのRGB-D画像、関節角度、グリッパ開度などを観測し、局所的な目標姿勢や移動量を決定します。物理操作の連鎖において、(1) 事前の姿勢では届かない「実行可能性のギャップ」、(2) 停止した理由が分からない「状態の曖昧さ」、(3) ひとつの修正が過去の達成を壊す「長期の干渉」という3つの破綻箇所を特定し、これらを実行層の決定論的な処理でカバーします。\n\n### 2.2 双方向の局所キネマティクスと実行診断\n同一のURDF（ロボットの関節構造データ）を用いて、動作の前と後の両方でキネマティクス（運動学）を評価します。\n- **動作前の事前チェック**：VLMが「ここを掴みたい」と指示したとき、ロボットを動かさずに逆運動学（IK）を解き、現在の胴体姿勢で届くかを判定します。届かない場合は、胴体をどう動かせば届くかを自動で逆算してVLMに候補を返します。\n- **動作後の原因診断**：もし腕が途中で止まってしまったら、動作直前の状態から再度IKを評価します。「そもそも届かない距離だったのか」「途中で関節可動域の限界に達したのか」「何かに衝突して遮られたのか」の3つを明確に区別してVLMにフィードバックします。また、指先が勝手に閉じて物体を取り落とした（スリップ）兆候も検知して報告します。\n\n### 2.3 過去の成果を守る実行セーフガード\n局所的なリトライがタスク全体を台無しにしないよう、コントローラ層で3つの制約を自動適用します。\n- **非動作腕の空間保持**：片腕でリトライ作業を行っている最中、もう一方の腕の手先位置を車体座標系で厳密に固定し、掴んでいる物体を落とさないようにします。\n- **把持と姿勢の維持**：台車が移動したり胴体が動いたりしても、掴んでいる物体の把持指令をそのまま維持します。\n- **台車安定化と退避動作**：台車の走行中に床面の傾きが閾値を超えたり何かに引っかかったりした場合は即座に停止して転倒を防ぎます。また、物体を置いた直後の手先引き抜き動作では、置いたばかりの物体を倒さないよう直線的に離脱します。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "GroundedRUAの実行ループです。VLMが動作を計画する際、事前チェック（a）、セーフガード付き実行（b）、事後の乖離診断（c）が連携し、シチュエーションに応じた適切な修正を支援します。",
+     "caption": "Figure 2 : The GroundedRUA execution loop. The top row shows how the robot completes BEHAVIOR-1K task T85 by placing the dirty bowls and plates in the sink. (a) Query. Before acting, the frozen VLM can query 3D geometry and preview arm or base motion without advancing the simulation (dashed arrow). (b) Execute. The controller maintains grasps and monitors base stability across steps. (c) Feedback. The controller reports stalls and possible slips with the updated observations. A shared URDF model supports both reachability prediction and stall diagnosis. In the fridge example, the hand stops 18.2 cm short of a reachable target. …",
+     "image": "details/2612.41331/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "3 Experiments",
+   "heading_ja": "100タスクの大規模検証と実機へのゼロショット展開",
+   "summary_ja": "BEHAVIOR-1Kの全100タスクにおいて70.7%の成功率を記録し、同一条件の既存手法を21.0ポイント引き離しました。動作失敗が頻発しても物理効果に基づき適切にリトライすることで成功率を維持できることを示し、実機の双腕ロボットでも有用性を確認しました。",
+   "details_ja": "### 3.1 評価設定\n評価には大規模家庭環境ベンチマーク「BEHAVIOR-1K」を採用しました。ロボットはGalaxea R1 Pro（全方位移動台車、4自由度胴体、7自由度双腕）です。事前デモや大域地図、特権的な環境情報は一切与えず、シード値0のゼロショットで全100タスクを検証しました。\n\n### 3.2 全100タスクでの全体性能\nGPT-6.2-Sol Mediumを用いた比較では、先行研究のMobileRUAが成功率42.0%だったのに対し、GroundedRUA Mediumは63.0%を達成し、21.0ポイントもの大差をつけました。上位モデルのGPT-6.2-Sol Maxを用いた300エピソード（3インスタンス×100タスク）の検証では、単一試行で70.7%（平均進捗スコア $Q=0.809$）、2回試行（Pass@2）では78.0%（$Q=0.872$、91タスク解決）に達しました。タスクの長さ別に見ても、短いタスクから最長クラスのタスク（平均2.7万ステップ）まで成功率がほぼ落ちないという、驚異的な粘り強さを見せています。\n\n### 3.3 アブレーション検証：何が効いているのか？\n固定した20タスク（S20）で各機能を削ぎ落とす検証を行いました。基盤モデルの推論トークン数を揃えた状態で、動作グラウンディングとセーフガードを両方取り除いたベースライン（Minimal RGB w/o Continuity）にすると、成功率は75.0%から30.0%へと激減しました（$p=0.004$）。\n- セーフガードを抜くと、台車のスタックや転倒、物体の取り落としが多発して成功率が50.0%に低下します。\n- 動作グラウンディングを抜くと、腕の停止回数が3.4倍に跳ね上がり、無駄な試行錯誤でステップ数を浪費します。\nつまり、2つの機能が互いの弱点を完璧に補い合っていることが分かります。\n\n### 3.4 なぜ局所グラウンディングで動くのか：実行メカニズム分析\n成功した212エピソードを精査したところ、なんと93.4%のエピソードで腕の動作停止（不完全終了）が発生していました（中央値11回）。つまり、個々の動作が完璧だから成功したのではなく、「失敗をうまく吸収して回復できたから成功した」のです。実際、コントローラが「到達」と返しても10.9%は物体を持ち上げられておらず、逆に「途中で停止」しても60.7%は持ち上げに成功していました。GroundedRUAはフラグではなく実際の物理変化を捉えるため、持ち上げに失敗した時だけ42.2%の高確率で再把持（リグラスプ）を実行していました。\n\n### 3.5 実機ロボットでの検証\nシミュレータと全く同じコードスタックを、実機の双腕車輪型ロボット「Galaxea R1 Lite」および「Unitree G1-D」にそのまま移植しました。モデルには応答の速いGPT-6.3-Astraを用いましたが、花を花瓶に挿す作業や洗濯物の投入といった繊細な双腕協調タスクにおいて、事前干渉チェックや非動作腕の固定機能が完璧に機能し、実環境でもリカバリを成功させられることが確認されました。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "リカバリ中の進捗保護の様子です。(a)では右手が工具箱を開けたまま左手で落ちたペンチを拾い直します。(b)では片方の板を持ち上げた状態を維持してもう片方をリトライします。(c)では転倒を防ぐセーフガードが機能しています。",
+     "caption": "Figure 6 : Preserving progress during recovery. (a) In T19, the left hand regrasps the dropped pliers while the right holds the toolbox open. (b) In T15, the left hand recovers a missed board lift (insets show the left wrist) while the right keeps the other board raised. (c) In T65, w/o Progress Continuity tips over in a doorway ( $92.6^{\\circ}$ peak tilt), whereas Full GroundedRUA halts at an $8.22^{\\circ}$ depth-based tilt estimate and backs up before entering. External views reconstruct logged poses.",
+     "image": "details/2612.41331/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "実機ロボットGalaxea R1 Liteでの動作検証です。(a)左手を上げて花瓶と茎を同時に確認し、(b)両手の指先が衝突するのを事前に検知して軌道を修正し、(c)片手だけ持ち上げに失敗した現象を検知して片腕だけでリトライしています。",
+     "caption": "Figure 7 : Active observation and local corrections on Galaxea R1 Lite. (a) Each column pairs simultaneous head and left wrist views. Between the first two snapshots, the left gripper rises 114 mm and the right gripper’s position changes by 3.4 mm. The right hand aligns the stem tip (yellow) with the rim (cyan). (b) The first three views show the same stop. Both hands still hold the garment. The next command changes the gripper orientations and increases the lateral spacing of the targets from 151 to 195 mm (arrows). Both arms reach the revised targets. (c) The left wrist view is ambiguous at closure and after a short lift. …",
+     "image": "details/2612.41331/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Related Work",
+   "heading_ja": "学習ベースからエージェントへ：既存アプローチとの違い",
+   "summary_ja": "従来のVLAや事前デモに依存する手法、大域地図や状態機械を前提とするエージェントに対し、GroundedRUAは車載センサと局所キネマティクスのみで完結し、追加学習や決め打ちの回復パイプラインを持たない点が根本的に異なります。",
+   "details_ja": "ロボットの長期操作の研究は、大きく分けて2つの潮流があります。ひとつはVision-Language-Action（VLA）モデルのように大量のデモデータからエンドツーエンドで学習する手法です。もうひとつは、凍結された基盤モデル（LLM/VLM）をプランナーとして使い、コード生成やAPI呼び出しを通じてロボットを動かす「Robot-Use Agent（RUA）」の系統です。\n\n後者のRUA研究では、大域的な3Dボクセルマップ（TSDF）をリアルタイムに更新したり、事前に定義されたスキルや状態遷移機械を用意したりするアプローチが主流でした。例えばMobileRUAは大域地図とデモから得られた事前知識を組み合わせていますし、CARIOなどは特権的な物体認識や決め打ちのリカバリ手順を組み込んでいます。\n\nこれに対しGroundedRUAは、大域地図の維持コストやドリフトの問題を嫌い、徹底して「ロボットの現在地から見た局所的な情報」だけで戦う点にオリジナリティがあります。専用のリカバリモジュールや学習済み検証器を用意するのではなく、ロボットが本来持っているURDF構造と手先カメラの幾何関係という、極めて軽量で決定論的な物理計算を実行層に持たせた点が新しい立ち位置です。",
+   "figures": []
+  },
+  {
+   "heading": "5 Discussion and Limitations",
+   "heading_ja": "推論モデルと物理層の役割分担、そして残された課題",
+   "summary_ja": "推論モデルが進化しても物理層の接地がなければ長期タスクは解けず、両者の協調が不可欠です。一方で、布などの柔軟物の複雑な変形操作、ミリ秒単位の高周波制御、VLMの推論遅延による実行時間の長さが今後の課題として挙げられます。",
+   "details_ja": "### 推論モデルと局所物理層の相補的な関係\nアブレーション実験が明確に示したのは、どれほど賢い最先端のフロンティアモデルを使っても、物理層のセーフガードやグラウンディングがなければ成功率は30%にとどまるという事実です。プランニング能力の向上だけで物理世界の壁を乗り越えることはできません。無駄な動作を減らす局所チェックと、過去の成果を守るセーフガードがあって初めて、推論モデルの柔軟な判断力が活きてきます。\n\n### 本手法の限界と課題\n一方で、著者らはいくつかの限界も正直に認めています。\n- **未解決タスクの存在**：BEHAVIOR-1Kの全100タスク中、14タスクは単一試行で解けませんでした。布を細かく畳むような変形物操作や、視界から隠れた物体の長期的追跡、多数の条件を同時に満たし続ける作業などがボトルネックになっています。\n- **ダイナミクスと高周波制御**：本手法は静的なキネマティクスとステップごとの確認に基づいているため、動的なキャッチングや接触リッチで滑らかな手先器用さ（高周波フィードバック制御）を代替するものではありません。\n- **推論レイテンシ**：ステップごとにフロンティアモデルを呼び出すため、実機実験では1つの複合タスクを終えるのに60分以上かかるなど、実時間での動作速度にはまだ課題が残っています。",
+   "figures": []
+  },
+  {
+   "heading": "6 Conclusion",
+   "heading_ja": "まとめ：物理効果を中心としたリカバリが長期操作を拓く",
+   "summary_ja": "本研究は、長期タスクの信頼性が「個々の動作の完璧さ」ではなく「物理効果に基づいた回復と進捗の保護」によって決まることを示しました。GroundedRUAは軽量な局所計算のみで基盤モデルを物理世界に接地させ、シミュレーションと実機の両方で高い性能を実証しました。",
+   "details_ja": "本論文では、基盤モデルを用いた長期的な移動マニピュレーションにおいて、なぜロボットが失敗し、どうすれば自律的に回復できるのかを徹底的に解明しました。300エピソードの詳細な分析を通じて、コントローラの完了ステータスと実際の物理変化が頻繁に食い違うことを定量的に示し、このギャップを埋めるフレームワーク「GroundedRUA」を提示しました。\n\n大規模な大域地図や追加の強化学習を一切行わず、車載カメラとURDFに基づくだけの軽量な計算によって、BEHAVIOR-1K全100タスクで70.7%という極めて高い成功率を達成しました。さらに、シミュレータで開発した仕組みがそのまま実機ロボットへ移植可能であることも証明しました。物理的な制約をシンプルかつ決定論的にエージェントへ橋渡しする本アプローチは、今後のロボット基盤モデル研究にとって極めて実践的で重要な指針となるはずです。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "付録：実機での詳細な挙動とセーフガードの動作ログ",
+   "summary_ja": "実機Galaxea R1 Liteにおける詳細なツールの挙動や、台車ドリフト後の再計測、洗濯機ドラム内での退避制御、そして双腕による布の扱いなど、ハードウェア固有のリカバリ事例が報告されています。",
+   "details_ja": "付録では、シミュレーションだけでなく実機（Galaxea R1 Lite）上でGroundedRUAがどのように動作したかの詳細なケーススタディが紹介されています。\n\n### B.1 姿勢適応とハードウェアセーフガード\n例えば雑誌を机の端から取る動作では、固定胴体のIKで手先が届かない（誤差77.7 mm）と予測された際、胴体関節の変化量が安全閾値（0.50 rad）を超えていたため、VLMが明示的に胴体角度を指定して姿勢を変えてから正確にアプローチしました。一方、紙コップを掴んだまま別のコップに重ねる動作では、胴体変化量が閾値以内だったため、把持を維持したままコントローラが自動で胴体をアシストして到達誤差6.09 mmで成功させています。また、洗濯機のドアにアプローチした際に台車が8.5 mmドリフトしたことを検知すると、即座に手首カメラからドア位置を再計測して進入軌道を修正する様子が確認されました。\n\n### B.2 能動的視点と布の扱い\n花瓶に花を挿すタスクでは、右手に花を持っているため右手首カメラが葉で遮られ、花瓶の開口部が見えなくなりました。そこでロボットは空いている左手首カメラを114 mm持ち上げて斜め上から見下ろすことで、茎の先端と花瓶のフチを同時に視界に捉え、右手のアライメントを成功させました。また洗濯機のフチに引っかかった布の回収では、指先を閉じたまま押し込む戦略と、指先でつまんで持ち上げる戦略を状況に応じて使い分けるなど、柔軟なリカバリが実現しています。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "実機における姿勢適応の様子です。(a)では胴体関節を大きく動かす必要があるため明示的に姿勢を変更し、(b)では小さな変化で済むためコップを掴んだまま自動アシストで目標に到達しています。",
+     "caption": "Figure S1 : Posture adaptation with unchanged hand targets and prior cup recovery. (a,b) The middle panels report the predicted fixed-torso IK position error, the largest proposed change in any torso joint, and the final reported reach error. (c) Earlier in the same cup-stacking run, the robot rights two fallen cups together before resuming stacking.",
+     "image": "details/2612.41331/F8.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "ロボットのコントローラが返す「動作完了（reached）」と「実際に物体が動いたか」は頻繁に乖離するため、回復のトリガーは物理効果で判断すべきである",
+  "ドリフトしやすい大域地図を持たなくても、ロボット基準の局所キネマティクス計算だけで長期タスクの到達可能性判定と停止原因診断が十分に行える",
+  "長期タスクの成否を分けるのは「動作を失敗しないこと」ではなく、「局所的なリトライが過去の成果（保持している物体や配置済みのアイテム）を壊さないこと」である",
+  "基盤モデルの推論能力が高くても、実行層の物理グラウンディングとセーフガードがなければ成功率は半分以下に落ちる"
+ ],
+ "limitations_ja": [
+  "布や衣類などの柔軟物を細かく折り畳むような、複雑な変形を伴う操作では依然として失敗しやすい",
+  "ステップごとに基盤モデルのAPIを呼び出すため、実機での連続動作に1時間以上を要するなど推論遅延が大きい",
+  "静的なキネマティクス解析とステップ確認が前提であり、ミリ秒単位の高周波制御が要求される動的タスクにはそのまま適用できない"
+ ],
+ "keywords": [
+  "Robot-Use Agents",
+  "Long-Horizon Manipulation",
+  "Physical Grounding",
+  "Mobile Manipulation",
+  "Zero-Shot Execution",
+  "BEHAVIOR-1K"
+ ],
+ "id": "2612.41331",
+ "title": "GroundedRUA: Local Physical Grounding for Long-Horizon Robot-Use Agents",
+ "authors": [
+  "Yuanshuai Li",
+  "Yuping Yan",
+  "Yunqi Zhao",
+  "Jiaqi Cheng",
+  "Bingxun Guo",
+  "Yaochu Jin"
+ ],
+ "date": "2026-12-28",
+ "group": "general",
+ "tags": [
+  "manipulation",
+  "planning",
+  "perception"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.41331",
+ "pdf_url": "https://arxiv.org/pdf/2612.41331",
+ "summary_ja": "長期的なモバイル操作において、追加の方策学習や特権情報を用いずに、車載センサと機体状態に基づく決定論的な物理計算を基盤モデルに統合するGroundedRUAを提案。物理的実行結果に基づいて失敗箇所をピンポイントで復帰動作に結びつけ、安定したタスク達成を可能にした。",
+ "generated": "2026-12-29",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.41331"
+}
