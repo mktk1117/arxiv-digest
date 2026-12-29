@@ -1,0 +1,141 @@
+{
+ "title_ja": "Inner PieceS：区分剛体運動平均化による動的領域の時間的一貫性深度推定",
+ "tldr_ja": "動く物体の深度がフレーム間でチカチカと揺れる課題に対し、動的領域を小さく硬い「破片」に分割して大域的な運動アベレージングを適用することで、追加学習なしにあらゆるベースモデルの深度の一貫性を劇的に改善する手法です。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "IPSのパイプライン全体像です。ベースモデルから得た深度とカメラ姿勢に対し、動く領域を剛体とみなせる小さなピースに分割し、回転アベレージング・深度アンカー付き位置推定・グループ化・リンク結合・平滑化を経て、隣接フレームからの頑健な深度中央値補正を行います。",
+  "caption": "Figure 2 : Overview of IPS . Given the depth and fixed cameras of a base model, IPS estimates a rigid motion per piece of the moving content and uses it to correct the depth (steps 3.1–3.8 of Sec. 3 ). Shown on the DAVIS camel video with MegaSaM, following one piece (yellow); locks mark quantities that are fixed. Steps 3.3 and 3.6–3.7 are schematic.",
+  "image": "details/2612.40637/F2.jpg"
+ },
+ "overview_ja": "4D再構築やロボットの環境認識では、動いている人や物体の3次元形状と運動を正確に捉えるために「時間的に一貫した深度」が不可欠です。しかし、現実世界で動的シーンの完璧な4D真値データを集めるのは難しく、幾何学的な拘束条件も背景のような静的シーンに比べて著しく不足しています。その結果、最新の大規模な動画深度推定モデルであっても動的領域の深度はフレームごとに揺らぎ、従来のテスト時最適化手法も動く物体を制約から除外してしまうため、動く物体の深度ジッターは長年の未解決問題でした。\n\nそこで著者らは、動く物体も局所的には変形せず硬いまま動くという「区分的剛体（piecewise-rigid）」の仮定に着目しました。動的領域を小さな破片（ピース）に分割すれば、2D追跡点とベースモデルの深度からフレーム間の相対運動が求まります。ただし各フレームの深度にはブレがあるため、フレームペアごとに推定した運動同士は食い違ってしまいます。本研究はこの矛盾を解くために、Structure from Motion（SfM）でカメラ姿勢を統合する「運動アベレージング」を逆に利用し、全フレームで整合するピースの絶対運動を逆算する枠組み「Inner PieceS（IPS）」を考案しました。\n\n評価には、フレーム間の真の3D変位と予測変位の差を距離で正規化した新たな無次元指標「mACE」を導入し、MPI SintelやDynamic Replica、実環境データセットで検証を行いました。その結果、追加の学習を一切行わず、既存のあらゆるモデル（VGGT-Ω、MegaSaM、Depth Anything 3）に対して動的領域の一貫性エラーを21〜35%削減し、フレームごとの精度も落とさずに向上させることを実証しました。",
+ "contributions_ja": [
+  "動画深度・カメラ姿勢を出力する任意のモデルに対して、追加学習なしで動的領域の時間的一貫性を大幅に高める後処理フレームワーク（IPS）を提案した点。",
+  "動的シーンの局所ピースに運動アベレージングを適用し、深度アンカー付き位置決め、剛体グループ化、関節リンク結合、画像拘束付き姿勢平滑化を統合した最適化手法を確立した点。",
+  "推定した幾何から直接レンダリングするのではなく、求めた運動に沿って各フレームの予測値を頑健に集約（中央値補正）することで、元のモデルが持つ微細なディテールを保つ工夫を導入した点。",
+  "動的物体の時間的一貫性を正しく評価するため、3D変位誤差を深度で正規化した無次元の客観指標（mACE）を提案・定式化した点。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "動く物体の深度がチカチカ揺れてしまう根本的な理由と解決策",
+   "summary_ja": "静的シーンとは異なり、動く物体は複数フレーム間で幾何学的な拘束が効かないため、既存手法では深度が激しく振動してしまいます。本研究は物体を微小な剛体ピースに分解して運動アベレージングをかけることで、追加学習なしに一貫性を取り戻す手法「IPS」を提案します。",
+   "details_ja": "4D再構築やロボットマニピュレーションでは、動いている対象の3次元形状がフレーム間で滑らかに繋がることが極めて重要です。しかし、これが極めて難しいのには2つの理由があります。1つは実世界での動的な4D真値データの収集が非常に困難であること、もう1つは幾何学的な拘束が背景ほど働かないことです。静止した点であればカメラ姿勢と2D軌跡から全フレームでの3D位置が一意に決まり、各フレームの予測値を擦り合わせることができます。しかし動く点ではこの制約がなく、各フレームの出力が独立に暴れてしまいます。\n\n既存のフィードフォワード型動画モデルは深度が振動しやすく、テスト時最適化を行う手法も静止領域の制約に頼るあまり動的領域を最適化から除外してしまいます。結果として、異なるフレームから復元した動的物体の点群は空間上で整合せずバラバラになってしまいます。\n\nここで提案する「Inner PieceS (IPS)」は、動的コンテンツを局所的にほぼ剛体として振る舞う小さなピースに分解します。1つのピースの2D軌跡をあるフレームの深度で3Dに持ち上げ、別フレームの2D位置と対応付けることで相対剛体運動が計算できます。ただしフレームごとの深度誤差のせいで、異なるペアから求めた運動同士は矛盾します。この矛盾こそが深度の不整合の証拠です。IPSは大域的SfMで使われる「運動アベレージング」を逆転適用し、全フレームペアの食い違いを最小化する各ピースの剛体運動を一度に解き明かします。\n\nさらに、ピースごとのスケールをベース深度に係留（アンカー）し、一緒に動くピース同士をグループ化し、関節で接するグループをリンクで繋ぐことでドリフトを防ぎます。最後に、求めた運動に沿って近傍フレームの深度予測値を現在フレームへ運び、それらの中央値へと補正することで、元のモデルが持つ豊かなディテールを失わずに揺らぎだけを除去します。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "単眼動画深度推定と剛体SfMの融合",
+   "summary_ja": "動画深度推定やテスト時最適化の先行研究は静的シーンを主眼に置いており、動く物体を十分に制約できていませんでした。IPSは古典的な局所剛体SfMと運動アベレージングの着想を、現代の大規模な学習済み単眼深度モデルの後処理へと拡張した点に新規性があります。",
+   "details_ja": "### 単眼・動画深度推定\n単一画像からの深度推定モデルは多様なデータセットで学習され高い汎化性能を持ちますが、動画にそのまま適用すると激しくフリッカーが発生します。これに対し、時間的アテンションや動画拡散事前分布を用いたモデル、動画全体から深度とカメラ姿勢を同時に予測するモデル（VGGT-Ωなど）が登場していますが、依然として動的領域のチカチカは解消されていません。IPSは学習不要（training-free）であり、深度とカメラ姿勢を出力できる任意のベースモデルの上にそのまま適用可能です。\n\n### 動画深度の時間的一貫性\nテスト時最適化を行うCVDやRobust CVD、MegaSaMなどは、フレーム間の幾何拘束に合わせて深度を整えます。しかし、これらはシーン全体が静止している前提に依存しており、動く物体はマスクアウトされるか重みを小さくされるため、動的領域の深度は野放しのままでした。ビデオごとにネットワークを追加学習するアプローチもありますが、近年の巨大な基盤モデルを動画ごとにファインチューニングするのは計算コスト上現実的ではありません。\n\n### 区分的剛体シーンと運動アベレージング\n非剛体な変形シーンを小さな剛体パッチの集合として再構築するアイデアはSfMの分野で古くから研究されてきました。また、複数の相対運動から大域的に整合する絶対運動を求める「運動アベレージング」（回転アベレージングや位置アベレージング）もSfMの標準技術です。IPSはこれらを現代の単眼深度推定と組み合わせ、学習済みモデルの深度をノイズ除去・一貫化するための幾何学的足場として巧みに再利用しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "IPSのメカニズム：破片への分解から中央値補正まで",
+   "summary_ja": "動的領域を追跡点クラスタによる微小ピースへ分割し、回転アベレージングと深度アンカー付き位置最適化によって剛体運動を推定します。さらにグループ化とリンク結合で剛性を高めた後、近傍フレームの深度を運動に乗せて運び、中央値フィルタで時間的ノイズを除去します。",
+   "details_ja": "### 3.1 ピース分解（Piece Decomposition）\nまず動いている領域のマスクをオープン語彙検出器とSAM2で取得し、カメラ運動を補正しても動いている領域を特定します。その内部に高密度な2D追跡点を配置（AllTracker）し、画像座標・色・ベース深度を用いたk-meansクラスタリングによって、動画全体で同一性を保つ小さな剛体ピース（目標面積約330ピクセル）に分割します。\n\n### 3.2 回転アベレージング（Rotation Averaging）\n各ピースについて、2フレーム以上生存する代表的な追跡点を選びます。フレーム間の相対剛体運動を求める際、1点の深度はノイズが大きいため、ピース内の深度に平面をフィッティングしてノイズを除去します。フレーム間の対応関係からRANSAC SQPnPを用いて相対回転 $R_{ab}$ を求め、それらすべての整合性を最大化する絶対回転 $R_a$ をブロック行列のスペクトル緩和問題として一括で解きます。\n\n### 3.3 深度アンカー付き位置決め（Depth-Anchored Positioning）\n回転が決まったら、ピースの並進 $t_a$ とピース固有座標系での3D点 $P_k$ を同時に解きます。GLOMAPに着想を得た視線レイ拘束 $E_{\\mathrm{ray}}$ に加え、ベースモデルの深度にピースのスケールを係留する $E_{\\mathrm{depth}}$ を最小化します。これにより、スケール不定性を防ぎつつ、全フレームの深度情報を取り込んだ剛体形状を復元します。\n\n### 3.4 運動のグループ化（Motion Grouping）\n隣接するピース同士が一体となって動いている場合（例：1本の腕全体）、別々に解くよりもまとめた方が頑健です。そこで、3D中心間の距離が時間を通じてほぼ一定に保たれている隣接ピース同士を貪欲法でマージし、プールした追跡点を用いてより強力な剛体運動を再計算します。\n\n### 3.5 リンク結合位置決め（Linked Positioning）\n関節などで繋がった異なるグループ同士（例：上腕と前腕）は、一体の剛体運動はしませんが、関節付近の距離は一定に保たれます。そこで、グループ境界を跨ぐ追跡点ペアの距離変化をペナルティとするリンク拘束項 $E_{\\mathrm{link}}$ を導入し、グループ間の相対位置がドリフトしてバラバラになるのを防ぎます。\n\n### 3.6 運動の採択・棄却（Motion Selection）\n無理なマージによって運動が狂うのを防ぐため、グループ化やリンクを適用した運動が、単独ピースの運動と同等以上の再投影誤差を保てているか検証します。悪化した場合は単独ピースの運動へフォールバックし、それすら破綻している場合はベース深度をそのまま保持します。\n\n### 3.7 時間的姿勢平滑化（Temporal Pose Smoothing）\n視線方向の並進成分は視差が小さいためジッターが残りやすい傾向があります。そこで、画像上の追跡点投影が数ピクセル以上ズレない範囲に制限しつつ、ピースの中心軌跡と回転に対して時間方向の局所2次多項式フィッティングを行い、滑らかな姿勢へと補正します。\n\n### 3.8 時間的中央値補正（Temporal Median Correction）\n求めた剛体幾何から深度を直接再レンダリングすると、ピース境界の不連続やディテールの喪失を招きます。そこでIPSは、求めた運動 $M_a M_s^{-1}$ を使って近傍フレーム $s$ の元深度予測値を現在フレーム $a$ にワープさせ、それらの中央値（メディアン）へと元の深度を補正します。この補正量を画素単位へ密に補間して適用することで、モデル本来のディテールを残したまま時間的ノイズだけを除去します。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "DAVISの動的シーンにおける深度補間の比較です。左上のベース予測や右上のアベレージングなし相対運動、左下のカメラ姿勢のみによる補間では動的形状が破綻していますが、右下の提案手法（Ours）だけが破綻なく滑らかに深度を統合できています。",
+     "caption": "Figure 3 : We compare the effects of interpolating depth from multiple frames using different motion estimates on dynamic content from an in-the-wild video in DAVIS [ 28 ] . Top left is the base depth prediction from VGGT- $\\Omega$ [ 38 ] , top right is using relative motion parameters (w/o motion averaging), bottom left is using camera poses [ 18 ] , bottom right is our final output. Out of all interpolations, ours is clearly the only one to not break dynamic depth.",
+     "image": "details/2612.40637/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Evaluation",
+   "heading_ja": "動的深度の一貫性を正しく測る新たな評価指標「mACE」",
+   "summary_ja": "従来のフレーム単位の評価や静止シーン向けの指標では動く物体の時間的チカチカを正しく測れません。そこで本研究は、真値の追跡点に沿った3D変位誤差を深度で正規化した無次元指標「mACE」を提案しました。",
+   "details_ja": "### 深度精度と既存指標の限界\n従来のAbsRelやlogRMSEといった静的な深度誤差指標は、フレームごとにスケールとシフトを合わせて評価されることが多く、時間的なフリッカーやドリフトを覆い隠してしまいます。また、動画向けの一貫性指標として提案されてきたOPW（オプティカルフロー順応誤差）やTAE・MFC（カメラ姿勢によるワープ誤差）は静止シーンを前提としており、カメラに向かって近づく物体のような「正しい深度変化」までエラーとしてペナルティを与えてしまう欠点がありました。\n\n### 無次元指標 mACE（mean Absolute Consistency Error）\nそこで著者らは、フレーム $t$ から $t+g$ への真値の対応点に沿って、予測深度から復元した3D変位と真値の3D変位の差を測る指標 $e_g$ を定義しました。\n\n$$e_g = \\frac{\\|(\\hat{\\mathbf{X}}' - \\hat{\\mathbf{X}}) - (\\mathbf{X}' - \\mathbf{X})\\|_2}{Z}$$\n\nここで $Z$ は真値深度であり、これによって割ることで誤差が無次元化され、データセットやモデル間で公平な比較が可能になります。カメラ座標系で計算されるためカメラ自身の動きも含んだ相対変位が比較され、予測カメラの誤差とは独立に「純粋な深度の時間的一貫性」を評価できます。フレーム間隔 $g=1$ では連続フレーム間の細かなチカチカ（フリッカー）を捉え、$g=4$ や $g=16$ などの大きな間隔ではゆっくりとした形状のドリフトを評価します。",
+   "figures": []
+  },
+  {
+   "heading": "5 Experiments",
+   "heading_ja": "実験結果：あらゆるベースモデルで一貫性と精度を両立",
+   "summary_ja": "MPI SintelやDynamic Replica、実環境データセットにおいて、VGGT-ΩやMegaSaM、Depth Anything 3に適用した結果、動的領域の一貫性エラーを21〜35%削減しました。アブレーションにより、運動アベレージングと位置決めの各要素が不可欠であることが示されています。",
+   "details_ja": "### 定量評価\nMPI Sintel（22クリップ）およびDynamic Replica（29クリップ）で評価を実施しました。対象としたベースモデルは、オプティマイゼーション系のMegaSaM、フィードフォワード型のDepth Anything 3（DA3-Nested）および最先端のVGGT-Ωです。既存のプラグイン型スタビライザー（Wangら, NVDS）と比較したところ、NVDSは入力を大きく劣化させたのに対し、IPSは153通りのモデル・クリップペア中151ペアで一貫性エラー（mACE_1）を改善し、全体として21〜35%の大幅な削減を達成しました。さらに、AbsRel（0.7〜3.9%改善）やlogRMSE（0.2〜2.2%改善）など、フレーム単体の深度精度もすべての設定で向上しました。\n\n### アブレーション研究\nSintelデータセットでの構成要素の削減実験から、以下の重要な洞察が得られました：\n- **運動アベレージングの重要性**：アベレージングを行わずフレームペアごとのSQPnP相対運動を直接使うと、生の予測値よりも全指標が悪化します。\n- **回転アベレージング**：回転アベレージングを単なる相対回転の数珠つなぎ（チェイニング）に置き換えると、一貫性の改善効果の約40%が失われます。\n- **位置決め最適化**：位置決め最適化（Positioning）をスキップすると利得の28%が失われ、古典的な並進アベレージングに置き換えると精度も一貫性も生予測より悪化します。\n- **姿勢平滑化と中央値補正**：局所的な2次フィッティングと中央値フィルタにより、急激なフレーム間の飛びが効率的に抑えられています。\n\n### 定性評価\nシーンフローの可視化では、3次元的な動きのベクトルが真値に大幅に近づいていることが確認できます。また、Panoptic Studioの人物3D軌跡比較では、ベースモデルの深度から復元した軌跡が前後に激しく揺れているのに対し、IPSを適用した軌跡は滑らかで真値の軌跡に極めて忠実に追従しています。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "MPI Sintelにおけるシーンフロー（XYZ変位をRGBで可視化）の比較です。上からVGGT-Ω、DA3、MegaSaMの順で、IPSを適用した結果（Ours）はベースモデル特有のムラやノイズが消え、真値（Ground truth）の滑らかな動きに大幅に近づいています。",
+     "caption": "Figure 4 : We show clear visual improvements in scene flow quality, encoding signed $xyz$ to RGB, on the MPI-Sintel dataset on each of the base models (top to bottom: VGGT- $\\Omega$ [ 38 ] , DA3 [ 21 ] and MegaSaM [ 20 ] ) in our benchmarks ( Sec. 5.1 ), indicating the scene moves in 3D closer to the ground truth.",
+     "image": "details/2612.40637/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "Panoptic Studioの実データにおける追跡点の3D軌跡比較です。ベースモデル（オレンジ破線）はフレームごとに深度が激しく前後に暴れていますが、IPS補正後（青実線）は真値（黒実線）に沿って非常に滑らかな軌跡を描いています。",
+     "caption": "Figure 5 : We compare 3D trajectories of selected tracked points from the Panoptic Studio dataset [ 16 ] in WorldTrack [ 8 ] with the base model (top is VGGT- $\\Omega$ [ 38 ] , middle and bottom are DA3 [ 21 ] )’s estimate and our corrected predictions. Depth is aligned such that all depth estimates start the tracking from the same 3D point, thus only judging the shape of the motion. In all 3 cases, our trajectories (blue) are clearly closer to the ground truth (black) than the baseline (dashed orange).",
+     "image": "details/2612.40637/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Conclusions and Limitations",
+   "heading_ja": "まとめと今後の展望：幾何学的アプローチの復権",
+   "summary_ja": "IPSは、動的コンテンツを剛体ピースに分解して運動アベレージングをかけることで、追加学習なしに深度の一貫性を飛躍的に高めました。今後は本手法で得られた一貫性の高い3D軌跡を擬似ラベルとして、一貫性を持つ次世代エンドツーエンドモデルの学習に活かすことが期待されます。",
+   "details_ja": "本研究は、動的シーンの深度が一貫性を欠く問題は「学習データが足りないから本質的に不可能な課題」なのではなく、「適切な幾何拘束が課されていない未拘束な問題に過ぎなかった」ことを示しました。古典的かつ強力な運動アベレージングという幾何学ツールを現代の深層学習モデルと融合させることで、追加のネットワーク学習なしに動的深度を大きく安定化できることが証明されました。\n\n実行時間に関しては、50フレームのクリップを2基のGPUで処理するのに4〜5分を要しますが、その約7割以上は既存の物体検出・SAM2セグメンテーション・点追跡といった前処理（フロントエンド）に費やされています。これらはベースモデル内部で既に計算されている特徴やオプティカルフローを再利用することで大幅に高速化可能です。\n\n将来の方向性として著者らは、真値データを必要としないIPSの出力を「擬似正解（pseudo-labels）」として利用し、最初から動的領域の一貫性を担保して出力できるフィードフォワード型ニューラルネットワークの学習損失として組み込む構想を挙げています。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix",
+   "heading_ja": "【付録】実環境での検証、各種ハイパーパラメータの感度、および限界の考察",
+   "summary_ja": "実世界動画（WorldTrack等）での有効性検証、近傍窓長 $h$ などのパラメータ感度、他の整合性指標との比較、そして全フレームで共有される系統的バイアスを修正できない限界について詳細に報告されています。",
+   "details_ja": "### 実環境データセットでの検証\nPanoptic Studio（固定カメラ・動く人物）およびAria Digital Twin（ADT: エゴセントリック動画）の実データで検証した結果、実環境でもベースモデルの $g=1$ 一貫性エラーが27〜46%削減されました。ただし、MegaSaMが人物の前後関係を全フレーム一貫して40%遠くに誤認していたシーン（basketball_6）のように、全フレームで共通して生じている静的なスケール歪みやバイアスは、時間方向の中央値補正では修正できません（図 F6 参照）。\n\n### 幾何レンダリングとの比較と中央値補正の意義\n推定した剛体平面幾何から直接深度をレンダリング（Canonical planes）した場合、隣接するピース間の境界で平面同士が接合せず、ドラゴンの身体がバラバラの薄板に裂けてしまう不連続性が発生します（図 F7 参照）。これに対し、IPSが採用した「運動に沿って元深度を運び、中央値で補正する」方式は、元の深度マップが持つ滑らかな曲面とディテールを完全に保持します。\n\n### 時間窓 $h$ とパラメータ感度\n中央値補正の時間窓 $h$ については、$h=5$（前後5フレーム、計11フレーム）が精度と一貫性の最良のトレードオフを与えます。窓を広げると大きなフレーム間隔での一貫性は向上しますが、高速に動くシーンではモデルの局所精度（logRMSE）が低下する傾向が見られました。また、ピースサイズやリンク閾値などの主要パラメータを $\\pm 50\\%$ 変化させても性能変動は極めて小さく、手法の頑健性が確認されています。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "Panoptic Studioの実データ（basketball_6）の真上視点比較です。MegaSaM（右上）は手前の人物の距離を全フレームで一貫して約40%奥に潰して予測しており、時間フィルタリングを行うIPS（右下）でも全フレーム共通の系統誤差は修正できないという限界を示しています。",
+     "caption": "Figure S2 : Frame 100 of Panoptic Studio basketball_6, seen from the side, with the camera on the left and depth increasing to the right. Base predictions (top) and IPS (bottom). Black dots are the ground-truth 3D track points, placed on each model’s rays with a single median scale per video, as in the consistency metric. Each column is shown in the units of its own model. VGGT- $\\Omega$ and DA3-Nested place both players on their tracks. MegaSaM places the player close to the camera (bottom of the input frame) about $40\\%$ too far relative to the player at the back. The error is shared by all frames, so IPS leaves it unchanged.",
+     "image": "details/2612.40637/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "Sintelでの幾何レンダリングとIPSの比較です。推定した平面幾何から直接レンダリングした点群（左下）はピース境界が裂けてバラバラになりますが、IPS（右上）は元の連続的なドラゴンの身体の形状を崩さずに保持できています。",
+     "caption": "Figure S5 : Rendering from canonical planes on Sintel temple_2 (VGGT- $\\Omega$ , frame 24), shown as point clouds from the same viewpoint, with the input frame and its dynamic mask (white). Since each plane is fitted on its own, the planes of neighboring pieces do not meet: the dragon breaks into overlapping sheets, and part of a wing separates from the body. IPS corrects the base depth and keeps its continuous surface, including the base model’s error in the shape of the wing, which it cannot remove since it is shared by all frames. On this clip, both outputs reach similar accuracy and consistency, so per-pixel metrics barely register the discontinuities.",
+     "image": "details/2612.40637/F7.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "動画深度モデルの動的領域におけるチカチカは、学習不足ではなく推論時の幾何拘束の欠如が主因であり、局所剛体モデルによってテスト時に後処理で解決可能である。",
+  "運動アベレージングは静的SfMだけでなく、動く物体の微小ピースの相対運動を全フレームで大域統合する際にも極めて強力に機能する。",
+  "推定した幾何から直接深度を再レンダリングするのではなく、「幾何運動に沿って元モデルの予測値を運び、中央値で整調する」アプローチが、ベースモデルの解像度やディテールを損なわない鍵となる。",
+  "動的深度の評価には、静的メトリクスではなく、真値軌跡に沿った3D変位誤差を正規化したmACEのような指標を用いるべきである。"
+ ],
+ "limitations_ja": [
+  "全フレームにわたって一貫して生じている絶対スケールの狂いやバイアス（系統的誤差）は、時間方向の中央値補正では修正できない。",
+  "オープン語彙検出器やトラッカーが動的物体を見落とした場合（例：小型物体や極端に速い部位）、その領域は補正されず元の不安定な深度のまま残る。",
+  "ベースモデルが出力するカメラ姿勢が固定されている前提のため、カメラ姿勢自体の推定に大きな誤差があると、それがピースの誤った運動として転嫁されてしまう。"
+ ],
+ "keywords": [
+  "Dynamic Video Depth",
+  "Motion Averaging",
+  "Temporal Consistency",
+  "Piecewise-Rigid",
+  "Structure from Motion"
+ ],
+ "id": "2612.40637",
+ "title": "Inner PieceS: Temporally Consistent Depth for Dynamic Regions via Piecewise-Rigid Motion Averaging",
+ "authors": [
+  "Adam Betis",
+  "Yoni Kasten"
+ ],
+ "date": "2026-12-28",
+ "group": "general",
+ "tags": [
+  "perception",
+  "simulation"
+ ],
+ "categories": [
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.40637",
+ "pdf_url": "https://arxiv.org/pdf/2612.40637",
+ "summary_ja": "動的物体を含む環境向けに、学習不要かつモデル非依存で時間的一貫性のある深度を推定するInner PieceSを提案。動的領域を局所的な剛体運動要素に分解し、予測深度と2Dトラッキングからフレーム間の剛体運動を平均化することで深度の揺らぎを抑制する。",
+ "generated": "2026-12-29",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.40637"
+}
