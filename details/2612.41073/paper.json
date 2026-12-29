@@ -1,0 +1,130 @@
+{
+ "title_ja": "AdaFF-SLAM：適応型フィードフォワードマッピングによる密な単眼SLAM",
+ "tldr_ja": "学習済み3D深層モデルを単眼SLAMに使う際に生じる環境のズレや地図の不整合を、軽量なスパースSLAMの追跡結果を自己教師信号としてLoRAでオンライン適応させることで解決した高精度な密SLAMフレームワークです。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "AdaFF-SLAMの全体アーキテクチャです。リアルタイムで追跡を行うスパースSLAMモジュール、適応済みモデルで密な点群を生成する局所密マッピングモジュール、そしてスパースSLAMの推定結果とカメラ内部パラメータを教師信号としてLoRAでVGGTを逐次更新するFFM適応モジュールの3つが連携して動作します。",
+  "caption": "Fig. 2: System overview. AdaFF-SLAM consists of three modules: a sparse SLAM module for real-time localization and sparse 3D reconstruction, a local dense mapping module for efficient online reconstruction using the updated FFM, and an FFM adaptation module for progressively refining the model.",
+  "image": "details/2612.41073/F2.jpg"
+ },
+ "overview_ja": "単眼カメラの映像からカメラ自身の位置姿勢を推定しつつ、周囲の密な3次元形状を復元する「単眼密SLAM」は、ロボットの自律移動や障害物回避において極めて重要な技術です。近年、画像を入力するだけで一発で3次元形状を予測できるフィードフォワードモデル（FFM; 例えばVGGTなど）が登場し、これをSLAMに組み込む研究が盛んに行われています。しかし、学習済みモデルの重みを固定したまま逐次適用すると、未知の環境に対するドメインギャップによって局所的な幾何予測が狂ったり、連続するサブマップ間でスケールや形状の食い違いが生じて大域的な地図が破綻したりするという深刻な課題がありました。\n\nそこで著者らは、事前学習済みモデルを現場の環境に合わせてリアルタイムに適応させる「AdaFF-SLAM」を提案しました。着眼点は、古典的なマルチビュー幾何に基づくスパースSLAM（点ベースのSLAM）が、密な形状は取れなくても局所的なカメラ姿勢や疎な3Dランドマークの位置を極めて高精度かつ一貫して推定できる点です。AdaFF-SLAMでは、このスパースSLAMの推定結果と既知のカメラ内部パラメータを教師信号とし、LoRA（Low-Rank Adaptation; パラメータ効率の良い微調整手法）を用いてFFMをオンラインで逐次ファインチューニングします。\n\n評価実験は、屋内ベンチマークであるReplicaやICL-NUIM、実環境ドローンデータセットEuRoC MAVを用いて行われました。その結果、既存の最先端手法と比較してChamfer Distance（再構成誤差）を最大38%以上削減し、F1スコアを大幅に向上させることに成功しました。これにより、深層学習モデルの高い表現力を活かしつつ、幾何学的な破綻のない頑健な密SLAMが実現できることが示されました。",
+ "contributions_ja": [
+  "スパースSLAM、適応型FFMによる局所密マッピング、FFMオンライン適応の3モジュールを統合した新しい単眼密SLAMフレームワークAdaFF-SLAMを提案した点。",
+  "スパースSLAMの高精度な局所姿勢や3Dランドマーク、既知のカメラ内部パラメータを教師信号としてFFMをオンライン適応させる手法を世界で初めて導入した点。",
+  "LoRAを活用して計算効率の高いオンライン適応を実現し、過去のサブマップで得た幾何知識を後続のサブマップ予測へ継続的に波及させる仕組みを構築した点。",
+  "ReplicaおよびICL-NUIMデータセットにおいて既存SOTAを大きく上回り、Chamfer Distanceで最大38.14%の誤差削減を達成した点。"
+ ],
+ "sections": [
+  {
+   "heading": "I INTRODUCTION",
+   "heading_ja": "単眼密SLAMの壁：なぜ最新の深層3Dモデルをそのまま使えないのか？",
+   "summary_ja": "単眼密SLAMはロボティクスにおいて極めて重要ですが、最新のフィードフォワード3Dモデル（FFM）をそのまま使うと、未知環境での汎化性能不足やフレーム間の幾何学的不整合によって地図が破綻します。本論文では、スパースSLAMの幾何情報をガイドにしてFFMをオンラインでLoRA適応させるAdaFF-SLAMを提案し、この課題を根本から解決します。",
+   "details_ja": "単眼カメラのみから周囲環境の密な3次元形状と自身の位置姿勢を同時に推定する「単眼密SLAM」は、ドローンの自律飛行やロボット掃除機のナビゲーション、AR/VRなどで長年求められてきた基盤技術です。初期の手法（DTAMなど）はテクスチャ依存度が高く、近年のDROID-SLAMなどは高精度なものの計算負荷が大きいという課題がありました。\n\n最近、DUSt3RやVGGTといったフィードフォワードモデル（FFM）が登場し、画像群を入力するだけでニューラルネットワークが直接3次元点群やカメラ姿勢を出力できるようになりました。これを受けてMASt3R-SLAMやVGGT-SLAMなどの応用手法が次々と登場しています。しかし、既存手法には決定的な弱点が2つあります。\n\n- 未知環境への汎化の限界：事前に学習した固定パラメータのまま動作させるため、訓練データと異なる見た目や照明の環境に入ると、幾何の予測精度が著しく低下します。\n- 大域的な一貫性の欠如：連続する画像やサブマップごとに独立して幾何を予測するため、前後の予測間でスケールや形状の微妙な食い違いが生じ、地図を統合していくうちに壁が何重にもズレるような破綻（レイヤリング）が起きてしまいます。\n\nここがポイントなのですが、古典的なマルチビュー幾何に基づくスパースSLAMは、密な形状復元こそできないものの、局所的なカメラ姿勢や特徴点の3D位置を非常に正確にトラッキングできます。そこで著者らは、「スパースSLAMが持つ確かな幾何学的制約を使って、その場でFFMをオンライン適応（ファインチューニング）させればよい」という発想に至りました。これを実現したのがAdaFF-SLAMです。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "ICL-NUIMデータセットにおける再構成結果の比較です。(a) VGGT-SLAMや(b) VGGT-SLAM 2.0では局所的な予測エラーや大域的な地図の食い違いによる破綻が見られますが、(c) 本手法（AdaFF-SLAM）はオンライン適応により(d) 真値（Ground Truth）に近い正確で一貫した形状を復元できています。",
+     "caption": "Fig. 1: Motivation and qualitative comparison on the ICL-NUIM dataset [ 2 ] . (a)–(b) VGGT-SLAM [ 3 ] and VGGT-SLAM 2.0 [ 4 ] suffer from local geometric prediction errors and global inconsistencies in the reconstructed map. (c) Through online FFM adaptation, AdaFF-SLAM generates a more accurate and globally consistent reconstruction. (d) Ground truth.",
+     "image": "details/2612.41073/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "II Related Work",
+   "heading_ja": "これまでの歩み：幾何最適化からフィードフォワードモデルの統合へ",
+   "summary_ja": "古典的なスパースSLAMから学習ベースの手法、そして最新のFFM統合型SLAMに至る進化を整理しています。既存のFFMベース手法はいずれも事前学習済みの固定モデルを使用しており、現場環境に合わせてオンラインでモデル自身を適応させる機構を持たない点が本研究との最大の相違点です。",
+   "details_ja": "### II-A 古典的単眼SLAMと学習ベースの密SLAM\n単眼SLAMの歴史は、フィルタベースや特徴点マッチングによるマルチビュー幾何最適化（PTAMやORB-SLAM）から始まりました。近年ではオプティカルフロー学習を組み合わせたDPVOなどが登場し、極めて堅牢な追跡が可能になっています。しかし、これらは「スパース（疎）」な点群しか復元できません。一方で密な復元を目指す手法としては、光度的一貫性を使うDTAMや、CNNの深度予測を組み合わせるCNN-SLAM、潜在空間で形状を最適化するCodeSLAM、反復更新ネットワークで高密度バンドル調整（Dense BA）を行うDROID-SLAMなどが発展してきました。\n\n### II-B フィードフォワードモデル（FFM）を用いた単眼SLAM\nDUSt3RやVGGTなどのFFMは、複数画像からダイレクトに3D形状を出力できるため、SLAMへの応用が急速に進んでいます。2視点モデルを用いたMASt3R-SLAMやViSTA-SLAM、多視点モデルを用いたVGGT-SLAMやその改良版であるVGGT-SLAM 2.0が登場しました。さらに、トラッキングの安定化のためにスパースVOと組み合わせたHyVGGT-VOやScaRF-SLAM、メモリ機構を導入したLingBot-Mapなども提案されています。\n\nしかし、これら既存のFFMベース手法はすべて「事前学習済みモデルの重みを固定」して推論を行っています。そのため、現場の環境に合わせた調整機構がなく、ドメインギャップやサブマップ間の形状矛盾を根本的に解消できていませんでした。対照的に本手法は、スパースSLAMの推定結果をリアルタイムの教師信号にしてFFMを現場適応させる点が決定的に異なります。",
+   "figures": []
+  },
+  {
+   "heading": "III Methodology",
+   "heading_ja": "AdaFF-SLAMの仕組み：スパースSLAMとLoRAで深層モデルを現場に適応させる",
+   "summary_ja": "システムは「スパースSLAM」「局所密マッピング」「FFM適応」の3モジュールで構成されます。スライディングウィンドウを抜けたサブマップに対し、スパースSLAMの姿勢や疎な3D点、カメラ内部パラメータを損失関数としてLoRAパラメータを更新し、高精度な密点群を生成します。",
+   "details_ja": "### III-A システム全体像\nシステム全体は図F2のように3つの相補的なモジュールから構成されています。スパースSLAMモジュールには堅牢で高速な「DPVO」を採用し、FFMには多視点3D予測が可能な「VGGT」を採用しています。\n\n### III-B スパースSLAM\n入力画像からパッチ特徴を抽出し、マッチングを行ってスライディングウィンドウ内で局所バンドル調整（Local BA）を実行します。これにより、スケール不定ながらも非常にドリフトの少ないカメラ姿勢と、信頼性の高い疎な3Dランドマーク（特徴点の3次元位置）をリアルタイム（約40ms）に出力し続けます。\n\n### III-C 局所密マッピング\nスパースSLAMが選定したキーフレームを8枚ごとの重複するサブマップにまとめます。適応済みのVGGTを用いて、各キーフレームの内部パラメータ、カメラ姿勢、密な深度マップ、3D点群を一括予測します。VGGTの予測空間とスパースSLAMの座標系は異なるため、$\\mathrm{Sim}(3)$変換（相似変換）を用いてスケール・回転・平行移動をスパースSLAM側に位置合わせし、局所密点群を出力します。\n\n### III-D FFM適応モジュール\nここが本研究の核心です。なぜスパースSLAMの情報を教師信号にできるかというと、表Iで検証されている通り、局所的な軌跡精度（ATE）は学習済みVGGT単体よりもスパースSLAMの方が圧倒的に優れている（例えばReplicaで0.996cm対0.036cmと桁違いに高精度）からです。\n\n- 教師信号と損失関数：\n  1. 内部パラメータ損失（$L_K$）：キャリブレーション済みの既知の画角（FoV）と予測値の誤差をHuber損失で拘束。\n  2. 回転損失（$L_R$）と平行移動損失（$L_t$）：位置合わせ後のカメラ姿勢とスパースSLAMの高精度な姿勢との差をペナルティ化。\n  3. 深度損失（$L_D$）：スパースランドマークが存在するピクセルにおいて、予測深度とスパース深度の対数比を最小化。\n  4. 点損失（$L_X$）：予測3D点とスパースランドマークの位置の残差を、シーンスケール（中央値深度）で正規化して拘束。\n  これらを重み付け合計した総合損失 $L$ でモデルを更新します。\n\n- LoRAによる漸進的適応：\n  巨大なVGGTの全パラメータをオンライン更新するのは計算量的に不可能です。そこでLoRA（低ランク適応）を導入し、重み更新を低ランク行列 $W = W_0 + \\frac{\\alpha}{r} B A$ （ランク $r=8$、スケーリング $\\alpha=16$）で表現します。アグリゲータの第4〜第23ブロックのアテンション層にLoRAを挿入し、サブマップあたり最大30イテレーションだけAdamWで微調整します。更新されたパラメータは後続のサブマップにも引き継がれるため、探索が進むほどモデルがその環境に馴染んでいきます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "AdaFF-SLAMの全体パイプラインです。DPVOによるスパース追跡（青）から得られた高精度な姿勢と3Dランドマーク、既知の内部パラメータを教師信号として、LoRAアダプタを備えたVGGT（緑）を最適化し、正確な局所密地図（オレンジ）を生成します。",
+     "caption": "Fig. 2: System overview. AdaFF-SLAM consists of three modules: a sparse SLAM module for real-time localization and sparse 3D reconstruction, a local dense mapping module for efficient online reconstruction using the updated FFM, and an FFM adaptation module for progressively refining the model.",
+     "image": "details/2612.41073/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "IV Experiments",
+   "heading_ja": "実験結果：圧倒的な幾何精度と破綻のない密再構成",
+   "summary_ja": "合成データセット（Replica, ICL-NUIM）と実機データ（EuRoC MAV）で評価を行いました。AdaFF-SLAMは既存SOTAを大きく引き離す再構成精度を達成し、テクスチャが繰り返す難所でも破綻せず、オンライン適応によってレイヤリング現象を劇的に抑制できることを実証しました。",
+   "details_ja": "### IV-A 実験設定\n評価には屋内合成データセットのReplica（8シーケンス）、幾何モデルにとって難関とされる繰り返しパターンの多いICL-NUIM（8シーケンス）、そして実機ドローン飛行データのEuRoC MAVを使用しました。評価指標には、真値メッシュとの双方向平均距離を表すChamfer Distance（CD; 小さいほど良い）と、5cm閾値での幾何学的F1スコア（高いほど良い）を用いています。比較対象はVGGT-SLAM 2.0やScaRF-SLAM、LingBot-Map 2.0など計7手法です。\n\n### IV-B・C 幾何再構成の精度比較\n- Replicaデータセット：本手法は平均CDで3.38 cm、F1スコアで88.45%を達成しました。最もCDが良かったLingBot-Map 2.0（4.06 cm）と比較して誤差を16.75%削減し、F1スコアでも最高だったScaRF-SLAMを16.20%上回りました。\n- ICL-NUIMデータセット：本手法は平均CDで3.60 cm、F1スコアで83.19%を記録しました。最強のベースラインであるMASt3R-SLAM（CD 5.82 cm、F1 70.39%）に対し、CDを38.14%削減、F1スコアを18.18%向上させました。図F5に示す通り、床や天井などの単調な繰り返しテクスチャ領域で他手法が激しく崩れる中、本手法は歪みのない正確な形状を維持しています。\n\n### IV-D 適応効果とアブレーション研究\nサブマップ単体の再構成品質を適応前後で比較したところ（表IV）、ReplicaでCDが4.19 cmから3.69 cmへ、ICL-NUIMで5.35 cmから4.86 cmへと確実に改善しました。実環境のEuRoC MAV（図F3）でも、適応前はパイプや壁が多重に重なるレイヤリング現象が起きていたのに対し、適応後は幾何学的にピタッと一致したクリアな点群が得られています。また、図F4のように適応済みモデルを次のサブマップの初期推論に使うことで、オンライン再構成自体の破綻も防げています。\n\nアブレーション実験（表V、VI）からは、以下の知見が得られました：\n- 損失関数：点損失（Point loss）を除去するとCDが最も悪化（3.60→3.86 cm）し、疎な3Dランドマークによる拘束が最重要であることが判明しました。\n- LoRA設定：ランクは $r=8$ が最適であり、大きすぎても小さすぎても精度が低下しました。また、予測ヘッドだけをファインチューニングするよりも、VGGTのアグリゲータ層（特に特徴抽出と直結する第4〜第23ブロック）を調整することが極めて効果的でした。\n\n### IV-E 実行時間と計算リソース\nRTX 4090 GPU（24GB）上で計測した結果、スパースSLAMは1フレームあたり40.15 msで動作しリアルタイム性が確保されています。FFM適応処理は非同期で実行可能であり、局所マッピング推論と適応の学習プロセスを並列化することで実用的なパイプラインを構築しています。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "実環境EuRoC MAVデータセット（MH 04 / MH 05）における適応前後の局所再構成の比較です。適応前（左）に見られる配管のブレや壁の二重化（レイヤリング）が、提案手法の適応後（右）では大幅に低減され、極めてクリアな幾何形状が得られています。",
+     "caption": "Fig. 3: Qualitative comparison of local reconstruction before and after the proposed FFM adaptation module on the MH 04 and MH 05 sequences of the EuRoC MAV dataset. The proposed FFM adaptation substantially reduces layering artifacts and leads to improved global consistency.",
+     "image": "details/2612.41073/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "オンラインマッピングにおける適応の有無による比較です（上: Replica、下: ICL-NUIM）。適応なし（左）では赤枠部分で壁や家具の形状が歪み、地図全体が歪んでしまいますが、逐次適応を行ったモデル（右）は幾何学的整合性を保ったまま正確に復元できています。",
+     "caption": "Fig. 4: Qualitative comparison of online reconstructions with and without the proposed FFM adaptation module. The progressively adapted model produces more geometrically consistent reconstructions during online mapping.",
+     "image": "details/2612.41073/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "繰り返しテクスチャが多く難易度が高いICL-NUIMデータセットでの全体再構成比較です。赤枠の拡大図を見ると、従来手法（HyVGGT-VOやVGGT-SLAMなど）は壁面が大きく湾曲・欠損していますが、提案手法（Ours）は真値（Ground Truth）通りの直線的な壁面を捉えています。",
+     "caption": "Fig. 5: Qualitative comparison of dense reconstruction under challenging repetitive texture on the ICL-NUIM dataset [ 2 ] . Red boxes indicate the regions shown in the enlarged views. Compared with the baseline methods, AdaFF-SLAM generates more accurate reconstructions.",
+     "image": "details/2612.41073/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "V Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "本研究は、スパースSLAMの推定結果を教師信号としてフィードフォワード3DモデルをLoRAでオンライン適応させる「AdaFF-SLAM」を提案しました。未知環境への汎化と大域的一貫性の両立を実証し、単眼密SLAMの新たなパラダイムを示しました。",
+   "details_ja": "本論文では、単眼カメラからの密なSLAMにおいて、フィードフォワードモデル（FFM）をオンライン適応させる新手法「AdaFF-SLAM」を提案しました。\n\nリアルタイムなスパースSLAM、適応型局所密マッピング、そしてLoRAを用いたFFM適応の3モジュールを有機的に結合することで、「深層モデルによる高密度な3D形状復元能力」と「古典的マルチビュー幾何が持つ強固な局所追跡精度・大域的一貫性」という、双方の長所を完璧に融合させました。連続するサブマップを通じてモデル自身がその環境に徐々に適応していくため、未知の屋内環境や過酷なテクスチャ環境であっても、幾何学的な破綻のない美しい3D地図を構築できます。\n\nReplicaやICL-NUIM、EuRoCといった標準ベンチマークでの徹底的な比較実験により、従来SOTAを大幅に凌駕する幾何再構成精度が確認され、単眼密SLAMにおけるモデルオンライン適応の有効性が明確に示されました。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「深層学習の表現力（密復元）」×「幾何SLAMの信頼性（局所姿勢・疎ランドマーク）」を、LoRAによるオンライン自己教師学習で繋ぐアプローチは極めて強力。",
+  "フィードフォワード3Dモデル（VGGTなど）は事前学習のままだと未知環境や繰り返しテクスチャで破綻しやすいが、わずか30ステップ程度のオンライン適応で劇的に幾何精度が向上する。",
+  "モデル適応の対象としては、出力ヘッドだけでなくTransformerのアグリゲータ中間ブロック（特に浅い層から深い層にかけたアテンション層）をLoRA更新することが成功の鍵。",
+  "一度適応させた重みを後続のサブマップ推論に引き継ぐ（Continual Adaptation）ことで、逐次マッピング時のドリフトや二重レイヤ化を効果的に抑制できる。"
+ ],
+ "limitations_ja": [
+  "スパースSLAM（DPVO）の追跡精度に依存しているため、激しいモーションブラーや極端なテクスチャレス環境などでスパース追跡自体が破綻した場合、不正確な教師信号によりFFMの適応が乱れるリスクがある。",
+  "LoRAを用いて軽量化されているとはいえ、サブマップごとにフォワード・バックワードパス（最大30反復）を回すため、ハイエンドGPU（RTX 4090）を前提としており、エッジロボットへの直接搭載にはさらなる軽量化が必要。",
+  "ループクロージャ（大規模な周回後の再訪による大域的な歪み補正）の明示的な大域バンドル調整機構は組み込まれておらず、長大なシーケンスにおける累積ドリフトの完全解消には課題が残る。"
+ ],
+ "keywords": [
+  "Dense Monocular SLAM",
+  "Feed-forward Models (FFM)",
+  "Online Adaptation",
+  "Low-Rank Adaptation (LoRA)",
+  "VGGT",
+  "Visual SLAM"
+ ],
+ "id": "2612.41073",
+ "title": "AdaFF-SLAM: Dense Monocular SLAM with Adaptive Feed-forward Mapping",
+ "authors": [
+  "Lipu Zhou",
+  "Yaoyun Kang",
+  "Shengkai Sun",
+  "Junxiang Pang"
+ ],
+ "date": "2026-12-28",
+ "group": "general",
+ "tags": [
+  "perception",
+  "navigation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.41073",
+ "pdf_url": "https://arxiv.org/pdf/2612.41073",
+ "summary_ja": "単眼密SLAMにおいて、事前学習済み幾何予測モデルのドメインギャップと時間的予測矛盾を解消するAdaFF-SLAMを提案。オンライン適応を用いてフィードフォワードモデルを逐次更新することで、実環境において大域的一貫性を保持した高精度な密幾何再構成を達成した。",
+ "generated": "2026-12-29",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.41073"
+}
