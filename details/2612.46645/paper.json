@@ -1,0 +1,152 @@
+{
+ "title_ja": "OmniTree: 競合駆動エキスパートツリーによるヒューマノイド動作追従の最適化対立解消",
+ "tldr_ja": "多種多様なヒューマノイドの動作を単一ポリシーで強化学習すると生じる「最適化の衝突（コンフリクト）」を、数ステップのプローブで計測して木構造のエキスパート群に分割・学習し、単一の生徒ポリシーへカリキュラム蒸留する手法を提案しました。2万件以上の動作データで検証し、未知の高難度動作を含む追従成功率と実機展開の大幅な向上を実証しています。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "OmniTreeのコンセプト概要。単一ポリシーで多種多様な動作を同時に学習すると、互いに干渉し合って妥協的な解（Compromised Solution）に陥ります。OmniTreeは動作間の最適化コンフリクトを測定してエキスパートツリーへ再帰的に分割し、最後に単一の生徒ポリシーへ蒸留することで高精度な統合制御を実現します。",
+  "caption": "Figure 1: Cross-motion optimization conflicts lead to compromise solutions. OmniTree resolves them by constructing a Conflict-Driven Expert Tree that recursively partitions motions into optimization-compatible branches, allowing each expert to reach a compatible solution. Experts’ capabilities are then distilled into a unified policy.",
+  "image": "details/2612.46645/F1.jpg"
+ },
+ "overview_ja": "ヒューマノイドロボットに格闘技やパルクールのようなダイナミックな全身動作を習得させるため、大規模な人間のモーションキャプチャデータを強化学習（RL）でトラッキング（追従学習）させるアプローチが主流になっています。しかし、動作データを増やして単一のポリシーで同時に学習させると、個々の動作は単独なら習得できるはずなのに、同時学習では干渉し合って学習が頭打ちになる現象が発生します。著者らはこれを「動作間最適化コンフリクト（Cross-Motion Optimization Conflict）」と名付けました。\n\nこの問題の本質はモデル容量の不足ではなく、動作同士の勾配更新が互いに打ち消し合ってしまう点にあります。しかも見た目が似ている動作（宙返りとバク転など）でも衝突が起きるため、外見的な特徴量でのクラスタリングでは解決できません。そこで著者らは、実際に数ステップのPPO更新をかけて他動作への損失変化を測定する「コンフリクトプローブ」を考案しました。これにより最適化の相性を直接数値化し、相性の良い動作同士へ再帰的に分割していく木構造のエキスパート群（Conflict-Driven Expert Tree）を構築します。さらに、完成した教師ツリーの知識を、浅い層（共通スキル）から深い層（難関スキル）へと順を追って単一の生徒ポリシーへ蒸留（Root-to-Leaf Curriculum）しました。\n\nUnitree G1ロボットを用いて22,000件以上の動作クリップでシミュレーション実験を行った結果、OmniTreeの教師群は98%以上の圧倒的な成功率を達成し、蒸留された生徒ポリシーも既存の最先端手法（SonicやHoloMotionなど）を大きく上回る追従精度と未知動作への汎化性能を示しました。さらにシミュレータから実機のG1へそのままゼロショット展開し、バスケットボールやテコンドーなどの複雑な全身動作の実行にも成功しています。",
+ "contributions_ja": [
+  "大規模なヒューマノイド動作トラッキングにおいて、単一ポリシーの性能劣化を招く根本原因が「動作間最適化コンフリクト」であることを実証的に特定した点",
+  "数ステップのPPO適応による損失変化から動作同士の最適化相性を高精度かつ軽量に見積もる「コンフリクトプローブ」を開発した点",
+  "衝突する動作を再帰的に枝分かれさせて専門家を育てる「エキスパートツリー」と、それを単一モデルに集約する「Root-to-Leaf カリキュラム蒸留」のフレームワークを構築した点",
+  "Unitree G1の実機および2万件超の動作データセットにおいて、従来ベースラインを大幅に凌駕する追従成功率と実機展開能力を示した点"
+ ],
+ "sections": [
+  {
+   "heading": "Introduction",
+   "heading_ja": "動作を増やすと下手になる？「最適化の衝突」という根本問題",
+   "summary_ja": "ヒューマノイドの動作レパートリーを広げるため大量の動作をまとめて学習させると、動作間で最適化要求が衝突して妥協的な解に収束してしまいます。モデルの大規模化や外見ベースの専門家分割では解決できないため、最適化の相性を直接測定して再帰的にツリー構造を成長させる「OmniTree」を提案します。",
+   "details_ja": "ヒューマノイドロボットは今や、歩行や走行だけでなく格闘技やパルクール、ダンスといった高難度で接触の多いダイナミックな全身動作の獲得が求められています。ゼロからの強化学習では探索が困難なため、人間のモーションデータを参照軌道として追従させる「動作トラッキング」が一般的なアプローチとなっています。\n\nしかし、学習させる動作の数を増やせば増やすほど、単一のポリシーでは性能が劣化するという壁に突き当たります。ある動作を上達させるためのパラメータ更新が、別の動作にとっては改悪になってしまう「動作間最適化コンフリクト（Cross-Motion Optimization Conflict）」が発生するからです。その結果、どの動作も中途半端な妥協解（Compromised Solution）しか得られなくなります。モデルサイズを大きくしたりMixture-of-Experts（MoE）を導入したりしても、この衝突自体を解消することはできません。\n\nここで重要な洞察が2つあります。1つ目は「見た目の近さではなく、最適化の相性に基づいて動作をグループ分けすべき」ということ。2つ目は「グループ分けは1回では不十分で、残余コンフリクトを解消するために再帰的（ツリー状）に行うべき」ということです。これらを実現するために開発されたのが、教師生徒フレームワーク「OmniTree」です。",
+   "figures": []
+  },
+  {
+   "heading": "Related Work",
+   "heading_ja": "関連研究とOmniTreeの立ち位置",
+   "summary_ja": "既存のヒューマノイド制御は外見的な特徴やルーターによるフラットな専門家分割にとどまり、最適化の衝突を解消できていませんでした。またマルチタスク学習の勾配干渉手法も、方策オン型強化学習の大きなノイズ環境下では機能しにくいという課題がありました。",
+   "details_ja": "### ヒューマノイド動作トラッキング\n近年、GMTやSonic、HoloMotionといった大規模動作データセットを活用した統合コントローラが登場しています。複数の専門家を訓練して統合する手法も試みられていますが、従来の専門家分割は運動学的な特徴量（関節位置の類似度など）や学習されたルーターに頼っていました。これらは「振る舞いの類似度」を捉えるだけで「最適化の相性」を考慮していないため、専門家を分けた後も難しい動作が学習不足（アンダーフィット）のまま残ってしまいます。\n\n### マルチタスク学習と最適化コンフリクト\nタスク間の干渉を防ぐ手法としてはPCGradやCAGradなどの勾配調整法、TAGのようなタスク親和性推定が存在します。しかし、ヒューマノイドの強化学習は高次元かつ非定常で、ロールアウトのばらつきが非常に大きいという特徴があります。瞬時の勾配や1ステップの損失摂動はノイズに埋もれてしまい、安定した動作レベルの相性を測ることができませんでした。OmniTreeは数ステップの適応変化を蓄積して評価する「コンフリクトプローブ」を導入することで、この課題を打破しています。",
+   "figures": []
+  },
+  {
+   "heading": "Cross-Motion Optimization Conflict",
+   "heading_ja": "なぜ衝突が起きるのか？実験で明らかになった驚きの事実",
+   "summary_ja": "36種類の難関動作を用いた予備実験により、個別学習なら100%成功する動作が同時学習では激減すること、そして「見た目が似ている動作同士でも最適化が衝突する」という実態が明らかになりました。",
+   "details_ja": "### 同時学習による性能低下\nまず、ランダムに選んだ36種類の難しい動作について、「動作ごとに個別のポリシーを作る（Per-Motion）」場合と「1つのポリシーで全動作を同時学習する（Joint）」場合を比較しました。すると、個別学習では36種類すべてで成功率100%を達成できたのに対し、同時学習では約68.6%まで大きく低下してしまいました（図 F2）。つまり、動作自体が物理的に不可能なわけではなく、同時最適化による足の引っ張り合いが原因だと分かります。しかし2万件以上のクリップに対して個別にモデルを作るのは10万GPU時間以上かかり現実的ではありません。\n\n### 動作分割の重要性\nエキスパートを3つ用意し、動作をどう割り振るかを比較したところ、ランダム分割や動作エンコーダ（外見類似度）による分割はわずかな改善にとどまりました。一方で、理想的な最適化の相性で分けたオラクル分割は、わずか3個のエキスパートで個別学習（36個）に匹敵する93.3%の成功率を叩き出しました。つまり「エキスパートの数」ではなく「どう分けるか」が決定的に重要なのです。\n\n### 最適化コンフリクトの正体\n2つの動作をペアで同時学習させたときの報酬の推移を調べると（図 F3）、一方が改善するともう一方が下がる「競合ペア」と、両者が順調に伸びる「協調ペア」がはっきりと分かれました。衝撃的なのは、宙返り（Skill A）とバク転（Skill B）という見た目が非常に似た動作同士で強いコンフリクトが発生し、逆に宙返り（Skill A）と全力疾走（Skill C）という見た目が全く異なる動作同士がスムーズに同時学習できたことです。これは、動作の外見や意味的な近さだけを見てクラスタリングしては絶対にうまくいかないことを明確に物語っています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "動作分割に関する予備実験の結果。単一ポリシーの同時学習（Joint）では成功率が68.6%に落ち込みますが、最適化相性で3つに分けたオラクル分割（Oracle）では、動作ごとに個別学習したPer-Motion（36モデル）に迫る93.3%を達成しています。",
+     "caption": "Figure 2: Pilot study on motion partitioning. Joint training results in low success rate, while oracle partitioning approaches per-motion performance with only 3 experts, suggesting that joint optimization hinders tracking performance and proper partitioning is crucial for alleviating such degradation.",
+     "image": "details/2612.46645/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "2動作をペア学習させた際の報酬ダイナミクス。上段の競合ペア（宙返りAとバク転Bなど）は片方の報酬が上がるともう片方が下がるシーソー状態になりますが、下段の協調ペア（宙返りAと疾走Cなど）は互いに干渉せず綺麗に向上しています。",
+     "caption": "Figure 3: Reward dynamics of cross-motion optimization conflicts (Skills A–D denote flip, backflip, sprint, and jump). Conflicting pairs (top row) exhibit competing reward trends, whereas compatible pairs (bottom row) improve jointly regardless of motion similarity.",
+     "image": "details/2612.46645/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Methodology",
+   "heading_ja": "OmniTreeの全貌：測って、分けて、育てて、蒸留する",
+   "summary_ja": "OmniTreeは、数ステップのPPO更新で動作間の相性を評価するプローブを用い、相関グラフからスペクトラルクラスタリングでツリー状にエキスパートを成長させます。得られた教師ツリーはRoot-to-Leafカリキュラムによって単一の生徒ポリシーへ効率的に蒸留されます。",
+   "details_ja": "### 動作トラッキングの定式化\nヒューマノイドの制御はPPO（近位方策最適化）を用いた強化学習として定式化されます。ポリシー $\\pi_\\theta$ は現在の状態 $\\mathbf{s}_t$ と目標動作の軌道情報 $\\mathbf{g}^i_t$ を受け取り、29個の関節位置指令を出力します。\n\n### コンフリクト駆動型エキスパートツリー\n図 F4のように、OmniTreeは木構造でエキスパートを育てます。まずルート（根）のエキスパートで全動作を学習させ、うまく追従できなかった高難度動作（Hard Subset）を抽出します。この難関動作群に対してコンフリクトプローブを適用し、相性の良いグループへと分岐させていきます。\n\n### 数ステップ・コンフリクトプローブ\n動作 $m_i$ と $m_j$ の衝突を調べるため、現在のポリシーから動作 $m_i$ だけを使って $B=50$ ステップのPPO適応更新を行い、一時的なポリシー $\\pi^{(i)}$ を作ります。そして、更新前後のポリシーで動作 $m_j$ のサロゲート損失の変化 $M_{ij} = \\mathcal{L}_j(\\pi^{(i)}) - \\mathcal{L}_j(\\pi)$ を計算します。同じロールアウトバッファ上で比較することで分散を抑えており、$M_{ij}$ が正なら「 $m_i$ を改善すると $m_j$ が悪化する（コンフリクト）」、負なら「協調的」と判定できます。\n\n### コンフリクトグラフの構築と分割\n得られた相互作用行列 $M$ から、動作ごとの偏りを取り除くダブルセンタリングを行い、非対称な影響を正の衝突成分 $C_{ij}$ と負の協調成分 $S_{ij}$ に分離します。これらを統合して親和性行列 $A_{ij} = \\max(0, -C_{ij} + S_{ij})$ を定義し、スペクトラルクラスタリングを実行します。分岐数 $K$ は残余コンフリクトが5%未満になる最小の値（実験では $K=12$ ）を自動選択します。\n\n### 再帰的成長と生徒ポリシーへの蒸留\n分割されたクラスタごとに子エキスパートを初期化してファインチューニングし、まだ解決しない動作があればさらに深層へとツリーを伸ばします。こうして完成した教師ツリーから、単一のTransformer生徒ポリシーへと模倣学習（行動クローニング）で蒸留します。この際、ルート層（基本動作）のサンプリング比率を高めから徐々に下げ、深層（専門動作）へと比重を移す「Root-to-Leaf カリキュラム」を採用することで、破滅的忘却を防ぎながら難関動作を吸収させます。最後にドメインランダム化下で残差強化学習（Residual RL）を行い、実機展開へのロバスト性を付加します。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "OmniTreeの全体アーキテクチャ。(a) 教師ツリー構築：難関動作を検出し、数ステップのコンフリクトプローブで相関グラフを作って再帰的に分岐させます。(b) 生徒学習：浅い層から深い層へと順を追って単一のTransformerポリシーへ蒸留し、最後に残差強化学習で仕上げます。",
+     "caption": "Figure 4: Overview of OmniTree. (a) During teacher construction, hard mining identifies motions that remain underfit, while a few-step conflict probe estimates cross-motion optimization conflicts and recursively partitions conflicting motions into optimization-compatible branches, forming a Conflict-Driven Expert Tree. (b) During student training, a root-to-leaf curriculum distills the tree’s expert capabilities into a single deployable policy, followed by residual reinforcement learning for further refinement. All policies follow the same reference-conditioned motion tracking formulation.",
+     "image": "details/2612.46645/F4.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Experiments",
+   "heading_ja": "圧倒的な追従性能と実機へのゼロショット展開",
+   "summary_ja": "22,000件以上のデータで評価した結果、OmniTreeは既存最先端手法（Sonic等）を大きく引き離す追従精度を達成しました。アブレーションにより再帰的なツリー成長と損失ベースのプローブの正当性が裏付けられ、Unitree G1実機でのダイナミックな動作にも成功しました。",
+   "details_ja": "### 実験設定とベースライン\nUnitree G1（29自由度）を用い、General Set（18,300クリップ）とHard Set（3,987クリップ）の計22,287動作で学習させました。さらに評価専用として、学習から完全に除外されたUnseen Hard Set（1,228クリップ）を用意しました。比較対象には、ロバストMLPモデルの「Any2Track」、MoEアーキテクチャの「HoloMotion」、そして最新の大規模基盤モデル「Sonic」を採用しています。推論時のモデルパラメータ数は全手法で約15M〜17Mと同等に揃えてあります。\n\n### エンドツーエンドの性能比較（Q1）\n教師モデルは全動作セットで98%以上の驚異的な成功率を達成しました。そして蒸留された単一のOmniTree生徒モデルも、Hard Setにおいて成功率76.47%を記録し、Sonic（42.85%）やHoloMotion（40.08%）を圧倒しました。未知のUnseen Hard Setでも61.56%を達成し、高い汎化性能が証明されました。\n\n### ツリー構造と再帰的成長の意義（Q2, Q3）\nエキスパート数を同じ52個に揃えた比較では、1段階だけのFlat分割や1列に繋ぐChain構造に比べ、OmniTreeの階層ツリーが最も高い性能を示しました。図 F5 (a)に見るように、ランダムや外見エンコーダによる分割は深層に進んでも性能が頭打ちになりますが、OmniTreeは層が深くなるにつれて着実に成功率が伸びており、残余コンフリクトを再帰的に取り除くことの重要性が実証されています。図 F8では、深さ1〜3では途中で転倒していた回転跳び蹴り動作が、深さ4の専門エキスパートに至って初めてノーミスで完走できる様子が視覚化されています。\n\n### なぜPPO損失プローブなのか？（Q4）\n図 F7が示す通り、外見エンコーダの類似度は最適化の干渉度合いとの相関が極めて低い（0.173〜0.231）のに対し、提案手法のコンフリクトプローブは平均勾配内積（0.739）と非常に高い相関を示しました。瞬時の勾配はRLのノイズに弱いのに対し、50イテレーションほど適応させるプローブ設計（図 F5 (b)）が絶妙な信頼性を生み出しています。\n\n### 実機展開（Q6）\nシミュレータで学習した生徒ポリシーをそのままUnitree G1の実機に投入したところ、バスケットボールのドリブル姿勢、テコンドーの蹴り、バレーボールのレシーブなど、全身を激しく連動させる高難度動作を安定して再現することに成功しました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "(a) ツリーの深さと成功率の関係。外見エンコーダやランダム分割は早期に飽和しますが、OmniTreeは層を深くするほど残余コンフリクトを解消して右肩上がりに成長します。(b) プローブの更新回数。短すぎるとノイズに負け、長すぎると局所性を失うため、50ステップ付近が最適です。",
+     "caption": "Figure 5: (a) Effect of recursive expert growth. OmniTree improves with deeper layers by resolving residual conflicts, while other methods quickly saturate. (b) Effect of probing horizon. The horizon trades off estimation quality and adaptation range: short probes are sensitive to optimization noise, while long probes deviate from the expert.",
+     "image": "details/2612.46645/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "分岐数 $K$ の影響。分岐数を増やすほど残余コンフリクト比率（破線）が低下し成功率（実線）が向上します。OmniTreeは5%の閾値を下回る最小の $K=12$ を自動選択し、無駄な計算量の増大を抑えています。",
+     "caption": "Figure 6: Effect of branching factor $K$ . Increasing $K$ lowers remaining conflict and improves teacher success rate. Under the 5% conflict threshold ( $\\eta=0.95$ ), OmniTree selects $K=12$ , beyond which gains plateau.",
+     "image": "details/2612.46645/F6.jpg"
+    },
+    {
+     "key": "F7",
+     "caption_ja": "動作間コンフリクト信号の比較。外見エンコーダ（左）は実際の最適化干渉（右：平均勾配内積）とほとんど一致しませんが、OmniTreeのコンフリクトプローブ（中央）は相関係数0.739と極めて高い一致を示しています。",
+     "caption": "Figure 7: Comparison of pairwise motion-conflict signals across a 17-motion subset ( m01 – m17 ). Top: conflict matrices derived from motion-encoder similarity, our few-step conflict probe, and averaged gradient inner products ( Mean Grad_Inner , which reduces single-step gradient variance as a diagnostic optimization reference). Bottom: pairwise correlations across off-diagonal entries. Encoder similarity aligns weakly with optimization-level interactions ( $0.173$ , $0.231$ ), whereas the conflict probe is substantially more consistent with averaged gradient inner products ( $0.739$ ).",
+     "image": "details/2612.46645/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "Conclusion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "ヒューマノイドの動作学習における「最適化の衝突」をコンフリクト駆動型ツリーとカリキュラム蒸留で解決しました。プローブの計算コストや特権的な教師と生徒の観測ギャップといった課題はあるものの、ロボットの大規模運動学習に向けた確固たる一歩を示しています。",
+   "details_ja": "本研究は、ヒューマノイドロボットが多種多様な全身運動を身につける上での本質的なボトルネックが「動作間最適化コンフリクト」であることを突き止め、それを解決する体系的なフレームワーク「OmniTree」を確立しました。最適化相性を直接測るプローブ、残余コンフリクトを解消する再帰的ツリー成長、そして浅い層から深い層へと流し込むカリキュラム蒸留という一連の設計は、非常に合理的かつ強力です。\n\n一方で、教師モデルはシミュレータ内の特権情報（接触力や完全な関節状態など）を見ているのに対し、実機で動く生徒モデルは自身の履歴センサ情報しか見られないため、教師から生徒への性能劣化（蒸留ロス）がまだ残っています。また、プローブによる事前検証にも一定の計算コストがかかります。今後は、よりスケーラブルなコンフリクト推定手法の開発や、特権情報のギャップを埋める強固な蒸留スキームの構築が期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "動作の見た目の類似性と、強化学習における「最適化の相性」は別物。宙返りとバク転のように似ていても衝突することがある",
+  "大規模な動作追従ではモデルを巨大化するより、最適化コンフリクトを測定して衝突しないグループに分割する方が劇的に効く",
+  "1回のグループ分けでは残余コンフリクトが残るため、再帰的にツリー構造を伸ばして専門化させるアプローチが不可欠である",
+  "階層構造を持つ教師モデルから単一モデルに集約する際は、基本動作から難関動作へと導く「Root-to-Leaf カリキュラム」が有効に働く"
+ ],
+ "limitations_ja": [
+  "数ステップのPPO更新を行うコンフリクトプローブは高精度だが、オフラインの教師構築フェーズで約37.7%の追加計算コストが発生する点",
+  "特権情報（接触力やグローバル速度など）を持つ教師ツリーと、プロプリオセプション履歴のみで動く実機用生徒ポリシーの間に観測ギャップが存在し、蒸留時の性能低下が依然として残る点",
+  "プローブによる相性評価の検証規模が一部の難関サブセットに限定されており、あらゆる動作ペアに対する網羅的な解析はまだ発展途上である点"
+ ],
+ "keywords": [
+  "Humanoid Motion Tracking",
+  "Optimization Conflict",
+  "Teacher-Student Distillation",
+  "Reinforcement Learning",
+  "Sim-to-Real Transfer"
+ ],
+ "id": "2612.46645",
+ "title": "OmniTree: Overcoming Cross-Motion Optimization Conflicts in Humanoid Motion Tracking via Conflict-Driven Expert Tree",
+ "authors": [
+  "Ziming Wang",
+  "Wei Sui",
+  "Chuanchen Luo",
+  "Yuxi Liu",
+  "Lijun Han",
+  "Shixiang Tang",
+  "Yonghao He",
+  "Muyi Sun",
+  "Siye Wang",
+  "Huiyuan Fu",
+  "Man Zhang",
+  "Junran Peng"
+ ],
+ "date": "2026-12-30",
+ "group": "focus",
+ "tags": [
+  "humanoid",
+  "control",
+  "reinforcement-learning"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.46645",
+ "pdf_url": "https://arxiv.org/pdf/2612.46645",
+ "summary_ja": "多種多様な全身動作を単一の方策で学習する際に生じる最適化の競合を解消する教師・生徒学習フレームワークを提案。プローブを用いて動作間の勾配競合を定量化し、競合する動作群を再帰的に分割するエキスパートツリーを構築することで、単一の統合生徒モデルへ高精度に蒸留することに成功した。",
+ "generated": "2026-12-30",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.46645"
+}
