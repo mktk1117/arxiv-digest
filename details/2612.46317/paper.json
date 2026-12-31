@@ -1,0 +1,124 @@
+{
+ "title_ja": "やり直すな、再開せよ: アクションチャンキング方策における進行後退のない再計画",
+ "tldr_ja": "頻繁な再計画がロボットの動作を遅くする「進捗後退」の原因がアクチュエータの追従遅れにあることを突き止め、新しいアクションチャンクの重複をスキップして途中から再開する訓練不要の手法「ChunkResume」を提案しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "頻繁な再計画によって生じる進捗後退（progress regression）のメカニズムとChunkResumeの効果です。(a)では推論遅延がゼロでも短いホライズン（s=10）のほうが遅くなり制限時間を超過すること、(b)ではアクチュエータの追従遅れにより新チャンクの先頭数ステップが過去の指令と重複すること、(c)ではChunkResumeが既存手法を上回る成功率を達成することを示しています。",
+  "caption": "Figure 1 : Replanning is not free, even at ideally zero inference latency. (a) ACT on the transfer_gate task, started twice from the same initial state with ideally zero inference latency. At each control step, the robot executes one action of the current chunk as its joint command, and at each query the policy returns a new chunk. The short execution horizon $s{=}10$ executes 10 actions of each chunk before the next query, and the long execution horizon $s{=}100$ executes 100. The task must be completed within a step limit of 523 control steps. The short horizon completes it only at control step 626, after this limit, whereas the long horizon completes it at control step 455. …",
+  "image": "details/2612.46317/F1.jpg"
+ },
+ "overview_ja": "ロボットを行動させる近年の模倣学習やVLAモデルでは、複数ステップの一連の動作をまとめて予測する「アクションチャンキング」が主流です。変化する環境に素早く反応するためには、短い間隔でこまめに再計画（短い実行ホライズン）を行いたいところです。ところが、推論時間が完全にゼロという理想的な環境であっても、頻繁に再計画を行うとなぜかロボットの動作が遅くなり、タスクの制限時間を超えて失敗してしまうという奇妙な逆転現象が起きていました。\n\n本研究は、この原因がアクチュエータ（関節を動かすモーターなど）の物理的な追従遅れにあることを突き止めました。指令位置に対して実際の関節位置が遅れて追従するため、最新の観測値から次のアクションチャンクを作ると、新チャンクの先頭部分が「すでに指令済みの過去の動作」を再び繰り返してしまうのです。この現象を著者らは「進捗後退（progress regression）」と名付けました。そこで、新しいチャンクを常に先頭から実行し直す（リスタートする）のをやめ、現在の指令と一致する位置を見つけてそこから途中再開（レジューム）する訓練不要のアルゴリズム「ChunkResume」を提案しました。\n\nシミュレータ環境（DuoBenchおよびALOHAの計7タスク）や実機の双腕・単腕ロボットで検証した結果、ChunkResumeは短いホライズンの応答性を維持したまま、長いホライズン並みの動作スピードを回復させ、既存の適応型手法を上回る最高水準のタスク成功率を達成できることを示しました。",
+ "contributions_ja": [
+  "推論遅延がゼロでも頻繁な再計画でロボットが遅くなる「進捗後退」を発見し、物理アクチュエータの追従遅れが本質的な原因であることを理論と実験で解明したこと。",
+  "新旧チャンクの時間的ズレを推計して重複アクションをスキップし、計画変更や追従破綻時のみ切り替える訓練不要の実行手法「ChunkResume」を提案したこと。",
+  "シミュレータの双腕タスクや実機ロボットにおいて、追加の学習や推論コストなしで動作遅延を解消し、成功率と作業時間を大幅に改善することを実証したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜこまめに再計画するとロボットは遅くなるのか？",
+   "summary_ja": "最新のロボット方策で広く使われるアクションチャンキングにおいて、応答性を高めるはずの頻繁な再計画が逆に動作を遅延させる問題点を指摘します。この問題の本質がアクチュエータの追従遅れにあることを示し、解決策としてのChunkResumeの着想を導入しています。",
+   "details_ja": "ACTやDiffusion Policy、$\\pi_{0}$などの最新方策は、1回の観測から将来の一連のアクション（チャンク）を予測します。連続する動作が滑らかになるだけでなく、制御周期より低い頻度で方策を回せるのが大きな強みです。通常、ロボットは一定ステップ数（実行ホライズン $s$）だけチャンクを実行した後、新しい観測を得て再計画し、新しいチャンクの最初のアクション（インデックス0）から実行をリスタートします。当然、ホライズン $s$ を短くして頻繁に再計画したほうが、環境の変化への応答性は上がるはずだと考えられてきました。\n\nしかし著者らは、推論遅延が完全にゼロの理想環境であっても、再計画を増やすとロボットの動作が大幅に遅くなる「進捗後退（progress regression）」を発見しました。例えば双腕タスクの transfer_gate において、ホライズン $s=100$ では455ステップで完了する動作が、$s=10$ にすると626ステップもかかり、タスクの制限ステップ数（523ステップ）を超えて失敗してしまいます。\n\nなぜこれが起きるかというと、位置制御アクチュエータは「指令位置」と「実際の関節位置（観測値）」に差があって初めてトルクを生み出すため、観測値は指令値よりも物理的に数ステップ分必ず遅れるからです。方策はこの遅れた観測値を基準に新しいチャンクを生成するため、新チャンクの先頭には「直前に指令した動作」がそのまま含まれてしまいます。これを毎回律儀に最初から実行し直すため、切り替えのたびにロボットの動作進捗が過去へ巻き戻ってしまうのです。\n\n既存の推論遅延補償や適応的ホライズン決定手法はアクチュエータの追従遅れを考慮していないため、この進捗後退を解決できません。そこで本研究は、新チャンクの重複部分をスキップして途中から再開（レジューム）する「ChunkResume」を提案します。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "transfer_gateタスクにおける進捗後退の様子と提案手法の概要です。短いホライズン（s=10）では切り替えごとに指令が後戻りして実行ステップ数が膨らみますが、ChunkResumeは重複する4アクションをスキップすることでスムーズに進捗を維持します。",
+     "caption": "Figure 1 : Replanning is not free, even at ideally zero inference latency. (a) ACT on the transfer_gate task, started twice from the same initial state with ideally zero inference latency. At each control step, the robot executes one action of the current chunk as its joint command, and at each query the policy returns a new chunk. The short execution horizon $s{=}10$ executes 10 actions of each chunk before the next query, and the long execution horizon $s{=}100$ executes 100. The task must be completed within a step limit of 523 control steps. The short horizon completes it only at control step 626, after this limit, whereas the long horizon completes it at control step 455. …",
+     "image": "details/2612.46317/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "既存手法の盲点：遅延補償・平滑化・適応実行が解けなかった課題",
+   "summary_ja": "アクションチャンクの実行戦略を「遅延補償」「平滑化」「適応的実行」の3系統に分類し、いずれもアクチュエータの物理的な追従遅れによる進捗後退を扱えていなかったことを整理しています。方策の追加学習を行わずに実行側で解決を図る本研究の独自性を強調しています。",
+   "details_ja": "アクションチャンクの実行戦略は、介入するタイミングや目的によって大きく3つの系統に分かれます。\n\n### 遅延補償（Latency compensation）\nモデルの推論中にロボットが動き続けることで生じる時間差（推論遅延 $d$）を補償するアプローチです。代表格であるReal-Time Chunking（RTC）は、推論中に実行された動作に合わせて新チャンクの先頭を誘導サンプリングします。しかし、これらは「計算にかかる時間」を埋めるものであり、推論遅延がゼロであっても発生する「アクチュエータ自体の追従遅れ」は相殺できません。\n\n### 平滑化（Smooth execution）\n拡散モデルなどでチャンクを切り替える際に、前後の軌道が不連続になって指令値が急変するのを防ぐ手法群です。ACTの時間アンサンブル（Temporal Ensembling）や軌道の補間・射影手法が含まれます。これらは指令値の連続性や滑らかさを保つことには長けていますが、重複した指令の繰り返しそのものを防ぐわけではありません。\n\n### 適応的実行（Adaptive execution）\n観測への応答性と軌道の安定性を両立させるため、関節速度の谷（PACE）やサンプリングの不確実性（AAC、DVAC、ChunkTrust）に基づいて実行ホライズン $s$ を動的に伸縮させる手法です。しかし、これらは「いつ切り替えるか」を最適化しているだけであり、切り替え時に毎回新チャンクを先頭からリスタートさせているため、進捗後退を回避できていません。\n\nChunkResumeはこれらとは異なり、モデルの重みや学習手法には一切手を加えず、実行時に「新チャンクのどこから動作を再開すべきか」を決定することで、既存の3系統が見落としていた進捗後退を直接解決します。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "ChunkResume：チャンクのズレを見極め、必要な場所から再開する",
+   "summary_ja": "進捗後退の数学的メカニズムを定式化し、重複ステップ数を推定して動作を再開するアルゴリズム「ChunkResume」を詳述します。2つのアライメント（チャンク照合と追従照合）により、重複のスキップだけでなく計画変更や負荷による追従破綻にも的確に対処します。",
+   "details_ja": "### 3.1 準備と記号定義\n制御ステップ $t$ における指令関節位置を $q^{\\mathrm{cmd}}_{t}$、測定された関節位置を $q^{\\mathrm{obs}}_{t}$ とします。推論遅延を $d$ ステップ、アクチュエータの追従遅れを $\\ell$ ステップと置くと、新チャンクが現在の計画と一致している場合、新チャンクは合計 $\\delta = \\ell + d$ ステップ過去の動作から始まります。\n\n### 3.2 進捗後退のメカニズム\n一定速度で関節を動かす場合、追従遅れ $\\ell$ は物理的にほぼ一定の遅れ時間として現れます。タスクの本来の最短ステップ数を $T$、リスタート回数を $K$ とすると、切り替えごとに $\\delta$ ステップ重複実行されるため、完了にはおよそ $T + \\delta K$ ステップが必要になります。つまり、ホライズンを短くして $K$ が増えるほど、無駄なステップ数が累積して動作が大幅に遅くなります。\n\n### 3.3 ChunkResumeのアルゴリズム\nChunkResumeは、実行時に以下の2つの時間遅れ推定（タイムディレイ推定）を行います。\n\n- **チャンク照合（Chunk alignment）**: 新旧のチャンク同士を異なるシフト幅 $\\sigma$ で重ね合わせ、差が最小となるシフト量からチャンクの重複度合い $\\hat{\\delta}$ を求めます。同時に、最良シフト後の残差 $r_{\\mathrm{plan}}$ を算出し、方策が計画を変更したかどうかを判定します。\n- **追従照合（Tracking alignment）**: 過去の指令値と実際の測定値を比較し、現在の実機の追従遅れ $\\hat{\\lambda}$ と追従残差 $r_{\\mathrm{track}}$ を算出します。\n\nこれらの値に基づき、次の3つの条件を順番にチェックして「新チャンクへ切り替えるか」と「どこから再開するか（インデックス $j$）」を決定します。\n\n1. **現在のチャンクが尽きかけた場合**: 残りアクションが次の再計画まで持たないときは強制的に切り替え、$j = \\max(0, \\hat{\\delta})$ から再開します。\n2. **追従破綻（Tracking loss）を検出した場合**: 重い物体を持ち上げてアームが指令に追いつかないなど、$r_{\\mathrm{track}} > \\epsilon$ となったときは直ちに切り替えます。ただし、アームがまだ目標位置に達していないため、スキップ数を $\\hat{\\lambda}+1$ に制限して安全を確保します。\n3. **計画変更（Plan change）を検出した場合**: 環境が変化して方策が全く別の軌道を出し、$r_{\\mathrm{plan}} > c$ となった場合は新計画を採用して $j = \\max(0, \\hat{\\delta})$ から再開します。\n\nもし上記いずれにも該当しなければ、「新チャンクは単に現在の軌道を過去からなぞり直しただけ」と判断し、新チャンクを破棄して現在のチャンクをそのまま実行し続けます。",
+   "figures": []
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "シミュレータと実機で検証：速度と成功率の劇的な改善",
+   "summary_ja": "DuoBench、ALOHA、実機ロボットを用いてChunkResumeを徹底評価しました。固定ホライズンや既存の適応型手法と比較して最高のタスク成功率を記録し、実機環境でもタスク完了時間を有意に短縮できることを実証しています。",
+   "details_ja": "### 4.1〜4.2 DuoBenchシミュレーション結果\n双腕ロボットによる5つの高難度タスク（鍋運び、ゲート通過、キューブ受け渡し、チェスト開閉、電子レンジ扉開閉）で評価しました。方策にはACTと$\\pi_{0.5}$を使用しています。\n\n- **ACT**: ChunkResumeは250エピソード中79成功を記録し、最良の固定ホライズン（$s=30$ の62成功）や最良の適応型手法（PACEの56成功）を大きく引き離して単独トップとなりました。\n- **$\\pi_{0.5}$**: 250エピソード中55成功を収め、既存最良のChunkTrust（49成功）や $s=50$（47成功）を上回りました。短いホライズン（$s=15$）ではわずか37成功だったのに対し、同じ高い再計画頻度を維持したまま成功率を大幅に向上させています。\n\n### 4.3 実機ロボット実験\n6自由度アームとソフトグリッパーを用い、静止したキューブおよび回転テーブル上の動くキューブを箱に詰めるタスクを評価しました。非同期推論（推論時間約180ms、5〜6制御ステップ）のもと、RTC単体とChunkResume＋RTCを比較しました。\n\n成功した試行において、ChunkResume＋RTCはRTC単体と比べて静止タスクで2.1秒、回転テーブルタスクで1.7秒も早く完了しました（いずれも $p < 0.001$）。キューブを1個詰めるごとに約0.6〜0.9秒の差が着実に蓄積しており、進捗後退の抑制が実機の作業タスク短縮に直結することを証明しました。\n\n### 4.4〜4.7 追加検証とアブレーション\n- **ALOHAベンチマーク**: ACTおよび$\\pi_{0}$において、$s=20$ 以下の短いホライズンで生じていた壊滅的な成功率低下（ACTのInsertionタスクで0%など）をほぼ完全に回復させました。\n- **非同期推論環境**: 推論遅延 $d=3, 6$ ステップの環境でも、ChunkResumeは性能を落とさず高い頑健性を示しました。\n- **要素の寄与度**: 単純に重複分をスキップする「レジューム」だけで改善の大半（ACTで48/73勝）が得られ、計画変更検出や追従破綻制限が負荷時や動的環境での成功率をさらに下支えしていることが確認されました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "DuoBenchで評価した5つの双腕タスクです。鍋を両腕で運ぶ carry_pot や、狭いリング越しに物体を受け渡す transfer_gate など、ミリ単位の精度と両腕の高度な協調が要求される動作で構成されています。",
+     "caption": "Figure 5 : The five tasks. One successful episode per task (ACT with ChunkResume, test seeds), from the initial state (left) to completion (right). Numbers give the control step of each frame after the initial state. carry_pot : reach both handles, lift the pot together, carry it to the stove and set it down. transfer_gate : pick up the object, pass it through the ring, hand it over, and place it on the mat. transfer_cube : pick up the cube, bring both grippers onto it, hand it over, and place it at the target. hinge_chest : one arm opens the chest lid while the other picks up the box, then places it inside. …",
+     "image": "details/2612.46317/F5.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "実機実験のセットアップです。(a) 6自由度アームとソフトグリッパー、(b) 静止したキューブを箱に入れるCube taskと、回転テーブル上のキューブを追従して掴むTurntable taskのカメラ画像を示しています。",
+     "caption": "Figure 6 : Real-robot setup. (a) A 6-DoF arm with a soft parallel gripper, shown in the cube task. The top camera is drawn closer to the arm than it is mounted. (b) Top-camera images of the two tasks. In the turntable task, the cubes turn counterclockwise with the turntable (arrow). $\\pi_{0.5}$ receives the images of the top camera and the wrist camera.",
+     "image": "details/2612.46317/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめと今後の展望：実行戦略における「再開」の重要性",
+   "summary_ja": "アクチュエータの追従遅れに起因する進捗後退を特定し、それを克服するChunkResumeの有効性を総括しています。また、本研究が前提とする絶対関節位置制御以外の制御方式への適用性など、今後の課題と限界についても率直に触れています。",
+   "details_ja": "本論文は、ロボットの動作方策において「観測への応答性を上げるために頻繁に再計画すると、アクチュエータの追従遅れによって過去の指令を重複実行してしまい、逆に動作が遅くなる」という直感に反する重大な落とし穴を明らかにしました。そして、新チャンクを先頭からリスタートするのではなく、時間的な位置合わせを行って重複をスキップし途中から再開する「ChunkResume」が、追加の学習なしでこの問題を鮮やかに解決できることを示しました。\n\n### 本手法の限界と注意点\n- **制御方式の前提**: 本研究の解析は、追従遅れが存在する関節位置制御アクチュエータ（絶対位置指令）を前提としています。速度指令や差分（delta）位置指令、トルク制御やインピーダンス制御ではダイナミクスが異なる可能性があります。\n- **応答性とのトレードオフ**: ChunkResumeは計画が変わらない限り現在のチャンクを使い続けるため、環境の変化に対して完全に即時反応できるわけではありません。極端に短いホライズンで毎回リスタートする場合に比べると、外乱検知にはわずかなタイムラグが生じます。\n- **カメラ画像に含まれる遅れ**: 関節状態の入力から遅れを補正しても進捗後退が完全には消えないケースがあり、入力画像そのものに潜む物理的遅れの影響など、未解明の課題も残されています。",
+   "figures": []
+  },
+  {
+   "heading": "付録",
+   "heading_ja": "付録：アルゴリズムの実装詳細と理論的裏付け",
+   "summary_ja": "時間遅れ推定のロバスト性に関する理論保証、パラメータ選定基準、およびラップトップCPUでも0.15ms以下で動作する軽量な実装の詳細をまとめています。",
+   "details_ja": "### アライメントの理論的保証\n命題2において、同一計画における新旧チャンク間の最大予測差を $\\eta$、異なるシフト間でのチャンク自身の最小離散距離を $\\gamma$ としたとき、$\\eta < \\gamma / 2$ が満たされていれば、チャンク照合は数学的に厳密に正しい遅延ステップ数 $\\delta$ を一意に特定できることが証明されています。\n\n### パラメータ選定と超軽量な計算負荷\nアルゴリズムで使用されるハイパーパラメータは以下の通り、極めて直感的かつ頑健です。\n\n- 照合ウィンドウ幅 $w=10$、最大探索幅 $J=15$\n- 計画残差の閾値 $c=6$（代表的な1アクションあたりの変化量 $u$ の6倍の乖離で計画変更とみなす）\n- 追従残差の閾値 $\\epsilon=0.07$ rad（無負荷時と負荷時の残差の中間に設定）\n\nこれらの計算は過去の指令値と新チャンクの単純な差分計算（L1ノルムおよびL2ノルム）のみで完結します。Python実装において、一般的なラップトップCPU（Apple M5 Pro）の1コアで実行した場合の処理時間はわずか **0.15ミリ秒** です。これは30Hzの制御周期（約33ミリ秒）の0.5%未満にすぎず、既存の方策パイプラインに一切の負荷をかけずにプラグインとして組み込むことが可能です。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「再計画頻度を上げれば応答性が高まる」は盲点。アクチュエータの追従遅れにより、リスタート方式では過去の指令が重複実行されて動作が著しく遅延する。",
+  "新チャンクを最初から実行し直すのではなく、現在の進捗と一致するインデックスから途中再開（レジューム）するだけで、動作遅延の大半を解消できる。",
+  "ChunkResumeはモデルの再学習やサンプリング手法の変更が不要で、推論コードの外側にわずか数ミリ秒の照合処理を挟むだけで即座に導入できる。"
+ ],
+ "limitations_ja": [
+  "関節の絶対位置制御を前提とした解析であり、トルク制御、インピーダンス制御、相対変位（delta）指令における挙動は未検証であること。",
+  "計画が変わらない限り現在のチャンクを維持するため、外乱や突発的な環境変化に対する初動の反応速度は、毎回強制リスタートする手法よりわずかに遅れること。",
+  "画像観測そのものに含まれる物理的遅れの影響や、追従遅れが極めて小さい環境でもわずかに残る進捗後退の要因が完全には解明されていないこと。"
+ ],
+ "keywords": [
+  "Action Chunking",
+  "Visuomotor Policy",
+  "Imitation Learning",
+  "Progress Regression",
+  "Replanning"
+ ],
+ "id": "2612.46317",
+ "title": "Resume, Don't Restart: Replanning without Progress Regression in Action-Chunked Robot Policies",
+ "authors": [
+  "Weijue Bu",
+  "Jingfeng Zhang",
+  "Jilong Wang",
+  "Qiheng Lyu",
+  "Xingjun Ma"
+ ],
+ "date": "2026-12-30",
+ "group": "general",
+ "tags": [
+  "control",
+  "imitation-learning",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.LG"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.46317",
+ "pdf_url": "https://arxiv.org/pdf/2612.46317",
+ "summary_ja": "視覚運動方策のチャンク切り替え時に過去の指令行動を繰り返してしまう「進行後退」現象を特定。アクチュエータの応答遅延により観測状態が指令より遅れ、再計画時に過去状態向けのアクションを再生成することが原因であることを突き止め、再開型プランニングによってこの後退を防ぐ手法を提案した。",
+ "generated": "2026-12-31",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.46317"
+}
