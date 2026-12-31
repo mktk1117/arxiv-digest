@@ -1,0 +1,140 @@
+{
+ "title_ja": "MixWorld: ロボット世界モデルのためのシミュレーション・実機共訓練",
+ "tldr_ja": "実世界のロボットデータに大量のシミュレーションデータを混ぜて共同学習させることで、掴み損ねや物体の接触といった失敗動作の予測精度を大きく引き上げたワールドモデル「MixWorld」を提案しました。実世界での方策評価の相関を高めたほか、テスト時探索でのタスク成功率を16.7ポイント向上させています。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "MixWorldの全体概要です。9.5万本の実データと55万本のシミュレーションデータを混ぜて学習することで、掴み損ねや未知のカメラ視点でも正確に未来を予測できるようになり、実機での方策評価やテスト時探索（Best-of-N）の成功率向上に直結することを示しています。",
+  "caption": "Figure 1 : Sim-and-real co-training improves action-conditioned world models for robotic manipulation. MixWorld is jointly trained on 95k real-world and 550k simulated robot trajectories. Compared with Ctrl-World, our model more faithfully predicts object interactions and missed grasps across diverse camera viewpoints. These improvements translate into more accurate policy evaluation and higher manipulation success rates in Best-of-N search.",
+  "image": "details/2612.47093/F1.jpg"
+ },
+ "overview_ja": "ロボットが自分の行動によって世界がどう変化するかを頭の中でシミュレーションする「アクション条件付きワールドモデル」が注目を集めています。しかし、既存のモデルには大きな弱点がありました。それは「失敗したときの物理挙動」がうまく予測できないことです。実世界の大規模データセットのほとんどは人間による上手な成功デモばかりで、物体を掴み損ねたり、周囲の物を弾き飛ばしたりするような異常系（off-nominal）のデータが極端に不足しているためです。\n\nそこで著者らは、「物理シミュレータなら失敗やリトライ、様々なカメラ視点のデータをいくらでも安全に自動生成できる」という点に着目しました。シミュレーションと現実では見た目は違いますが、接触や重力といった根本的な物理相互作用のルールは共通しています。実世界のデータでリアルな質感やベースの挙動を担保しつつ、シミュレーションデータで多様な失敗動作や視点を補う「Sim-and-Real 共同学習（Co-Training）」を行えば、実世界でも頑健なワールドモデルが作れるのではないかと考えたのです。\n\n検証のために開発された「MixWorld」は、9.5万本の実機軌跡と55万本のシミュレーション軌跡を組み合わせて学習した世界モデルです。評価の結果、掴み損ねや物体接触を含む難しいシーンで動画予測の質が大きく向上しました。さらに、実機の強化学習・模倣学習ポリシーの性能をワールドモデル上で正しく事前評価できるようになり、テスト時に複数の行動候補から最善手を選ぶ「Best-of-N探索」でも実機の作業成功率が大幅に改善しました。",
+ "contributions_ja": [
+  "ロボットのアクション条件付きワールドモデルにおいて、シミュレーションと実機データの共同学習が有効であることを体系的に実証したこと。",
+  "単純なデータ混合（Naïve Mix）と、事前学習済みの視覚特徴を保ちつつ適応するLoRA＋潜在動力学整合性損失（DCL）の2つの効果的な共同学習手法を提案したこと。",
+  "動画予測の視覚的指標だけでなく、実機ポリシー評価の順位相関や、実機テスト時探索でのタスク成功率向上という下流タスクで明確な有用性を示したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜワールドモデルにシミュレーションが必要なのか？",
+   "summary_ja": "拡散モデルを用いたワールドモデルは発展していますが、既存の実機データは成功例ばかりで失敗時の予測が苦手です。そこで、多種多様な失敗やカメラ視点を大量に生成できるシミュレーションデータと実機データを共同学習させる「MixWorld」を着想しました。",
+   "details_ja": "近年、拡散モデル（Diffusion）やフローマッチング（Flow Matching）といった生成AIの進化により、ロボットが指定した行動（アクション）に対して将来の視覚変化を予測する「アクション条件付きワールドモデル」の見た目のリアルさが飛躍的に向上しました。このワールドモデルを使えば、実機を動かさずに方策（ポリシー）の良し悪しを評価したり、実行時に複数の行動候補をシミュレーションして最善手を選んだり、さらには学習用の合成データを生成したりできます。\n\nしかし、これらの応用を成立させるには、ロボットが失敗したときの挙動も正確に予測できなければなりません。例えば、物体を掴み損ねたり（Missed grasp）、隣の物体にぶつかったり、やり直したりする場面です。ところが、DROIDなどの既存の大規模実機データセットは、人間が遠隔操作した成功デモが大部分を占めています。そのため、訓練データにない行動をとったときに、ワールドモデルが「どんな行動をしても成功してしまう」ようなバイアスのかかった予測を出してしまう問題がありました。\n\n実機で危険な失敗動作を網羅的に集めるのはコストもリスクも高すぎます。一方で物理シミュレータなら、プロシージャル（自動生成的）に構築した環境で、多種多様なリトライや接触、自由なカメラアングルを含むデータを無尽蔵に生成できます。本論文では、実機9.5万本とシミュレーション55万本の軌跡を共同学習させる「MixWorld」を提案し、シミュレーションのダイナミクスが実世界のワールドモデルの汎化性能を劇的に高めることを明らかにします。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "MixWorldのコンセプトと主要な結果です。実機データとシミュレーションデータを混ぜて共同学習することで、物体の接触や掴み損ね、ランダムなカメラ視点での予測精度が向上し、下流の方策評価やテスト時探索の性能向上につながっています。",
+     "caption": "Figure 1 : Sim-and-real co-training improves action-conditioned world models for robotic manipulation. MixWorld is jointly trained on 95k real-world and 550k simulated robot trajectories. Compared with Ctrl-World, our model more faithfully predicts object interactions and missed grasps across diverse camera viewpoints. These improvements translate into more accurate policy evaluation and higher manipulation success rates in Best-of-N search.",
+     "image": "details/2612.47093/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "先行研究との違い：ポリシー学習から「ダイナミクスの転移」へ",
+   "summary_ja": "シミュレーションと実データの共同学習はこれまでロボットの制御ポリシー学習で成功してきましたが、ワールドモデルでの検証は進んでいませんでした。本研究は、オンライン適応なしで視覚ダイナミクスそのものを転移させる点に新規性があります。",
+   "details_ja": "ワールドモデルの研究は、エージェントの行動に応じた環境のダイナミクスを予測することを目指して盛んに行われてきました。最近のCtrl-WorldやWEAVERなどは大規模ロボットデータから視覚ダイナミクスを学習していますが、データの偏りを解決するために実機での自律収集（PlayWorldやVLAWなど）を行うアプローチは、依然として実機運用のコストがボトルネックでした。\n\n一方で、シミュレーションを活用したロボット学習も広く研究されています。シミュレーション単体からのゼロショット転移や、実機デモとシミュレーションデモを単に混ぜてポリシー（行動方策）を模倣学習させる研究は数多く存在し、単純なデータ混合でも実機性能が上がることが知られていました。しかし、これらはあくまで「行動の出力」を学ぶポリシーの話であり、「行動に対する世界の反応」を予測する動画ワールドモデルにシミュレーションの知見がどう転移するかは未解明でした。\n\n自動運転の分野では、危険なシナリオをシミュレーションで補う試みがありますが、ロボット操作のワールドモデルでシミュレーションを使う従来研究は、潜在空間での事前学習後に実機でのオンライン適応を必要とするものが中心でした。これに対しMixWorldは、タスク固有のオンライン適応を挟むことなく、オフラインの共同学習だけで実世界の多様な接触やカメラ視点に対応できる汎用的な動画ワールドモデルを実現しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Problem Formulation",
+   "heading_ja": "共同学習をどう定式化するか？",
+   "summary_ja": "実機軌跡データとシミュレーション軌跡データを混合比率 $\\alpha$ でサンプリングし、損失関数の重み付き和を最小化します。目的は、実機環境の見た目を保ちつつ、未見の視点や失敗動作に対する予測精度を高めることです。",
+   "details_ja": "本研究の目的は、実機データ $\\mathcal{D}_{\\mathrm{real}}$ とシミュレーションデータ $\\mathcal{D}_{\\mathrm{sim}}$ を組み合わせて、実世界のロボット操作ダイナミクスをより正確に予測するワールドモデルを学習することです。\n\nモデルへの入力は、過去 $M$ フレームにわたるマルチビューRGB画像 $o$ とロボットの自己受容感覚（プロプリオセプション）状態 $q$（手先位置姿勢とグリッパ開閉度）の履歴 $\\mathcal{H}_t$、そして未来 $H$ ステップ分のロボットのアクション列 $a_{t+1:t+H}$ です。これらに加え、オプションで言語指示 $\\ell$ も与えられます。モデルは未来のマルチビュー画像列 $o_{t+1:t+H}$ の条件付き確率分布 $p_\\theta(o_{t+1:t+H} \\mid \\mathcal{H}_t, a_{t+1:t+H}, \\ell)$ を学習します。\n\n学習時の最適化問題は、両ドメインの損失関数の期待値の重み付き和として定式化されます：\n$$\\min_\\theta \\left[ (1-\\alpha) \\mathcal{L}(\\theta; \\mathcal{D}_{\\mathrm{real}}) + \\alpha \\mathcal{L}(\\theta; \\mathcal{D}_{\\mathrm{sim}}) \\right]$$\nここで $\\alpha \\in [0, 1]$ はシミュレーションデータのサンプリング比率です。バッチを作成する際、確率 $\\alpha$ でシミュレーションデータから、確率 $1-\\alpha$ で実機データからサンプルを抽出します。評価はすべて実世界のロボット軌跡を用いて行い、特に実機データには少ない失敗動作や未知のカメラ視点での汎化性能にフォーカスします。",
+   "figures": []
+  },
+  {
+   "heading": "4 Sim-and-Real Co-Training for Action-Conditioned World Models",
+   "heading_ja": "アーキテクチャと2つの共同学習アプローチ",
+   "summary_ja": "Stable Video Diffusionをベースとし、実機DROIDと大規模シミュレーションMolmoBot-Dataを併用します。全パラメータを混合更新する「Naïve Mix」と、視覚知識を守る「LoRA＋潜在動力学整合性損失（DCL）」の2手法を設計しました。",
+   "details_ja": "### 4.1 異種混合データセット\n- **実機データ**：DROIDデータセットを採用しました。実環境564シーン、52棟の建物から収集された9.5万エピソード（約350時間）で構成されます。外部カメラ2台と手先カメラ1台の計3視点の同期映像が含まれます。\n- **シミュレーションデータ**：MolmoBot-DataのFrankaピック＆プレイスサブセットを使用しました。自動生成された多様な環境で、外乱や大胆なランダム化、リトライ動作を組み込んだスクリプトによって収集されており、計55万エピソード（2,638時間）、6万以上の環境、7,000種以上のアセットをカバーしています。\n\n### 4.2 アクション条件付きワールドモデルの構造\nベースモデルにはStable Video Diffusion（SVD）を採用しています。各カメラ視点の画像は凍結されたVAEで独立に潜在表現（Latent）に変換され、縦方向に結合されます。これを時空間U-Netでノイズ除去（デノイズ）します。ロボットの関節状態やアクションはMLPでフレームごとの埋め込みベクトルに変換され、Cross-Attentionを介して視覚トークンに注入されます。\n\n通常の拡散再構成損失（EDMスタイル）に加え、本研究では新たに**潜在動力学整合性損失（Latent Dynamics Consistency Loss: DCL）**を導入しました。フレームごとの再構成だけでなく、複数フレーム間の潜在表現の時間変化量 $\\Delta_j Z_i = Z_{i+j} - Z_i$ と予測値の差をペナルティとすることで、時間的な物理挙動の滑らかさと一貫性を担保します。\n\n### 4.3 2つの共同学習戦略\n実機データで事前学習されたワールドモデルに対し、シミュレーションデータをどう取り込むかについて2通りの方法を試しました。\n1. **Naïve Mix（全パラメータファインチューニング）**：U-Netとアクションエンコーダの全パラメータを、実機とシミュレーションの混合バッチ（$\\alpha=0.9$）でそのまま更新します。ポリシー学習での成功例に倣ったシンプルな設計です。\n2. **LoRAファインチューニング（＋DCL）**：シミュレーションと実機の見た目の違い（Sim-to-Realギャップ）によって実世界のリアルな質感が破壊されるのを防ぐため、U-NetのAttention層にのみLoRA（低ランク適応、ランク64）を適用します。さらに「ドメイン非対称アクションドロップアウト」を導入し、実機データでは50%の確率でアクション入力をマスクし、シミュレーションでは常にアクションを与えます。これにより、「見た目の事前知識」は実機から学びつつ、「行動による変化」は両ドメインから効率よく学習させることができます。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "MixWorldのモデルアーキテクチャです。実機とシミュレーションのデータを混合してバッチを作成し、SVDベースの時空間U-Netに入力します。アクションとプロプリオセプションはエンコードされてCross-Attention経由で結合され、実機データに対してはアクションドロップアウトが適用されます。",
+     "caption": "Figure 2 : Architecture of action-conditioned world model.",
+     "image": "details/2612.47093/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Experiments",
+   "heading_ja": "予測精度から実機タスクまで：驚くべき改善効果",
+   "summary_ja": "3つの実機データセットでの動画予測品質、ポリシーの事前評価精度、そしてテスト時探索（Best-of-N）による実機成功率の3点から検証しました。特に失敗動作や未知の視点で大きな効果を発揮し、探索成功率は16.7ポイント向上しました。",
+   "details_ja": "### 5.1 実験設定\n実機ロボットにはFranka Research 3とRobotiqグリッパ、外部カメラ2台、手先カメラ1台を使用しました。既存の有力モデルCtrl-WorldおよびWEAVERと比較を行いました。\n\n### 5.2 動画予測クオリティ\n評価には、既存のCtrl-World、WEAVERのテストセットに加え、著者らが独自に集めた「ランダムな外部カメラ視点」「掴み損ね」「物体同士の接触」を含む60本の過酷な実機軌跡を使用しました。\n- **画質と分布指標**：LoRA＋DCLは、Ctrl-Worldに対してすべてのテストセット・カメラ視点においてPSNR、SSIM、LPIPS、FID、FVDの全指標で上回りました。特に独自テストセットの外部視点において、Naïve MixはCtrl-World比でFVDを43.7%も削減しました。\n- **ベンチマーク評価**：ワールドモデル総合評価指標WorldArenaのEWMScoreにおいて、Ctrl-Worldの60.76から、Naïve Mixは63.41、LoRA＋DCLは63.13へと向上しました。特に物体の軌道精度（Trajectory Accuracy）は最大13.0%改善しました。\n- **人間によるブラインド評価（ELOスコア）**：掴み損ねなどの異常系データセットにおいて、Ctrl-Worldが872.5だったのに対し、Naïve Mixは1073.1、LoRA＋DCLは1054.4と圧倒的な支持を集めました。\n\n### 5.3 ワールドモデルによるポリシー評価\nワールドモデル上でポリシーを動かしたときの成功率が、実機での成功率とどれくらい一致するかを調べました（$\\pi_0$、$\\pi_0$-FAST、$\\pi_{0.5}$の3方策 × 3タスク）。Ctrl-Worldでは実機とのスピアマン順位相関が $\\rho=0.196$（ほぼ無相関）だったのに対し、MixWorldは $\\rho=0.475$（ピアソン相関 $r=0.505$）と大幅に相関が高まりました。興味深いことに、シミュレーションデータは剛体のピック＆プレイスのみだったにもかかわらず、布を畳む「Fold Towel」タスクでも実機との相関が良好でした。\n\n### 5.4 テスト時探索（Best-of-N）の実機検証\n方策から複数の行動候補（$N=4$）を出し、ワールドモデルで先読み予測して報酬モデル（Robometer）で採点し、最善手を選択して実機実行する実験を行いました。4つの実機タスクにおいて、ベースポリシー単体の成功率は33.3%、Ctrl-Worldを使った探索は35.8%にとどまりましたが、MixWorldを使った探索は**52.5%**へと大きく跳ね上がりました（16.7ポイントの向上）。\n\n### 5.5 シミュレーションデータの純粋な効果\n「単に追加で学習ステップを回したから性能が上がっただけではないか？」という疑問に答えるため、実機データ（DROID）だけで追加学習したモデルとも比較しました。実機のみの追加学習ではEWMScoreが61.63までしか伸びず、シミュレーションを混ぜたモデル（63.56）には遠く及びませんでした。シミュレーションがもたらす多様な物理インタラクションこそが性能向上の鍵であることが裏付けられました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "実機ロボットとワールドモデル上でのタスク成功率の相関プロットです。左のCtrl-World（$\\rho=0.1958$）に比べ、右のMixWorld（$\\rho=0.4746$）は実機性能との順位相関が大幅に改善しており、シミュレータとしての信頼性が高まったことが分かります。",
+     "caption": "Figure 3 : Policy evaluation. World-model versus real-robot success rates across three policies and three tasks. Insets report Pearson’s $r$ ( $\\uparrow$ ), Spearman’s $\\rho$ ( $\\uparrow$ ), and mean maximum rank violation (MMRV $\\downarrow$ ) [ 60 ] .",
+     "image": "details/2612.47093/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "実機マニピュレーション4タスクにおけるBest-of-Nテスト時探索（$N=4$）の成功率比較です。ベースポリシー（灰）やCtrl-World（青）に比べ、MixWorld（橙）を用いることで全体の成功率が35.8%から52.5%へと大幅に向上しました。",
+     "caption": "Figure 4 : Test-time search with Best-of-N selection. Real-world manipulation success rates of the base policy $\\pi_{0.5}\\text{-DROID}$ and Best-of-N search ( $N=4$ ) with Ctrl-World and MixWorld across four tasks. Each method is evaluated over 30 trials per task. Error bars denote 95% credible intervals.",
+     "image": "details/2612.47093/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "テスト時探索（Best-of-N）における実際の選択例です。ロボットが物体にアプローチする際（左）と掴む際（右）に、4つの予測候補から最も評価の高い軌跡（緑枠）を正しく選択し、実行後も予測通りの成功状態に到達できている様子が示されています。",
+     "caption": "Figure 5 : Test-time search examples. We show examples during approach (left) and grasp (right), for placing a green block on a plate. Each example includes real observations before and after executing the selected action chunk, alongside four candidate world-model rollouts. Green borders denote selected candidates and red borders denote non-selected candidates.",
+     "image": "details/2612.47093/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6 Discussion",
+   "heading_ja": "まとめと今後の展望",
+   "summary_ja": "シミュレーションと実機データの共同学習により、異常系インタラクションや新奇視点への耐性が飛躍的に向上することを示しました。柔軟体への拡張や最適な混合比率の探索が今後の課題です。",
+   "details_ja": "本論文では、実機データと大規模シミュレーションデータを共同学習させるワールドモデル「MixWorld」を提案しました。シミュレーションの豊富なバリエーションが、実機データ特有の「成功バイアス」を打ち消し、接触や失敗時のダイナミクス予測を大幅に改善することを実験的に証明しました。これは動画の見た目の美しさだけでなく、実機ポリシー評価の忠実度や、実行時プランニングの成功率といった実践的な価値に直結しています。\n\n一方で、いくつかの限界と今後の課題も挙げられています：\n- 今回使用したシミュレーションデータは剛体のピック＆プレイスが中心であり、変形する物体（布やロープ）や複雑な接触を伴うタスクへどこまで一般化できるかは検証が必要です。\n- シミュレーションと実機データの最適な混合比率（$\\alpha$）についてはまだ探索の余地があります。\n- 今後は、ワールドモデルの弱点を突くような反実仮想的（Counterfactual）なインタラクションをシミュレーション側で系統的に生成する手法の研究が期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "ワールドモデルの「成功バイアス」は深刻であり、失敗動作（掴み損ねや接触）を教え込むにはシミュレーションデータの併用が極めて実用的で強力な解決策になる。",
+  "単純にシミュレーションデータを混ぜて全パラメータを学習させる手法（Naïve Mix）でも驚くほど高い効果が得られ、下流タスクの成功率を大きく底上げできる。",
+  "ワールドモデルの予測精度の向上は、実機ポリシーの事前スクリーニング（オフライン評価）の信頼性向上や、テスト時探索（Best-of-N）による実機成功率の向上に直接結びつく。"
+ ],
+ "limitations_ja": [
+  "使用したシミュレーションデータが剛体のピック＆プレイスに偏っており、布や液体などの柔軟物・複雑接触への拡張性はまだ十分に検証されていない点。",
+  "シミュレーションと実機データの最適な混合比率（$\\alpha$）やスケーリング則について、網羅的なパラメータ探索が行われていない点。",
+  "手先カメラ（Wrist view）におけるFVDなど、一部の局所的な視覚指標では改善が一貫していないケースが見られる点。"
+ ],
+ "keywords": [
+  "World Models",
+  "Sim-and-Real Co-Training",
+  "Robotic Manipulation",
+  "Diffusion Models",
+  "Test-Time Search"
+ ],
+ "id": "2612.47093",
+ "title": "MixWorld: Sim-and-Real Co-Training for Robotic World Models",
+ "authors": [
+  "Lei Huang",
+  "Abhay Deshpande",
+  "Samuel M. Batema",
+  "Edison Zhu",
+  "Muhammad Zubair Irshad",
+  "Sergey Zakharov",
+  "Zhengbo Zou",
+  "Dhruv Shah"
+ ],
+ "date": "2026-12-30",
+ "group": "general",
+ "tags": [
+  "world-model",
+  "simulation",
+  "sim-to-real",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.47093",
+ "pdf_url": "https://arxiv.org/pdf/2612.47093",
+ "summary_ja": "物理シミュレータの大規模インタラクションデータと限定的な実機データを組み合わせて学習する世界モデルMixWorldを提案。実機データで予測のリアリティを担保しつつ、シミュレーションで多様な接触やリカバリ動作を補完することで、分布外の視点や新規物体に対する予測汎化性能を大幅に向上させた。",
+ "generated": "2026-12-31",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.47093"
+}
