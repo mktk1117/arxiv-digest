@@ -1,0 +1,157 @@
+{
+ "title_ja": "視覚触覚ラティスの計算論的設計",
+ "tldr_ja": "家庭用3Dプリンタで一体造形した格子構造（ラティス）の変形をカメラで捉え、接触力分布を高精度に逆推定する視覚触覚センサの設計システムを提案しました。梁と凝縮スーパーエレメントによる超高速シミュレータとトポロジー最適化を組み合わせることで、タスクに応じた最適な骨組み形状とマーカー配色を自動設計できます。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "提案システムの全体像です。シミュレータ、力逆推定ソルバ、最適化エンジンの3つが連携し、接触力をマーカー球の変位へと効率よく伝達するラティス形状を自動設計します。右側では、実際にTPUでプリントしたセンサをロボットグリッパに装着し、生卵やバナナ、コップを把持したときの接触力分布を正確にセンシングしています。",
+  "caption": "Figure 1. Visuotactile lattices. Our system designs 3D-printed lattices whose junction balls move under contact, and cameras track this motion. From this motion, our inverse solver recovers the contact forces. It adjusts the forces in our simulator until the predicted motion matches the tracked one. Before printing, our optimizer adapts the lattice to a given task, for instance to make the recovered forces more accurate. On the right, two printed lattices on a robot gripper sense the contact forces while it holds an egg, a banana and a cup of water. Each row shows one object from the side and from the wrist of the robot. Blue on the lattices marks the recovered normal force. …",
+  "image": "details/2612.47772/F1.jpg"
+ },
+ "overview_ja": "ロボットハンドで柔らかい物や壊れやすい物を器用に扱うには、正確な触覚フィードバックが欠かせません。しかし、従来の触覚センサは「高精度だが高価で繊細」か「安価だが性能が低い」という二者択一に悩まされてきました。例えばGelSightのような光学触覚センサは、接触によるゲルや薄いエラストマー皮膜の微小な変形をカメラで観察しますが、変形が小さすぎるため精密な光学系や欠陥のないスキン成型が必要になり、製造コストが跳ね上がります。\n\nそこで著者らは、「細長い骨組みでできた格子構造（ラティス）を使えば、微小なひずみが部材全体に足し合わされ、普通のカメラで捉えられるほど大きな変位に拡大される」という点に着目しました。各接続点（ジャンクション球）の動きは周囲の多数の梁の変形が合算されたものなので、3Dプリントの局所的な誤差の影響も打ち消されます。つまり、安価な家庭用プリンタで一体造形しても、十分に高精度な触覚センサが作れるのです。\n\n問題は、接触力が網の目のように複雑に伝わるため、どういう格子形状にすれば力を最も精度よく推定できるか直感では分からないことです。研究チームは、部材を非線形チモシェンコ梁、交差部をスーパーエレメントとして解く高速かつ正確なハイブリッドシミュレータを開発しました。さらにこれを利用した疎なガウス・ニュートン法による力逆推定ソルバと、推定誤差を最小化するトポロジー最適化フレームワークを構築しました。\n\n検証実験では、このシミュレータが従来の微細有限要素法（FEM）と同等の精度を保ちながら数千倍高速に動作することを確認しました。最適化されたラティスは計測ノイズに対する頑健性が大幅に向上し、実際に市販プリンタでTPU印刷したセンサでも、全荷重の誤差中央値を0.9%に抑える高精度な力推定を達成しました。",
+ "contributions_ja": [
+  "部材を幾何学的非線形チモシェンコ梁、交差部を凝縮スーパーエレメント（および同変ニューラル代理モデル）で表現し、数千万自由度のラティスを従来のFEMより数千倍高速・高精度に解く微分可能シミュレータを実現しました。",
+  "多数の未知接触力とカメラ計測をつなぐ逆問題を、感度行列を陽に作らない疎なガウス・ニュートン法（Sparse Gauss–Newton）で定式化し、接触力の空間分布・合力・圧力中心（CoP）を高速に推定できるようにしました。",
+  "想定タスクの荷重分布とカメラ配置のもとで、合力や圧力中心の推定誤差を直接最小化するラティスのトポロジー最適化と、作業環境の背景・照明に頑健なマーカー配色最適化を提案しました。",
+  "家庭用FDMプリンタで一体造形したTPU製ラティス実機を用い、材料同定と履歴補正を施すことで、先行研究の触覚センサを上回る高精度な外力・接触位置の推定を実証しました。"
+ ],
+ "sections": [
+  {
+   "heading": "1. Introduction",
+   "heading_ja": "安価な3Dプリントで高精度な触覚センサを作りたい",
+   "summary_ja": "従来の触覚センサは製造コストと計測性能のトレードオフを抱えていました。本論文はラティス構造の変形拡大効果に着目し、家庭用プリンタの一発造形で作れる高精度な視覚触覚センサの計算設計システムを提案します。",
+   "details_ja": "ロボットが壊れやすい物を掴んだり滑りを検知したりするには触覚が不可欠です。しかし、既存の電気式や磁気式のセンサは、垂直力しか測れなかったり金属物体の干渉を受けたりする弱点があります。一方、GelSightなどに代表される視覚触覚センサは高解像度ですが、接触面の微小な変形を読み取るため、薄いゲル層や光学系の製造に極めて高い精度が要求され、高コストでした。\n\nここで着目したのが「ラティス（多孔質な骨組構造）」の力学的特性です。細長い梁（ストラット）に荷重がかかると、微小なひずみが部材長全体にわたって足し合わされ、目視や普通のカメラで十分に追従できる大きな変位として現れます。さらに、格子が合流する各ジャンクション球の変位は周囲の何本もの梁の変形が平均化された結果なので、3Dプリント特有の局所的な造形誤差の影響をほとんど受けません。つまり、安価な家庭用FDMプリンタと一般的な樹脂（TPU）を使って、ワンパーツで高精度なセンシング体を印刷できるのです。\n\nただし、ラティスの中でどの梁を残し、どの太さにしてどこへ配置するかによって、外力がカメラに見えるマーカー球へどう伝わるかが劇的に変わります。接触力を最も正確に逆推定できる形状を直感で手設計することは不可能です。そこで本論文では、超高速シミュレータ、疎構造ガウス・ニュートン法に基づく逆推定ソルバ、そして感度解析を組み込んだトポロジー最適化器の3つを統合した、視覚触覚ラティスの自動設計システムを提案しています。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "実験で用いたラティスとカメラの配置です。底面の球が剛体プレートに固定され（$\\mathcal{C}$）、上面の球群（$\\mathcal{S}$）に未知の接触力が加わります。側面に露出したマーカー球群（$\\mathcal{O}$）の3次元変位を2台のカメラで捉え、接触力を逆算します。",
+     "caption": "Figure 2. Lattice and camera setup. A lattice of $5\\times 5\\times 5$ body-centered cubic (BCC) cells with a ball at every junction stands on a rigid plate that clamps its bottom balls ( $\\mathcal{C}$ ). The unknown forces $\\bm{p}$ are applied to the other balls on the lattice surface, which form the support set $\\mathcal{S}$ (purple and dark blue). The light-blue arrows show one example load. Two cameras at opposite vertical edges track the painted balls of the side faces, which form the observed set $\\mathcal{O}$ (dark blue). The black arrows lead from the image plane of each camera (gray) to its view of a printed lattice under a box. …",
+     "image": "details/2612.47772/F2.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2. Related Work",
+   "heading_ja": "触覚センサ設計と構造トポロジー最適化の交差点",
+   "summary_ja": "従来の計算論的センサ設計は固定された柔軟体の上にどうセンサ素子を配置するかを扱ってきました。本研究は構造体そのものをトポロジー最適化し、外力分布の逆推定誤差を直接最小化する点で一線を画します。",
+   "details_ja": "本研究の立ち位置を理解するために、関連する研究の流れをいくつか整理しておきましょう。\n\n### 視覚触覚センサと力分布推定\nマーカーを埋め込んだ連続体ゲルをカメラで撮影し、FEMの逆解析や機械学習で接触面圧を復元する研究（GelSightやTacTipなど）は盛んです。しかし、これらは手作業で設計された均質な連続体スキンが前提でした。センサボディ自体を最適化する試みも一部ありますが、多くは感度指標を用いた部分的な調整にとどまっています。\n\n### ラティスを用いたセンシング構造\nメタマテリアルや格子状の構造をセンサにする試み（eFleshなど）も登場していますが、これらは単一の合力や接触位置を推定する低次元な出力にとどまっていました。本研究のように、荷重支持構造そのものをマーカー球付きラティスとし、球ごとの多点接触力分布をフルに逆推定するシステムは存在しませんでした。\n\n### 構造最適化と計算論的センサ設計\nグラフィクスや計算製造分野では、指定した変形特性を持たせるトポロジー最適化（材料分布の自動最適化）が広く研究されてきました。また計算論的センサ設計では、柔軟体表面のセンサ配線や配置を最適化する手法があります。しかし、それらは「所望の変形を生むこと」や「固定された変形体から姿勢を分類すること」が目的であり、「逆推定される外力分布の二乗平均誤差を最小化するように、荷重を支える構造体そのものを最適化する」という本研究の定式化は極めて先駆的です。",
+   "figures": []
+  },
+  {
+   "heading": "3. Hybrid Beam–Superelement Model",
+   "heading_ja": "梁とスーパーエレメントを組み合わせた超高速シミュレータ",
+   "summary_ja": "ラティス全体を3Dメッシュで解くFEMは計算負荷が重すぎます。そこで細長い梁を幾何学的非線形チモシェンコ梁、複雑な交差部を凝縮スーパーエレメントとしてモデル化し、驚異的な計算速度と精度を両立させました。",
+   "details_ja": "ラティス構造全体のFEMシミュレーションは、節点近傍の応力集中を解くために膨大なメッシュが必要で、1回の計算に数十分から数時間もかかります。これでは何千回もの計算が必要な逆問題や最適化ループを回せません。そこで考案されたのが、梁とスーパーエレメントのハイブリッドモデルです。\n\n### 3.1 梁モデル（ストラット）\n交差部の間をつなぐ直線状の梁は、大回転に追従するコローテーショナル定式化（剛体回転成分を分離して局所変形を測る枠組み）を適用した非線形チモシェンコ梁としてモデル化します。断面内を繊維の束とみなすファイバー梁要素を用い、軸ひずみと曲げの非線形なカップリングを表現しました。さらに内部に節点を設けることで、座屈（圧縮力による急激なわわみ現象）もしっかり捉えられます。\n\n### 3.2 交差部スーパーエレメント（ジャンクション）\n複数本の梁が合流するジャンクション球は分厚い3次元固体です。ここは線形弾性体として静的凝縮（ガイアン縮約）を行い、梁との接続境界面（フェイス）の自由度へ縮約します。ここで重要な工夫が2点あります。\n- **リラックス界面:** 接続面を完全剛体とみなすと過大に硬くなり、完全に自由に変形させると柔らかくなりすぎます。そこで低次のゼルニケ多項式で断面の反りを適度に許容する「リラックス界面」を導入し、厳密なFEM解を正確に挟み込む剛性を実現しました。\n- **球への直接外力と局所沈み込み:** マーカー球そのものに外力が加わった際、接続面に対して球自体が沈み込むローカルなコンプライアンス（$\\bm{M}^{\\mathrm{ball}}_{v}$）も同時に凝縮して保持します。\n\n最適化ループではジャンクション形状が連続的に変化するため、都度メッシュを切り直すと微分が得られません。そこで、物理的な拘束条件（回転同変性や正定値性）を数学的に満たす同変グラフニューラルネットワークを代理モデルとして構築し、滑らかで微分可能なシミュレーションを可能にしました。\n\n### 3.3 全体アセンブリと前処理付きソルバ\n全自由度を接続面の運動に集約して非線形方程式を解きます。解法にはニュートン法を用い、内部の線形方程式はブロック共役勾配法（CG）で解きます。大きなラティスに対しては、平滑化凝集粗視化空間（Smoothed Aggregation）を導入することで、格子サイズが大きくなっても反復回数がほぼ増えない抜群のスケーラビリティを達成しました。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "ラティスの構造分解です。球を中心とする分厚い交差部領域（上側）はFEMメッシュからスーパーエレメントへ凝縮されます。その外側の細長い梁区間（下側）は非線形チモシェンコ梁として解かれ、両者は黄色い切断ディスク面（フェイス）で結合します。",
+     "caption": "Figure 3. Lattice decomposition. The figure shows an interior junction $v$ of a large BCC lattice, which is faded out around $v$ . Yellow faces cut the struts of $v$ just outside the region where they overlap the ball and each other. The solid inside these faces is the junction region, which consists of the ball at $\\bm{x}_{v}$ and the stubs of the eight struts. The upper inset shows its finite element mesh. We condense this mesh into a superelement. The bare span of each strut between its two faces is modeled as a beam. One strut is drawn whole, up to its second face $f$ with the center $\\bm{c}_{f}$ next to the ball at $\\bm{x}_{w}$ . …",
+     "image": "details/2612.47772/F3.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "交差部を高速・微分可能に予測する同変ニューラル代理モデルです。各スタブ（梁の根元）の方向や半径を入力とし、同変メッセージパッシングを経て、物理的対称性を厳密に保持した剛性修正量や局所コンプライアンスを出力します。",
+     "caption": "Figure 5. Learned junction surrogate. The input is the geometry of a junction, here a general junction of degree five. Each stub $k$ enters with its direction $\\hat{\\bm{e}}_{k}$ , radius $r_{k}$ and cut station $s_{k}$ , with lengths scaled by the ball radius $r_{v}$ . Three layers of equivariant message passing update the features of the stubs. Four read-out heads then define the generalized beam star, drawn in the same view as the input. Only the couplings of one stub are drawn, and the ball load $\\bm{p}_{v}$ is shown in light blue.",
+     "image": "details/2612.47772/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4. Inverse Problem for Contact Forces",
+   "heading_ja": "カメラ映像から外力を解き明かす疎構造ガウス・ニュートン法",
+   "summary_ja": "カメラが観測した球の変位から、接触面に加わる未知の多点3D接触力を逆推定します。感度行列を陽に計算しない疎なガウス・ニュートン法（SGN）により、大規模な逆問題を高速かつ安定に解きます。",
+   "details_ja": "カメラが捉えたマーカー球の2次元画像座標の移動量から、上面の接触可能球群に加わった未知の3次元外力ベクトル $\\bm{p}$ を逆算します。接触点の数や形状についての事前仮定は一切置きません。\n\n接触力を高解像度に求めようとすると未知数の数が数千個に跳ね上がります。通常、変位から外力を推定するにはヤコビ行列（感度行列）が必要ですが、この行列は稠密（全要素が埋まっている）になり、列の数だけ弾性解析を解かねばならず計算コストが破綻します。そこで著者らは、線形化した釣り合い条件を拘束条件として残したまま鞍点問題を解く「疎なガウス・ニュートン法（Sparse Gauss–Newton; SGN）」を採用しました。これにより、稠密な感度行列を一切陽に組み立てることなく、1ステップの探索方向を疎行列の連立方程式として超高速に計算できます。\n\nまた、カメラから見えない部分の力や観測ノイズによる解の暴れを防ぐため、隣接する球同士の接触力の差を小さくする平滑化事前分布（Smoothness Prior）を正則化項として組み込んでいます。さらに実用上きわめて重要な「全合力 $\\bm{F}$」と「圧力中心（Center of Pressure; CoP）$\\bm{c}_P$」についても、収束点での事後共分散行列をわずか6回の追加線形代数計算で評価し、信頼区間（エラーバー）付きでリアルタイムに出力できるようにしました。",
+   "figures": []
+  },
+  {
+   "heading": "5. Task-Driven Lattice Optimization",
+   "heading_ja": "力推定精度を極限まで高めるトポロジーと配色の最適化",
+   "summary_ja": "タスクで想定される荷重分布とカメラ配置に合わせて、ラティスの梁の太さや有無、節点位置をトポロジー最適化します。さらに作業背景や照明環境に合わせて、マーカー球の塗装色も自動選定します。",
+   "details_ja": "どの梁を残し、どの梁を消せば外力を一番精度良く測れるでしょうか。本章では、タスクに応じた2段階の最適化アルゴリズムを提案しています。\n\n### 5.1 幾何形状のトポロジー最適化\n設計変数として、各梁の半径、内部ジャンクション球の半径と3次元位置、そして梁の存在度 $z_e \\in [0, 1]$ を用います。目標関数は、想定される荷重分布に対する「合力と圧力中心の予測二乗誤差（バイアスとノイズ分散の合計）」です。SGNの定式化に基づき、感度行列に対する目標関数の勾配を随伴変数法（Adjoint Method）で効率よく計算します。\n\n最適化のプロセス（Algorithm 3）は次の通りです:\n- **事前最適化:** 梁を削除せず、均一な初期形状から太さと位置を調整します。\n- **リラクゼーション:** 存在度 $z_e$ を連続変数として緩め、徐々に中間状態（グレー値）を罰則化しながら不要な梁を特定・削除していきます。\n- **抽出と修復:** $z_e < 0.5$ の梁を完全に刈り取ります。もし孤立した球や力学的に不安定な面内縮退が生じたら、自動で修復梁を復活させます。\n- **最終リファイン:** 2値化された形状に対して太さと位置を微調整します。\n\n製造制約として、座屈に対する安定性マージン（座屈荷重の約2倍以下に抑える制約 $\\theta > 0.5$）や、FDMプリンタがサポート材なしで造形できる限界オーバーハング角などの幾何制約もしっかり課されています。\n\n### 5.2 マーカー球の配色最適化\n形状が決まったら、カメラが球を確実に見失わないようマーカーの色を最適化します。木目調や白色など多様な背景、暖色〜寒色の照明条件を直交表でサンプリングした仮想環境を用意します。あらかじめ定義したパレット（ColorCheckerの有彩色など）から、検出精度が最も高くなり力推定誤差を最小化する色の組み合わせを座標降下法で決定します。",
+   "figures": [
+    {
+     "key": "F6",
+     "caption_ja": "トポロジー最適化の流れです。左端の設計タスク（想定荷重分布とカメラ位置）からスタートし、全200本の初期ラティスから不要な梁が段階的に削除・変形され、最終的に138本の洗練された最適構造（右端）へと収束していきます。",
+     "caption": "Figure 6. Task-driven topology optimization. The left image shows the design task. The light-blue frustum represents the distribution of the expected loads over the top face, whose balls carry the unknown forces (purple). Two cameras observe the balls on the left, front and right sides (dark blue). The yellow box marks one layer of cells. The row on the right follows this layer through Algorithm 3 and gives its number of struts. The optimizer deletes struts mostly below the top layer of cells and thickens the struts near the loaded top.",
+     "image": "details/2612.47772/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "6. Experimental Results",
+   "heading_ja": "FEM比1万倍のシミュレーションと実機3Dプリントによる検証",
+   "summary_ja": "提案モデルが微細FEM解と2%以内の誤差で一致しつつ最大1万倍高速であることを実証しました。さらに最適化設計は外乱ノイズ耐性を大幅に高め、市販3Dプリンタで出力した実機でも0.9%の合力推定誤差を達成しました。",
+   "details_ja": "シミュレーションと実機の両面から徹底的な評価が行われました。\n\n### 順方向シミュレータの検証\nBCC、Octet、Kelvin、Diamondの4種類の格子セルを用い、極限までメッシュを細かくした非線形固体FEM（最大500万自由度、66GBメモリ使用）と比較しました。結果、提案のハイブリッドモデルは有限ラティスの変位誤差が2.2%以内、等価ヤング率の誤差が1.9%以内に収まりました。しかも計算時間はFEMが1荷重あたり数十分〜1時間以上かかるところをミリ秒〜秒オーダーで完了し、1,000倍から10,000倍の高速化を達成しています。5,400万自由度を超える超大規模ラティスでも破綻なく線形スケーリングしました。\n\n### 逆問題と最適化の効果\nシミュレータ上で様々な形状（ディスク型、リング型、L字型など）の接触荷重を負荷したところ、平滑化事前分布を用いた密な力推定器は真の荷重分布を見事に復元しました。さらに、トポロジー最適化を施したラティスは、未最適化の均一ラティスと比較して合力誤差の中央値が9.5〜28分の1、CoP誤差が5.7〜11分の1に劇的に低下しました。同等の力推定精度を維持したまま許容できるカメラ計測ノイズ量は10〜62倍に達しています。\n\n### 実機プリントと実世界センシング\n家庭用3Dプリンタ（Bambu Lab P2S）を使い、TPU材料を用いてサポート材なしで一体印刷を行いました。上面に360gの重りを複数個配置した実機実験では、TPUの粘弾性による時間遅延の履歴補正とドリフト補正を行うことで、全合力の推定誤差中央値を未最適化品の2.4%から0.9%へと大幅に低減しました。また、環境光に合わせたマーカー配色最適化により、フレーム間のノイズもさらに30%低減することに成功しました。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "荷重と変位の関係（座屈近傍までの非線形挙動）の比較です。荷重が増すにつれて格子が軟化していく様子を、提案手法（青の実線）と代理モデル（水色の破線）は厳密なFEM解（黒丸）と3%以内の誤差で忠実に再現できています。",
+     "caption": "Figure 7. Load–displacement curves. The plots show the four lattices of the comparison with FEM under a growing uniform pressure. The load is relative to the buckling load of the FEM. The mean vertical displacement of the top face is relative to the linear response of the FEM at the same load. Circles mark the FEM solution on the finest mesh, and each line shows one junction model. The relaxed model and the surrogate stay within 3% of FEM, while the beam star deviates by up to 25%.",
+     "image": "details/2612.47772/F7.jpg"
+    },
+    {
+     "key": "F8",
+     "caption_ja": "交差部代理モデルの評価です。上段のグラフが示すように、提案の同変ネットワーク（青）は未学習の多分岐ジャンクションでも剛性誤差2.2%を維持します。下段では、梁の太さを連続変化させた際に、メッシュ再生成を伴う厳密ライブラリ（黒）が不連続に跳ねるのに対し、代理モデル（青）は滑らかな微分可能性を提供していることが分かります。",
+     "caption": "Figure 8. Surrogate on single junctions. The top plot shows the median stiffness error of the surrogate, the scalar network and the plain beam star on junctions held out from training, against the junction degree. The dashed line marks the remeshing noise of the exact library. The bottom plot shows the ball compliance of the junction at the left for the exact library and the same three models. The radius $r_{k}$ of the top strut grows from the yellow face to the outermost yellow ring of the close-up. The surrogate is more accurate than the scalar network and varies smoothly with the radius, while the library jumps with every new mesh.",
+     "image": "details/2612.47772/F8.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "7. Conclusion and Limitations",
+   "heading_ja": "まとめと今後の課題：日常の3Dプリントが触覚センサになる未来",
+   "summary_ja": "家庭用プリンタの一体成型で作れる高性能な視覚触覚ラティスセンサを実現しました。材料の粘弾性モデル化やカメラ配置の同時最適化など、実用化に向けた明確な伸び代も示されています。",
+   "details_ja": "本研究は、構造の力学的変形拡大効果をフルに活用し、安価な単一素材の3Dプリント造形物と市販カメラだけで、高価な専用触覚センサに匹敵するセンシング性能を引き出す画期的な枠組みを示しました。構造設計、微分可能物理シミュレーション、逆問題最適化が見事に融合した美しい成果です。\n\n一方で、著者らは実用化に向けた以下の限界も率直に述べています:\n- **材料特性の簡略化:** 今回のシミュレータは準静的な弾性変形を仮定しており、TPU特有の強い粘弾性（変形後のゆっくりした戻り）や塑性変形はモデル化されていません。急激な打撃や長時間の押圧には動的な粘弾性モデリングが必要です。\n- **接触面圧の直接比較の不足:** 実機実験では分銅の総質量と重心位置しか真値が得られなかったため、接触面圧の分布自体の精度評価はシミュレーション内にとどまっています。\n- **タスク特化とカメラ視線:** 特定のタスク荷重とカメラ視界に合わせて形状を最適化するため、全く異なる荷重パターンに対してはセンサを再設計する必要があります。また外部カメラがラティス側面を常に見通せるクリアランスも必要です。\n\n今後は、粘弾性や異方性の物理モデリング、圧力測定フィルムを用いた面圧検証、さらにはカメラ配置自体の同時最適化などが期待されます。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「細長い部材のひずみが足し合わされ、節点の大きな変位になる」というラティスの変形拡大効果を使えば、家庭用3Dプリンタの精度でも高感度な変位計測が可能になります。",
+  "梁要素とスーパーエレメント（境界凝縮）をハイブリッドし、交差部に回転同変GNN代理モデルを噛ませることで、超高精度FEMと同等精度を保ったまま1万倍の高速化と微分可能性を両立できます。",
+  "逆推定の感度行列を陽に展開しない疎なガウス・ニュートン法（SGN）により、数千自由度の接触力分布推定をリアルタイムに解くことができます。",
+  "センサの形状トポロジーとマーカー配色を作業環境・タスク荷重に合わせて最適化することで、安価な市販カメラでもノイズに圧倒的に強い触覚認識系が作れます。"
+ ],
+ "limitations_ja": [
+  "TPU素材の粘弾性（クリープやヒステリシス）を物理シミュレータ内で直接解いておらず、事後的な対数減衰モデルによる補正に頼っています。",
+  "実機での評価が合力と圧力中心（CoP）にとどまり、複雑な形状の分布荷重が実機上でどこまで正確に復元できているかの直接測定が未検証です。",
+  "外部カメラが常にラティス側面を遮蔽なく撮影できるスペースが必要であり、ロボットハンドの指先のような極度に狭小なスペースへの組み込みには工夫が求められます。"
+ ],
+ "keywords": [
+  "Visuotactile Sensing",
+  "Lattice Structures",
+  "Topology Optimization",
+  "Super-element Condensation",
+  "Inverse Mechanics",
+  "Equivariant Neural Networks"
+ ],
+ "id": "2612.47772",
+ "title": "Computational Design of Visuotactile Lattices",
+ "authors": [
+  "Zhiyong He",
+  "Chun Yuan",
+  "Zixuan Lu",
+  "Yanjia Huang",
+  "Dewen Guo",
+  "Chenfanfu Jiang",
+  "Yin Yang"
+ ],
+ "date": "2026-12-31",
+ "group": "general",
+ "tags": [
+  "hardware",
+  "perception",
+  "grasping"
+ ],
+ "categories": [
+  "cs.GR",
+  "cs.CE",
+  "cs.RO"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.47772",
+ "pdf_url": "https://arxiv.org/pdf/2612.47772",
+ "summary_ja": "埋め込み電子回路や磁石を用いず、一体成形3Dプリントのみで高精度な力推定を実現する視覚触覚ラティス構造の設計システムを提案した。微小な支柱のひずみを変形可能な格子パターンによってカメラ可視の動きに変換する幾何構造を最適化している。これにより、特殊な光学系や高価な製造工程を不要としながら、接触リッチなロボット作業に必要な3軸力センシングを低コストに実現した。",
+ "generated": "2026-12-31",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.47772"
+}
