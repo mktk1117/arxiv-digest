@@ -1,0 +1,143 @@
+{
+ "title_ja": "Dual-Sim: ロボット操作のための物理・生成連動型ワールドシミュレータ",
+ "tldr_ja": "物理シミュレータの正確な運動学計算と生成AIの写実的な映像合成を巧みに連動させ、長期的な動作追従や未学習ロボットへのゼロショット汎化、高精度な固有受容感覚の同時予測を実現した世界シミュレータです。",
+ "hero_figure": {
+  "key": "F2",
+  "caption_ja": "Dual-Simの全体アーキテクチャです。左側の物理シミュレータ（Isaac Sim）が行動系列からロボットの運動映像と状態を計算し、右側の生成シミュレータ（Video-State Mixture-of-Transformers）が共有フローを通じてフォトリアルな映像と接触を反映した状態へと変換します。",
+  "caption": "Figure 2: Overview of Dual-Sim. Left: The physics simulator executes actions to produce the sim-video, sim-state, and robot mask. Right: The generative simulator transports this joint source to video and state via shared flow conditioned on history.",
+  "image": "details/2612.48815/F2.jpg"
+ },
+ "overview_ja": "近年、ロボットの操作学習において行動条件付きの動画生成モデル（世界シミュレータ）が大きな注目を集めています。インターネット規模の大量動画で事前学習された生成モデルは、CGアセットを手動で作ることなくフォトリアルな環境を構築できるためです。\n\nしかし、従来の純粋な生成モデルには深刻な課題がありました。長期ロールアウトで指示した動作から徐々にズレてしまうこと、ロボットの機体（エンボディメント）が変わるたびにファインチューニングが必要なこと、そして閉ループ評価に不可欠な関節角度などの固有受容感覚（プロプリオセプション）状態を高精度に得られないことです。これらはすべて、ロボットの運動がピクセル空間のみに存在し、物理的な裏付けを欠いていることに起因します。\n\nそこで著者らは、ロボットの運動学（キネマティクス）計算を得意とする従来の「物理シミュレータ」と、見た目や複雑な環境変化の描写を得意とする「生成モデル」を組み合わせる『Dual-Sim』を提案しました。完全なノイズから未来をゼロから想像するのではなく、物理シミュレータが計算した骨格や粗い描画を出発点（シード）とし、それをリアルな動画と状態へと編集・補完するアプローチをとっています。\n\n検証の結果、Dual-Simは動作追従性や未学習ロボットへのゼロショット適応において既存の最先端手法を大きく凌駕しました。さらに、実世界ポリシーの閉ループシミュレーション評価や、実機ポリシー学習のためのデータ拡張でも極めて高い有効性を示しています。",
+ "contributions_ja": [
+  "物理シミュレータの正確なキネマティクスと生成モデルのフォトリアリズムを連結し、世界予測を物理シミュレーションからの条件付き輸送問題として再定式化した点",
+  "動画エキスパートと状態エキスパートが層ごとに特徴量を交換し、共有フロー上で動画と関節状態を同時に予測するVideo-State Mixture-of-Transformersを提案した点",
+  "ガウスノイズの代わりに物理シミュレーション結果へ微小ノイズを加えたものを輸送の初期値とする「キネマティック・シーディング」を考案した点",
+  "未知のロボット機体に対するゼロショット汎化や、閉ループポリシー評価における実世界成功率との高い相関（Pearson相関係数0.92）を実証した点"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "なぜ物理シミュレータと生成モデルを合体させるのか？",
+   "summary_ja": "既存の動画世界シミュレータは長期予測での動作ズレ、機体汎化の難しさ、関節状態の欠如という3つの壁に直面しています。これらを解決するため、ロボットの運動計算を物理シミュレータに任せ、写実的な外観と周囲環境の補完を生成モデルに任せるハイブリッド手法Dual-Simを提案します。",
+   "details_ja": "近年、Vision-Language-Action（VLA）モデルなどのロボット基盤モデルが目覚ましい進化を遂げています。しかし、実機でのデータ収集やポリシー評価はコストが高く、再現性も低いため、シミュレータの活用が不可欠です。従来のIsaac Simのような物理シミュレータは高速ですが、レンダリングの質感や変形体・接触の挙動に限界があり、現実世界とのギャップ（Sim-to-Realギャップ）が残ります。\n\n一方、近年の動画生成ベースの世界シミュレータは、実世界の動画から学習することで極めてリアルな映像を合成できます。しかし、これらには共通する3つの根本的な弱点があります。\n\n- 長期ロールアウトでの動作ドリフト：ピクセル空間のパターン学習だけに頼っているため、ステップが進むにつれて与えられた行動指示と実際のロボットの腕の動きが乖離してしまいます。\n- 機体（エンボディメント）適応の限界：自由度や幾何構造が異なるロボットごとにモデルを再学習する必要があり、未学習の機体にはゼロショットで対応できません。\n- 固有受容感覚（プロプリオセプション）状態の不足：閉ループ制御にはロボットの関節角度やグリッパ開度といった内部状態が必要ですが、既存手法は動画のみを出力するか、生成ピクセルから不正確に逆推定するしかありませんでした。\n\nここがポイントなのですが、これらの問題は「ロボットの物理的構造や運動学（キネマティクス）が明示的にモデル化されていない」という単一の原因に集約されます。ならば、ロボットの骨格や運動計算は物理シミュレータに直接計算させ、生成モデルは物体の質感や接触による微修正、背景の描写に専念させればよいのではないか、というのがDual-Simの基本的な着眼点です。",
+   "figures": []
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "先行研究の歩みとDual-Simの立ち位置",
+   "summary_ja": "物理シミュレータは接触や質感にSim-to-Realギャップを抱え、行動条件付き動画モデルは運動学の正確さを欠いていました。Dual-Simは両者の強みを相補的に組み合わせ、生成モデルにおける「物理的妥当性」の担保を新たなアプローチで実現しています。",
+   "details_ja": "本研究の関連分野は大きく2つに分かれます。\n\n### 物理シミュレータ\nMuJoCoやIsaac Gym、Genesisなどはロボット学習の標準環境ですが、テクスチャの写実性や柔軟物との複雑な接触ダイナミクスを現実通りに再現することは極めて困難です。Dual-Simでは、物理シミュレータに複雑な世界全体の再現を求めるのではなく、「ロボット自体の運動学計算」という最も得意な役割だけに限定して利用します。\n\n### 行動条件付き世界モデル\n動画生成モデルに行動を反映させるアプローチは盛んに研究されてきました。エンドエフェクタの数値をクロスアテンションで注入する手法（Ctrl-Worldなど）や、2Dの関節骨格やマスクをプロンプトとして条件付けする手法（GE-Sim 2.0やKinema4Dなど）が存在します。しかし、これらは物理シミュレーションを単なる「条件付けの追加入力」として扱っており、依然として真っ白なガウスノイズから未来全体を生成していました。これに対しDual-Simは、物理シミュレータの出力を生成プロセスの「出発点（ソース）」として直接利用し、動画だけでなく関節状態も同時に統合生成する点で根本的に異なります。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "キネマティック・シーディングと二重トランスフォーマの仕組み",
+   "summary_ja": "Dual-Simは未来予測を純粋な生成ではなく「シミュレーション結果の編集」として定式化します。物理シミュレータの出力を出発点とするキネマティック・シーディングと、動画と状態を相互に参照し合いながら予測するMixture-of-Transformersによって実現されます。",
+   "details_ja": "### 3.1 Dual-Simフレームワーク\n全体の流れは非常にシンプルです。まず、物理シミュレータ（Isaac Sim）にロボットの現在状態と行動系列 $A$ を与え、ロボット単体の運動をシミュレーションします。ここから背景のないロボット単体の描画映像 $\\widetilde{V}$（sim-video）、二値のロボット領域マスク $M$、そして各フレームの関節状態 $\\widetilde{q}$（sim-state）を取り出します。\n\n### 3.2 キネマティック・シーディングによる条件付き輸送\n従来のフローマッチング型生成モデルは、標準正規分布のガウスノイズから目標動画へと変換（輸送）します。しかしDual-Simは、物理シミュレータの出力をベースにした「ハイブリッドな初期値（ソース）」を作ります。\n\n動画側では、マスク $M$ の内部（ロボット領域）には $\\widetilde{V}$ にごくわずかなノイズを加えたものを配置し、マスクの外部（背景・物体領域）には純粋なノイズを配置します。状態側も同様に、計算された $\\widetilde{q}$ に同レベルの微小ノイズを加えます。なぜ完全にコピーせず微小ノイズを加えるかというと、実機のリアルなテクスチャへの修正や、物体と接触してアームの軌道がわずかに押し戻されるような「相互作用に伴う運動の補正」を行う余地を残すためです。フローはこの初期値から出発し、物体の出現や接触ダイナミクスを補いながら目標の動画 $\\widehat{V}$ と状態 $\\widehat{q}$ へと輸送されます。\n\n### 3.3 Video-State Mixture-of-Transformers\nモデル本体には、動画エキスパートと状態エキスパートという2つのTransformerで構成される「Mixture-of-Transformers（MoT）」を採用しています。動画エキスパートはCosmos 2.0をベースとした28層、状態エキスパートも28層の構成です。\n\n両者は独立した重みを持ちながら、すべての層において双方向の残差クロスアテンションで特徴量を交換します。動画エキスパートは状態エキスパートから「接触を考慮して補正された運動情報」を受け取って映像を描画し、状態エキスパートは動画エキスパートから「視覚的なシーン情報」を受け取って接触による軌道のズレを検知します。この密接なやり取りによって、映像と内部状態の完全な整合性が保たれます。",
+   "figures": [
+    {
+     "key": "F3",
+     "caption_ja": "キネマティック・シーディングによる条件付き輸送の過程です。輸送時刻 $\\tau=0$ ではロボット領域に物理シミュレータの描画が微小ノイズ付きで保持され、背景は完全なノイズです。時刻 $\\tau=1$ に向けて、背景の物体が生成されると同時に、ロボットの外観や接触による状態軌道が編集・補正されていきます。",
+     "caption": "Figure 3: World prediction as conditional transport. The hybrid source of the transport is built from the sim-video and sim-state. Inside the robot mask $M$ , the source keeps the rendered robot with a small amount of noise, and outside the mask it starts from noise. As $\\tau$ runs from $0$ to $1$ , the robot region transitions from the rendered robot to its photorealistic appearance, the remaining region evolves from pure noise to the surrounding scene, and the state transports from the sim-state to the ground-truth state.",
+     "image": "details/2612.48815/F3.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Experiments",
+   "heading_ja": "驚異的な追従性と未知機体へのゼロショット汎化",
+   "summary_ja": "Dual-Simは動画生成品質と動作追従性の両面でGE-Sim 2.0などの最先端ベースラインを圧倒しました。単一モデルで訓練時に見ていないロボットへのゼロショット汎化を達成し、実機ポリシーの閉ループ評価や実データ拡張訓練でも劇的な効果を示しました。",
+   "details_ja": "### 4.1 動画・状態生成の評価\nAGIBOT WORLD 2026の難関サブセット（100エピソード、各300フレームの長期予測）で評価を行いました。総合指標であるEWMScoreにおいて、Dual-Simは64.67を記録し、同一データでファインチューニングした強豪ベースラインGE-Sim 2.0*（59.11）やDreamDojo（44.99）を大きく引き離しました。特に軌道の一致度を測るnDTWではベースライン比で17%の改善を達成しています。さらに、関節状態の平均絶対誤差（MAE）も8.5%低減し、ステップが進むにつれて誤差が蓄積する既存手法と違って、長期でも極めて安定した予測を維持しました。\n\n### 4.2 未知ロボットへのクロスエンボディメント汎化\nRoboTwinベンチマークの13タスクを用い、ARX-X5、Aloha-AgileX、UR5-WSGの3機体で学習した単一のDual-Simモデルを、学習データに一切含まれていないFranka-Panda機体に対してゼロショットで評価しました。結果は驚くべきもので、ベースラインのGE-Sim 2.0*が未知機体の形状を崩壊させ軌道精度14.59に沈む中、Dual-Simは軌道精度32.52（約2.2倍）を達成し、外観忠実度（SSIM）も39.04から60.23へと大幅に向上しました。物理シミュレータが機体のキネマティクスを肩代わりしてくれるからこそ可能な芸当です。\n\n### 4.3 実世界ポリシー評価とデータ拡張\n双腕ロボットYAM Ultra1を用いた実機検証も圧巻です。5つの操作タスクにおいて、$\\pi_0$ やDiffusion PolicyをDual-Sim内で閉ループ実行した際の成功率は、実世界での成功率と極めて高い相関（Pearson相関係数0.92）を示しました。\n\nさらに、実機デモ20本にDual-Simが生成した30本の軌道データを加えて $\\pi_0$ を学習させたところ、実機デモのみ（37.7%）やGE-Sim 2.0*追加（54.9%）を大きく超える「実世界成功率79.5%」を達成しました。特にエアフライヤーの引き出しを閉めるような接触リッチなタスクで大きな差がついています。",
+   "figures": [
+    {
+     "key": "F4",
+     "caption_ja": "AGIBOTデータセットにおける長期間の動画生成結果の比較です。ベースライン手法がロボットアームの姿勢ドリフトや構造の歪み、把持対象の消失を起こしているのに対し、Dual-Sim（右端の緑枠）は正確なキネマティクス、安定した外観、妥当な把持インタラクションを維持しています。",
+     "caption": "Figure 4: Qualitative results of video generation. Dual-Sim demonstrates (a) more accurate robot kinematics, (b) more consistent embodiment appearance, and (c) more physically plausible object interactions across long-horizon generated video rollouts.",
+     "image": "details/2612.48815/F4.jpg"
+    },
+    {
+     "key": "F6",
+     "caption_ja": "クロスエンボディメント汎化の定性比較です。(a)〜(c)の学習済み機体だけでなく、(d)の完全未学習機体（Franka-Panda）においても、Dual-Simは機体固有の幾何形状を崩すことなく正確な動作生成を達成しています。",
+     "caption": "Figure 6: Qualitative comparisons of cross-embodiment generalization. Dual-Sim better preserves embodiment-specific structure, visual appearance, and action consistency across both seen and unseen robot embodiments throughout the generated video rollouts.",
+     "image": "details/2612.48815/F6.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Conclusion",
+   "heading_ja": "まとめ：物理と生成が手を取り合う未来",
+   "summary_ja": "物理シミュレータと生成モデルを連結するDual-Simにより、高精度なキネマティクスと写実的な表現力を兼ね備えた世界シミュレータが実現しました。閉ループでのポリシー評価やデータ拡張において、実用的なロボット学習基盤となる可能性を明確に示しました。",
+   "details_ja": "Dual-Simは、世界予測を「物理シミュレーションからの条件付き輸送」として捉え直すことで、従来の動画世界モデルが抱えていた長期ドリフト、機体適応のコスト、状態情報の欠如という3大問題を一挙に解決しました。\n\n物理シミュレータにすべての物理現象（接触や柔軟物）を解かせるのはSim-to-Realギャップの観点から困難であり、逆に生成モデルにロボットの厳密な関節運動学をすべて学習させるのも非効率です。「ロボットの骨格運動は物理エンジンで解き、周りの世界とのインタラクションは生成モデルが描き足す」というDual-Simの役割分担は、今後のロボット基盤モデル・世界モデルの研究において極めて有力なパラダイムになると期待されます。",
+   "figures": []
+  },
+  {
+   "heading": "Appendix A Appendix",
+   "heading_ja": "付録：物理と生成が相互作用をどう補正するか",
+   "summary_ja": "付録では、モデルの実装詳細や物理シミュレータの具体的な入出力、さらにDual-Simが物理シミュレータの「剛体的な限界」を乗り越えてグリッパの接触状態を適切に編集している具体例が示されています。",
+   "details_ja": "### 実装の詳細\nDual-Simの動画エキスパートはCosmos 2.0（28層、アテンションヘッド16、隠れ層次元128）をベースとし、状態エキスパートは隠れ層次元512の28層Transformerです。学習は8台のNVIDIA A100 GPUを用い、AdamWオプティマイザで最適化されています。推論時はオイラー法を用いて20ステップの積分を行うことで動画と状態を生成します。\n\n### 接触時の軌道編集メカニズム\n非常に興味深いのが、物体を掴む瞬間（コンタクト時）の挙動です。物理シミュレータ（Isaac Sim）単体では、環境中の物体メッシュ情報がないため、グリッパを閉じる指示が来ると完全に閉じきってしまいます（開度0）。しかし、Dual-Simの生成シミュレータは、動画エキスパートが背景から物体の存在を察知し、状態エキスパートと特徴量を交換することで、「物体が挟まっているためグリッパは完全には閉じず、途中で止まる」という実世界の物理現象を正しく反映した編集を行います。物理シミュレーションを盲目的に信じるのではなく、生成モデルが賢く補正している証拠です。",
+   "figures": [
+    {
+     "key": "F8",
+     "caption_ja": "物体把持時におけるグリッパ軌道の編集例です。物理シミュレータ（青破線）は物体を認識できずグリッパ開度0まで完全に閉じてしまいますが、Dual-Sim（オレンジ実線）は物体との接触を検知し、実機（黒線）に近い部分的な把持状態へと適切に補正しています。",
+     "caption": "Figure S2: Dual-Sim edits the simulated gripper trajectory. Generated (top) and simulated (middle) frames align with the gripper openness trajectories below (lightly smoothed trends with a local fluctuation band for Dual-Sim; annotated numbers report exact per-frame openness). Dual-Sim predicts a partial opening closer to GT, while Sim closes fully. Orange shading highlights the edit relative to Sim.",
+     "image": "details/2612.48815/F8.jpg"
+    }
+   ]
+  }
+ ],
+ "takeaways_ja": [
+  "「ロボットの運動学は物理エンジン、環境のレンダリングと接触補正は生成AI」という明確な役割分担が、世界シミュレータの精度と汎化性を飛躍的に高める。",
+  "動画と固有受容感覚状態（関節角度など）を個別に扱うのではなく、MoT構造の共有フローで同時に予測することで、閉ループ制御に耐えうる整合性が生まれる。",
+  "物理シミュレーション結果にわずかなノイズを乗せて輸送の起点とする「キネマティック・シーディング」は、画像生成における編集アプローチとして極めて合理的。",
+  "Dual-Simで合成した軌道データを用いた学習により、実機のみで学習したポリシーに対して成功率が37.7%から79.5%へと倍増し、データ拡張ツールとしての実用性が証明された。"
+ ],
+ "limitations_ja": [
+  "対象ロボットのURDFやCADデータなどの幾何・運動学モデルが事前に物理シミュレータ（Isaac Sim）側に準備されている必要がある点。",
+  "物理シミュレータの事前レンダリングと、28層の二重Transformerによる20ステップのODE数値積分が必要なため、推論・生成の計算コストが比較的重い点。",
+  "物体側の複雑な変形や流体など、物理シミュレータからの初期情報が全く存在しない相互作用については、依然として生成モデルの表現力に依存する点。"
+ ],
+ "keywords": [
+  "World Simulator",
+  "Robotic Manipulation",
+  "Physics Simulator",
+  "Diffusion / Flow Matching",
+  "Cross-Embodiment Generalization",
+  "Vision-Language-Action (VLA)"
+ ],
+ "id": "2612.48815",
+ "title": "Dual-Sim: Interlocked Physical-Generative World Simulator for Robotic Manipulation",
+ "authors": [
+  "Chen Gao",
+  "Ke Jin",
+  "Yuhang Zheng",
+  "Xiangrun Meng",
+  "Tianye Zhou",
+  "Zekai Huang",
+  "Jiayi Luo",
+  "Jingxiang Guo",
+  "Weize Li",
+  "Yujie Zang",
+  "Wei Huang",
+  "Xiaobin Hu",
+  "Yue Liao",
+  "Shuicheng Yan"
+ ],
+ "date": "2026-12-31",
+ "group": "general",
+ "tags": [
+  "simulation",
+  "world-model",
+  "manipulation"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.CV"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.48815",
+ "pdf_url": "https://arxiv.org/pdf/2612.48815",
+ "summary_ja": "動画生成型ワールドモデルの長期ドリフトや固有受容感覚の欠如を解決するため、物理シミュレータと生成モデルを緊密に連動させたDual-Simを提案した。物理シミュレータがロボットの正確な運動学と状態を担保しつつ、生成モデルが写実的な視覚環境を提供する。これにより、未知のエレメントや新しいロボット形態に対しても再学習コストを大幅に抑えながら高精度な操作方針の学習を可能にした。",
+ "generated": "2026-12-31",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.48815"
+}
