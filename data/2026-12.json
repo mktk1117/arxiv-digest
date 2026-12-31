@@ -1,6 +1,321 @@
 {
  "entries": [
   {
+   "date": "2026-12-30",
+   "rank": 0,
+   "id": "2612.45543",
+   "group": "focus",
+   "title": "FlashMimic: Fast and Precise General Humanoid Motion Tracking with Model-Free RL",
+   "title_ja": "FlashMimic: モデルフリー強化学習による高速かつ高精度な汎用ヒューマノイド動作追従",
+   "summary_ja": "大規模な動作データセットをヒューマノイドで追従する制御器の学習において、モデルベース世界モデルが抱える複合的ドリフトや不連続接触時の誤差を解決する手法を提案。アルゴリズムとシステムの協調設計により、剛体物理シミュレータ上で直接訓練するオフポリシーモデルフリー強化学習を単一GPUで実現した。",
+   "summary_en": "To overcome compounding drift and simulation surrogate errors in world-model-based tracking, FlashMimic proposes an algorithm-system co-design for training generalist humanoid whole-body controllers. By utilizing off-policy model-free RL directly inside rigid-body physics, it achieves fast, highly accurate motion tracking for massive motion libraries on a single GPU.",
+   "authors": [
+    "Zhanxiang Cao",
+    "Simiao Wang",
+    "Mingrui Yu",
+    "Jiaxi Huang",
+    "Liangyu Qin",
+    "Xiaofan Li",
+    "Tianyue Zhan",
+    "Haoyang Li",
+    "Liyun Yan",
+    "Yang Zhang",
+    "Keqi Zhu",
+    "Yizhi Chen",
+    "Shengcheng Fu",
+    "Chuxuan Huang",
+    "Jiangwei Zhong",
+    "Qiao Sun",
+    "Chen Zhang",
+    "Hanqing Cui",
+    "Yufei Jia",
+    "Yue Gao"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "humanoid",
+    "reinforcement-learning",
+    "control",
+    "simulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.45543",
+   "image": "figures/2026-12-30/2612.45543.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 1,
+   "id": "2612.46645",
+   "group": "focus",
+   "title": "OmniTree: Overcoming Cross-Motion Optimization Conflicts in Humanoid Motion Tracking via Conflict-Driven Expert Tree",
+   "title_ja": "OmniTree: 競合駆動エキスパートツリーによるヒューマノイド動作追従の最適化対立解消",
+   "summary_ja": "多種多様な全身動作を単一の方策で学習する際に生じる最適化の競合を解消する教師・生徒学習フレームワークを提案。プローブを用いて動作間の勾配競合を定量化し、競合する動作群を再帰的に分割するエキスパートツリーを構築することで、単一の統合生徒モデルへ高精度に蒸留することに成功した。",
+   "summary_en": "To resolve optimization conflicts when training a single humanoid policy across diverse whole-body motions, this paper proposes OmniTree. It evaluates gradient conflicts using a conflict probe, builds an expert tree that recursively partitions conflicting behaviors, and distills them into a unified student policy, significantly improving motion tracking accuracy.",
+   "authors": [
+    "Ziming Wang",
+    "Wei Sui",
+    "Chuanchen Luo",
+    "Yuxi Liu",
+    "Lijun Han",
+    "Shixiang Tang",
+    "Yonghao He",
+    "Muyi Sun",
+    "Siye Wang",
+    "Huiyuan Fu",
+    "Man Zhang",
+    "Junran Peng"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "reinforcement-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.46645",
+   "image": "figures/2026-12-30/2612.46645.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 2,
+   "id": "2612.46234",
+   "group": "focus",
+   "title": "Recursive Sim-to-Real: Co-Evolving a Simulator and a Policy through Physical Self-Improvement",
+   "title_ja": "再帰的Sim-to-Real: 物理的自己改善によるシミュレータと方策の共進化",
+   "summary_ja": "強化学習方策がシミュレータのモデリング誤差を過剰適応してしまう問題を解決するため、方策最適化とシミュレータ同定を交互に行う共進化手法RS2Rを提案。シミュレータ内で安全な残差方策を学習し、実機走行データから物理パラメータを再同定するサイクルを回すことで実機適応性能を大きく高めた。",
+   "summary_en": "To prevent RL policies from exploiting simulator discrepancies, Recursive Sim-to-Real (RS2R) alternates between policy optimization and simulator calibration. By training safe residual policies in simulation and refitting physical parameters to real robot trajectories iteratively, it progressively narrows the sim-to-real gap through physical self-improvement.",
+   "authors": [
+    "Hanjiang Hu",
+    "Silong Yong",
+    "Cheng Yang",
+    "Menglei Chai",
+    "Spencer Ma",
+    "Bowei Li",
+    "Chen Cao",
+    "Leo Chenghui Li"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "sim-to-real",
+    "reinforcement-learning",
+    "simulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.46234",
+   "image": "figures/2026-12-30/2612.46234.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 3,
+   "id": "2612.45721",
+   "group": "focus",
+   "title": "Which Parts of a Dance Must Change? Event-Preserving Whole-Body Control for Humanoid Dancing",
+   "title_ja": "ダンスのどこを変えるべきか？ヒューマノイドダンスにおけるイベント保存全身制御",
+   "summary_ja": "人型ロボットのダンス動作において、バランス維持とジャンプ等の動作イベントの忠実度を両立する制御設計を調査。重心モデル予測制御と逆動力学ベースの全身制御器を用い、前足部の接触力拘束や将来の支持余力を考慮した評価指標を導入することで、安定した静止と高精度な動作追従を実証した。",
+   "summary_en": "This paper investigates how contact force allocations and local reference modifications affect balance and dynamic event fidelity in humanoid dancing. Using centroidal MPC and inverse-dynamics whole-body control, the authors demonstrate that properly restricting contact forces and accounting for future support margins ensures stable landings while preserving choreography events.",
+   "authors": [
+    "Zheng Pan",
+    "Peilin Li",
+    "Xinxiang Huang",
+    "Hao Sun",
+    "Yan Ma",
+    "Liang Yu",
+    "Liang He"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.45721",
+   "image": "figures/2026-12-30/2612.45721.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 4,
+   "id": "2612.46728",
+   "group": "focus",
+   "title": "Interpretable and Efficient Equivariant State Representations for Locomotion Policies",
+   "title_ja": "移動ロボット方策のための解釈可能で効率的な等変状態表現",
+   "summary_ja": "脚移動ロボットの強化学習におけるサンプル効率と汎化性の課題に対し、固定の等変ランダムフーリエ特徴量と閉形式のクープマン近似を組み合わせたeRFFKooPを提案。アルゴリズムに複雑さを加えずにサンプル数を削減し、理論的な有限サンプル誤差限界とともに訓練の高速化と頑健な歩行性能を両立した。",
+   "summary_en": "Addressing data inefficiency and poor generalization in legged robot RL, eRFFKooP incorporates fixed equivariant random Fourier features and closed-form Koopman approximations. It substantially reduces required sample counts and training time without adding algorithmic complexity, backed by theoretical error bounds, achieving robust locomotion performance.",
+   "authors": [
+    "Evelyn D'Elia",
+    "Luc Brogat-Motte",
+    "Edoardo Caldarelli",
+    "Giulio Turrisi",
+    "Claudio Semini",
+    "Lorenzo Rosasco"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG",
+    "cs.SY",
+    "eess.SY"
+   ],
+   "tags": [
+    "locomotion",
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.46728",
+   "image": "figures/2026-12-30/2612.46728.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 5,
+   "id": "2612.45982",
+   "group": "general",
+   "title": "One Action Protocol for All Robots",
+   "title_ja": "すべてのロボットのための単一行動プロトコル Unified-System0",
+   "summary_ja": "高レベル推論層とロボット固有の物理制御層を疎結合化するランタイムフレームワークUS0を提案。ベース移動、身体・足のインクリメント、22自由度の標準ハンド形状、グリッパ開度などを統合した111次元のアクションインターフェースを定義し、方策の上流知能とハードウェア制御の独立した進化を可能にした。",
+   "summary_en": "Unified-System0 (US0) decouples high-level policy intent from robot-specific actuation via an extensible 111-dimensional action interface. By standardizing base motions, body/foot increments, canonical hand poses, and gripper openings, it provides a universal execution layer that generalizes across diverse morphologies and scales embodied intelligence.",
+   "authors": [
+    "Fengxiaoxiao Li",
+    "Chao Liang",
+    "Xu Huang",
+    "Yufeng Sun",
+    "Ke Chen",
+    "Jianhuan Lai",
+    "Tianyi Ding",
+    "Jiawen Chen",
+    "Zhipeng Zhang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "control",
+    "hardware",
+    "humanoid",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.45982",
+   "image": "figures/2026-12-30/2612.45982.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 6,
+   "id": "2612.46317",
+   "group": "general",
+   "title": "Resume, Don't Restart: Replanning without Progress Regression in Action-Chunked Robot Policies",
+   "title_ja": "やり直すな、再開せよ: アクションチャンキング方策における進行後退のない再計画",
+   "summary_ja": "視覚運動方策のチャンク切り替え時に過去の指令行動を繰り返してしまう「進行後退」現象を特定。アクチュエータの応答遅延により観測状態が指令より遅れ、再計画時に過去状態向けのアクションを再生成することが原因であることを突き止め、再開型プランニングによってこの後退を防ぐ手法を提案した。",
+   "summary_en": "This work identifies 'progress regression' in action-chunked visuomotor policies, where lag between observed and commanded states causes robots to redundantly repeat previously executed actions upon replanning. To eliminate this issue—which persists even with zero inference latency—the authors introduce a method to safely resume rather than restart trajectory execution.",
+   "authors": [
+    "Weijue Bu",
+    "Jingfeng Zhang",
+    "Jilong Wang",
+    "Qiheng Lyu",
+    "Xingjun Ma"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "control",
+    "imitation-learning",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.46317",
+   "image": "figures/2026-12-30/2612.46317.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 7,
+   "id": "2612.47093",
+   "group": "general",
+   "title": "MixWorld: Sim-and-Real Co-Training for Robotic World Models",
+   "title_ja": "MixWorld: ロボット世界モデルのためのシミュレーション・実機共訓練",
+   "summary_ja": "物理シミュレータの大規模インタラクションデータと限定的な実機データを組み合わせて学習する世界モデルMixWorldを提案。実機データで予測のリアリティを担保しつつ、シミュレーションで多様な接触やリカバリ動作を補完することで、分布外の視点や新規物体に対する予測汎化性能を大幅に向上させた。",
+   "summary_en": "MixWorld explores joint training of action-conditioned world models on simulated and real-world trajectories. While limited real-world data grounds predictions in the deployment domain, scalable simulation data supplies diverse camera viewpoints and off-nominal contact dynamics, significantly boosting generalization to unseen environments and objects.",
+   "authors": [
+    "Lei Huang",
+    "Abhay Deshpande",
+    "Samuel M. Batema",
+    "Edison Zhu",
+    "Muhammad Zubair Irshad",
+    "Sergey Zakharov",
+    "Zhengbo Zou",
+    "Dhruv Shah"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "world-model",
+    "simulation",
+    "sim-to-real",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.47093",
+   "image": "figures/2026-12-30/2612.47093.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 8,
+   "id": "2612.46176",
+   "group": "general",
+   "title": "Online Impedance Adaptation for Contact-Rich Manipulation via Diferentiable Reward Gradients",
+   "title_ja": "微分可能報酬勾配を用いた接触リッチ操作のためのオンラインインピーダンス適応",
+   "summary_ja": "スポンジ拭き取りのような高コンプライアンス工具を伴う接触作業において、400試行の物理予算内で剛性・減衰ゲインをオンライン適応する手法を提案。触覚状態から品質スコアを推定する小型代理モデルを構築し、その解析的勾配に沿った信頼領域ステップでストローク毎にゲインを滑らかに更新する。",
+   "summary_en": "For contact-rich manipulation with highly compliant tools, this paper presents an online impedance adaptation framework requiring only 400 real-world trials. A compact surrogate reward model evaluates tactile states, and trust-region steps along its analytical gradients update stiffness and damping gains at stroke boundaries, ensuring smooth and stable parameter updates.",
+   "authors": [
+    "Ziqi Wang",
+    "Bruce Qing Tang",
+    "Lingbo Feng",
+    "Chang Liu",
+    "Zhibo Pang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "manipulation",
+    "control",
+    "hardware"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.46176",
+   "image": "figures/2026-12-30/2612.46176.jpg"
+  },
+  {
+   "date": "2026-12-30",
+   "rank": 9,
+   "id": "2612.46278",
+   "group": "general",
+   "title": "Data Poisoning That Accelerates Hardware Fatigue in Data-Centric Robot Learning",
+   "title_ja": "データ駆動型ロボット学習においてハードウェア疲労を加速させるデータポイズニング",
+   "summary_ja": "タスク成功基準のみで収集されたデモデータに物理的負荷を増大させる摂動を混入させる攻撃手法Fatigue Injectionを提案。タスク完了を妨げずにロボットハードウェアの摩耗やエネルギー消費を体系的に加速させる脆弱性を実証し、データ中心学習パイプラインにおける新たなハードウェア安全上の盲点を明らかにした。",
+   "summary_en": "This paper reveals a safety blind spot in data-centric robot learning by introducing Fatigue Injection, a data-poisoning method that injects subtle perturbations into successful demonstrations. It trains policies that successfully complete tasks while silently inflicting severe physical burdens and accelerated mechanical wear on robot hardware.",
+   "authors": [
+    "Jian Kim",
+    "Sinjae Kang",
+    "JaeHyeok Doo",
+    "Kimin Lee"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI",
+    "cs.CR"
+   ],
+   "tags": [
+    "safety",
+    "hardware",
+    "imitation-learning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.46278",
+   "image": "figures/2026-12-30/2612.46278.jpg"
+  },
+  {
    "date": "2026-12-29",
    "rank": 0,
    "id": "2612.44088",
