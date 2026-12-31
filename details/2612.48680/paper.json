@@ -1,0 +1,119 @@
+{
+ "title_ja": "翼・脚・ヒレの架橋：形態変形を伴わない空間知能向けドローン",
+ "tldr_ja": "ショウジョウバエの身体構造に着想を得て、わずか5つのアクチュエータと異方性格子構造「メタネット」により、変形することなく飛行・全方向歩行・遊泳をシームレスに切り替えられる300gの超小型マルチモーダルドローンを開発しました。",
+ "hero_figure": {
+  "key": "F1",
+  "caption_ja": "ショウジョウバエの行動と身体構造をロボットに落とし込んだMetaDroneの全体像です。中央の反転ローター1基で推力を生み、周囲の4つのメタネット（立体格子）の駆動モードを切り替えることで、変形なしに空・陸・水の3領域を自在に行き来できます。",
+  "caption": "Fig. 1: Drosophila-inspired design principle enabling MetaDrone to fly, walk, and swim. ( A ) Multimodal behaviors of an individual fruit fly. ( B ) Physical correspondence between Drosophila and Metadrone, allowing flight-essential hardware to double as multimodal locomotion organs without add-on mechanisms. ( C ) Unified multimodal dynamics in which the same rotor and meta-nets are reweighted to generate aerial lift, ground traction, and aquatic thrust. ( D ) Compact prototype integrating sensing, propulsion, and four meta-net units in a symmetric X-frame ( $170~\\mathrm{mm}\\times 120~\\mathrm{mm}$ ). …",
+  "image": "details/2612.48680/F1.jpg"
+ },
+ "overview_ja": "ドローンは空を自在に飛べますが、エネルギー消費が激しく長時間の滞在が苦手です。一方で、地上を歩いたり水中を泳いだりできればエネルギーを大幅に節約できます。しかし従来のマルチモーダルロボットは、車輪や推進機を別々に追加して重量増や空気抵抗を招くか、脚や翼を折りたたむ変形機構を備えて複雑化・切り替え遅延が起きるというジレンマを抱えていました。\n\nそこで研究チームが着目したのが、身近な昆虫「ショウジョウバエ」です。彼らは羽で飛行しつつ、着陸すれば同じ脚で歩き、水面を漕ぎ、さらには飛行中の姿勢制御に脚の空気抵抗を利用しています。この「ひとつの身体構造を異なる環境で使い回す」原理をロボット工学に応用したのが本研究の「MetaDrone」です。\n\nMetaDroneは、中央の1基の反転プロペラと、その周囲に配置された4つの3次元異方性格子「メタネット（meta-net）」という、合計わずか5個のアクチュエータだけで構成されています。メタネットは飛行時にはプロペラの後流を曲げる動翼として働き、地上では車輪として回転し、水中では水かきヒレとして機能します。この相反する物理的要求を同時に満たすため、物理制約を組み込んだ強化学習フレームワークによって最適な立体格子形状を自動生成しました。\n\n実機実験の結果、わずか300gの機体が変形なしで安定して飛行し、地上を滑らかに全方向移動し、水上を泳ぎ、陸や水面から直接離陸できることが実証されました。さらに、接地時は飛行時の5%未満の電力で移動でき、人間との近接協調や気流を使った物体操作までこなします。形態を変えずに機能を変えるという身体知能（Embodied AI）の新しい扉を開く成果です。",
+ "contributions_ja": [
+  "ショウジョウバエの「主推進器＋多機能付属肢」という身体配置を模倣し、追加の変形機構なしで飛行・歩行・遊泳の3領域をカバーする機構設計を実現した点",
+  "空力的な偏向能力、接地時の転がり強度、水中での推力発生という相反する物理要件を一本化する、物理制約付きの強化学習による3次元異方性格子「メタネット」生成手法を開発した点",
+  "わずか5個のアクチュエータ（ローター1、サーボ4）で3軸姿勢制御飞行、全方向陸上移動、水面遊泳、水陸直接離陸を達成し、アクチュエータあたりの移動領域数で過去最高水準（0.60 domains/actuator）を示した点",
+  "着地時の省電力性（飛行電力の5%未満）、砂地や低木への適応、地上でのプロペラ後流を活用した非接触の物体操作など、単一形態から創発する豊かな空間適応能力を実機で実証した点"
+ ],
+ "sections": [
+  {
+   "heading": "INTRODUCTION",
+   "heading_ja": "飛ぶ・歩く・泳ぐを両立させる：ハエに学ぶ「変形しない」マルチモーダルロボット",
+   "summary_ja": "従来のマルチモーダルドローンは、専用モジュールの追加による重量増か、変形機構に伴う複雑さと切り替え遅延に悩まされてきました。ショウジョウバエは同じ翼と脚を巧みに使い回すことで、環境に合わせてシームレスに機能を変えています。本研究はこの生体原理を移入し、5つのアクチュエータだけで空・陸・水を横断する変形不要の「MetaDrone」を提案します。",
+   "details_ja": "翼は飛び、脚は歩き、ヒレは泳ぐ――人工物のロボットでは、媒体ごとに特化した機構を用意するのが普通でした。しかし現実の探査環境は単一の媒体にとどまりません。飛行は最も探索範囲が広い反面、莫大なエネルギーを消費するため長時間留まることができません。そこで陸上や水中の移動能力を組み合わせたマルチモーダルロボットが盛んに研究されてきました。\n\nところが、従来のアプローチには大きなトレードオフがありました。\n- **モジュール追加型**: 車輪、脚、スクリューなどをそのまま機体に追加するため、無駄な重量（デッドウェイト）と飛行時の空気抵抗が増大します。\n- **形態変形型（モーフィング）**: 関節を折りたたんで形を変えますが、機構が極めて複雑になり、破損リスクやモード切り替えのタイムラグが生じます。\nどちらのアプローチもアクチュエータ数が増えるため、結果として飛行性能が大きく犠牲になっていました。\n\nここで自然界に目を向けると、ショウジョウバエなどの小型飛翔昆虫は、驚くほど少ないパーツで空中・陸上・水面をシームレスに行き来しています。彼らは主推進器である「羽」と、多機能な移動器官である「脚」という2系統のアクチュエータ群の役割分担を、媒体に応じて動的に切り替えています。例えば、飛行中は脚の角度を変えて空気抵抗を微調整し姿勢を制御し、着陸すれば同じ脚で歩行や跳躍を行い、水面では脚で水かきをして推進します。\n\n研究チームはこの組織構造をそのままロボットへ写像しました。中央の反転シングルローターを主推進器（羽）、周囲の4つのサーボ駆動型立体格子「メタネット（meta-net）」を多機能脚に見立てたのです。メタネットの動作角度を$\\pm 30^{\\circ}$に制限すれば飛行時の気流制御ベーンになり、360度連続回転させれば陸上の車輪や水中のヒレになります。この統一設計により、わずか300gの小さなボディで、一切の機械的変形を伴わずに3つの領域を網羅することを目指しました。",
+   "figures": [
+    {
+     "key": "F1",
+     "caption_ja": "ショウジョウバエの行動生態（A）とMetaDroneの機構対応関係（B）。中央ローターと4つのメタネットの負荷分担を媒体ごとに再配分する設計（C）により、わずか5つのアクチュエータで3つの移動領域を達成し、既存のマルチモーダル機を凌駕するアクチュエータ効率（0.60）を実現しています（E）。",
+     "caption": "Fig. 1: Drosophila-inspired design principle enabling MetaDrone to fly, walk, and swim. ( A ) Multimodal behaviors of an individual fruit fly. ( B ) Physical correspondence between Drosophila and Metadrone, allowing flight-essential hardware to double as multimodal locomotion organs without add-on mechanisms. ( C ) Unified multimodal dynamics in which the same rotor and meta-nets are reweighted to generate aerial lift, ground traction, and aquatic thrust. ( D ) Compact prototype integrating sensing, propulsion, and four meta-net units in a symmetric X-frame ( $170~\\mathrm{mm}\\times 120~\\mathrm{mm}$ ). …",
+     "image": "details/2612.48680/F1.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "RESULTS",
+   "heading_ja": "学習されたメタネットが切り拓く、驚異的な三界横断モビリティ",
+   "summary_ja": "物理制約を埋め込んだ強化学習により、空力・構造強度・流体力学の相反を解決する3次元格子「メタネット」を設計しました。CFDと風洞実験で優れた制御力を確認したのち、実機MetaDroneによって、安定したシングルローター飛行、水陸直接離陸、全方向歩行、水面遊泳、さらには気流を用いた卓上操作まで実証しました。",
+   "details_ja": "### MetaDroneプラットフォーム\nMetaDroneは直径170mm、高さ120mm、総重量約300gの超小型機体です。機体上部にフライトコントローラやカメラなどの計算・センサ類、中央コア部に下向きのシングルローター、そして下部外周に4つのメタネットが対称なX配置でマウントされています。飛行時はプロペラ後流（ダウンウォッシュ）の中にメタネットを配置し、$\\pm 30^{\\circ}$の範囲で傾けることで反トルクを打ち消し、ロール・ピッチ・ヨーの完全な3軸制御を行います。地上ではローターを停止し、4つのユニットを独立に連続回転させることで全方向移動を実現します。アクチュエータ1個あたりの対応ドメイン数は0.60に達し、従来の変形型ロボットを大きく上回る効率性を誇ります。\n\n### 物理情報に基づくメタネットの強化学習\nメタネットの設計には深刻な物理的トレードオフが存在します。空力ベーンとしては軽量かつ高い気流偏向能力が求められ、車輪としては曲げやねじれに耐える滑らかな外周が必要で、ヒレとしては水中で明確な推力を生み出さなければなりません。ただの板では重すぎて飛行時の抵抗になり、単純なカゴ状構造では十分な空力制御力が得られません。\nこれを解決するため、研究チームは「物理制約付き逐次最適化フレームワーク」を構築しました。平面上のノード配置アクションを逐次決定する際、局所性や枝刈りなどの幾何学的接続ルールを強制することで、自己交差がなく3Dプリント可能な連結グラフのみを生成します。これを円筒状の3次元曲面に等角写像し、CFDやニューラルネットによる空力予測器、マルチフィジックスシミュレータで評価して、自然方策勾配法によって最適形状を探索しました。\n\n### 空力およびマルチボディダイナミクスシミュレーション\n最適化されたプロトタイプ（P1）は、ランダム生成された格子と比較して制御力の上昇スロープが急峻で、失速が大幅に遅れる特性を示しました。迎角$20^{\\circ}$において制御力は約30%向上しています。これは多孔質の細長いリブ構造が気流をマイクロチャンネルに分割し、剥離を抑えながら流れをスムーズに偏向させるためです。風洞実験でもシミュレーションと極めて高い相関（$R^2=0.94$）が確認されました。またMuJoCoを用いた全身動力学シミュレーションでは、シングルローター特有の反トルクを抑えながら、難関レーストラック（7つのゲート通過）を俊敏に飛行できること、さらに摩擦係数が氷上並み（$\\mu=10^{-3}$）から高摩擦（$\\mu=10^0$）まで安定して転がり移動できることが示されました。\n\n### 変形なしのマルチモーダル移動\n実機を用いた実験では、驚くほど滑らかな移動能力が実証されました。地上を転がっていた機体が、メタネットの角度を飛行モードに戻すだけで瞬時に地上から飛び立ち、低空でのタイトな旋回や反転飛行を難なくこなします。さらに、水中に浮いた状態からプロペラを全開にして直接空中へと飛び出し、空中で姿勢を安定させて着陸する「水面直接離陸」にも成功しました。地上移動時の消費電力は飛行時のわずか5%未満であり、移動可能距離と活動時間を大幅に引き延ばすことができます。\n\n### 創発的な空間適応能力\nメタネットのユニークな開放型立体格子は、プログラムされた基本動作を超えた創発的能力をもたらしました。\n- **不整地走破**: 砂地では、格子状のリブが砂粒を噛んで推進力を生み出しつつ、内部に入った砂を回転に伴って自然に排出します。これにより密な低木の上、ルーズな砂地、さらには滑りやすい氷上でもスタックせずに走破できました。\n- **気水界面での遊泳**: 水面と大気の境界にメタネットが半分浸かった状態で回転すると、空気と水の密度差を利用して大きな水平推力が発生します。これにより、機体をひっくり返して下向きカメラで水中を観察しながら水面を移動することも可能です。\n- **気流と接触による物体操作**: ローターのアイドリング後流をメタネットで斜め前方に偏向させることで、グリッパーを使わずにドライバーなどの小物を気流で吹き飛ばして動かしたり、機体フレームで直接荷物を押して運ぶなど、室内での支援作業も実演しました。",
+   "figures": [
+    {
+     "key": "F2",
+     "caption_ja": "物理制約を組み込んだメタネットの学習設計フレームワーク。平面上でのノード生成ルールによって3Dプリント可能な連結グラフを保証し（B）、円筒曲面へとマッピング（C）することで、空力と強度のバランスが取れた立体格子（D）を自動生成します。",
+     "caption": "Fig. 2: Designing 3D anisotropic meta-nets via physics-informed sequential learning. ( A ) Our optimization framework that iteratively generates, evaluates, and refines meta-net topologies toward task-specific multiphysics preferences. ( B ) Physics-informed sequential structure building that constrains each learning action to yield connected, non-intersecting, and printable topologies. ( C ) Scalable 2D-to-3D conformal modeling that converts learned planar graphs into 3D-printable anisotropic meta-net geometries. ( D ) Sequential construction of a learned 3D meta-net topology. ( E ) Total reward (averaged in dark blue) convergence of a flight-first design task.",
+     "image": "details/2612.48680/F2.jpg"
+    },
+    {
+     "key": "F3",
+     "caption_ja": "メタネットの流体・マルチボディ解析結果。学習されたP1デザインは気流の剥離を抑えて失速を遅らせ（B, C）、風洞実験とも高精度に一致しました（G）。また地上走行シミュレーションでは極低摩擦から高摩擦面まで安定した推進力を示しています（J）。",
+     "caption": "Fig. 3: Aerodynamic and multibody-dynamics simulations of learned meta-nets. ( A ) CFD evaluation of meta-nets as flight-control vanes across angles of attack. ( B ) Learned meta-nets provide steeper control slopes and delayed stall compared with random meta-nets. ( C ) Porous ribs split the slipstream into coherent micro-channels that sustain attached flow turning. ( D ) Physics-informed learned meta-nets occupy the Pareto frontier of control force and responsiveness over manual and uninformed designs. ( E ) The learned meta-net P1 sustains coherent circumferential force generation where baseline nets fragment. ( F and G ) Wind-tunnel experiments validate CFD predictions ( $R^{2}=0.94$ ). …",
+     "image": "details/2612.48680/F3.jpg"
+    },
+    {
+     "key": "F4",
+     "caption_ja": "実機によるマルチモーダル移動の実証。低空アジャイル飛行（A）、地上からの瞬時離陸（B）、水中からの直接離陸（E）、草地や岩場の走破（I, J）、水面遊泳（L）など、一切の変形を伴わずに同一の機体で達成しています。",
+     "caption": "Fig. 4: Transformation-free mobility across air, land, and water in the real world. ( A ) Agile low-altitude flight with tight turning. ( B ) Ground-to-air takeoff without reconfiguration, echoing Drosophila flight initiation. ( C ) Decoupled aerial primitives produced by differential meta-net deflection under a fixed single-rotor airframe. ( D ) Redirection of rotor lift into forward cruise thrust by pitching meta-net pairs. ( E ) Direct water-to-air transition with the same fixed embodiment. ( F ) An illustrated single-body mission space in which wing, leg, and fin roles are dynamically switched by meta-net motions. …",
+     "image": "details/2612.48680/F4.jpg"
+    },
+    {
+     "key": "F5",
+     "caption_ja": "格子形状から創発する多様な空間適応能力。砂粒を噛んで排出するテラメカニクス効果による砂地・低木の走破（B-D）、水面での半没回転による推進（F, G）、およびローター後流を指向性ファンとして使った非接触の卓上物体操作（H, I）の様子です。",
+     "caption": "Fig. 5: Emergent meta-capabilities for locomotion, swimming and interaction. ( A ) An illustrated physical mechanisms for anisotropic dynamic, air-water interface, and near-ground airflow interaction. ( B ) DEM snapshots of the anchor-crawl-support-unload granular traction cycle on loose sand. ( C - E ) Insect-like terrain traversal across dense shrubs, loose sand, and low-friction ice. ( F ) Hydrodynamic force coefficients ( $C_{Fx},C_{Fy},C_{Fz}$ ) versus normalized immersion $d/R$ under rotation. …",
+     "image": "details/2612.48680/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "DISCUSSION",
+   "heading_ja": "「身体の形態」そのものを知能にする：空間知能の新たなプラットフォーム",
+   "summary_ja": "MetaDroneは、生物規範の構造配置と学習に基づく異方性メタマテリアル設計を融合させることで、複雑な変形機構に頼らない究極的にシンプルなマルチモーダルロボットを実現しました。本機は、将来の昆虫脳規範型コントローラや空間知能（Spatial Intelligence）モデルを実世界で検証するための強力なテストベッドとなります。",
+   "details_ja": "MetaDroneが示した最も重要な知見は、「知能はコントローラの計算の中だけでなく、環境と物理的に相互作用する身体の構造そのものに宿る（身体性知能：Embodied Intelligence）」ということです。空・陸・水の相反する要求を、アクチュエータを追加して力づくで解決するのではなく、異方性を持つ立体格子のパッシブな物理特性を利用して調和させました。その結果、わずか5つのアクチュエータでヨー角誤差$\\pm 3^{\\circ}$以内の高精度な飛行姿勢制御と、地上・水上での高効率な移動を同時に手に入れました。\n\nまた、プロペラが露出せず防護カバーと網目状のメタネットで覆われているため、人間と同じ室内空間で安全に共存できます。機体に搭載したカメラと視覚言語モデル（VLM）を連携させ、人間の手のジェスチャーを認識して方向転換したり、机の上の物を押して運んだり、微小な気流で小物を整頓したりといった、きめ細かな協調作業が可能です。\n\nさらに研究チームは、MetaDroneがショウジョウバエの全脳コネクトーム（神経接続地図）に基づくバイオインスパイアード制御器や、次世代のマルチモーダル基盤モデルを実世界で展開するための理想的なハードウェアになると主張しています。身体の自由度構成が生物と近いため、シミュレーションと実世界のギャップ（Sim-to-Real gap）を小さく抑えられるからです。形態を変えずに機能を変えるMetaDroneのアプローチは、これからの自律移動ロボット設計にまったく新しい視座を与えています。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「形態の変形（morphing）」に頼らずとも、異方性を持たせた格子構造（メタネット）の駆動モードを切り替えるだけで、空・陸・水の移動機能は完全に統合できる",
+  "相反する複数の物理ドメイン（空力・構造力学・流体力学）が絡む構造設計には、物理制約（接続性やプリント可能性）を埋め込んだ強化学習パイプラインが極めて有効である",
+  "シングルローター＋4偏向ベーンというハエ型の構成は、部品点数とアクチュエータ数を最小化しつつ、地上・水上での接地型移動へそのまま転用できる優れた拡張性を持つ",
+  "接地移動を活用して飛行頻度を抑えることで、純粋なドローンに比べてエネルギー消費を1桁以上削減し、活動時間を劇的に延ばすことができる"
+ ],
+ "limitations_ja": [
+  "シングルローター構成であるため、ローターが故障した際の冗長性がなく、マルチコプターに比べてフェイルセーフ性の面で劣る可能性がある",
+  "メタネットによる気流偏向制御はローターの推力に依存するため、完全な無風ホバリング時や低回転時における制御トルクの応答性に制約が生じやすい",
+  "薄肉の3Dプリント格子構造を採用しているため、繰り返しの衝撃荷重や過酷な不整地走行における長期的な材料疲労・耐久性についての詳細な検証は今後の課題である"
+ ],
+ "keywords": [
+  "multimodal locomotion",
+  "spatial intelligence",
+  "embodied design",
+  "bio-inspired robotics",
+  "metamaterials",
+  "physics-informed reinforcement learning"
+ ],
+ "id": "2612.48680",
+ "title": "Bridging Wings, Legs, and Fins: A Transformation-Free Drone for Spatial Intelligence",
+ "authors": [
+  "Michael Qian Vergnolle",
+  "Yunyue Wei",
+  "Jinhao Xu",
+  "Wanying Cao",
+  "Meili Vergnolle",
+  "Yanan Sui"
+ ],
+ "date": "2026-12-31",
+ "group": "general",
+ "tags": [
+  "drone",
+  "hardware",
+  "locomotion"
+ ],
+ "categories": [
+  "cs.RO",
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.48680",
+ "pdf_url": "https://arxiv.org/pdf/2612.48680",
+ "summary_ja": "飛行昆虫の構造再利用に着想を得て、追加の可動機構や形態変形を伴わずに飛行・歩行・遊泳の3つの移動様式を実現するロボットMetaDroneを開発した。マルチフィジックス設計フレームワークを用いて共通の構造で異なる流体・接触環境に対応できるように最適化されている。メカニズムの重量増や変形遅延を招くことなく、複雑なマルチモーダル環境を移動できる実機を示した。",
+ "generated": "2026-12-31",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.48680"
+}
