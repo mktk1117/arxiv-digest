@@ -1,6 +1,288 @@
 {
  "entries": [
   {
+   "date": "2026-12-31",
+   "rank": 0,
+   "id": "2612.49114",
+   "group": "focus",
+   "title": "QMimic: Simple and Fast Humanoid Motion Tracking with Model-Free Off-Policy Reinforcement Learning",
+   "title_ja": "QMimic: モデルフリーなオフポリシー強化学習によるヒューマノイドの高速・簡潔な動作追従",
+   "summary_ja": "大規模なヒューマノイド動作追従を、微分可能シミュレータやワールドモデルの勾配を用いずにモデルフリーなオフポリシーRLで実現するQMimicを提案した。HE-FastSACを拡張し簡略化した動作サンプラーを用いることで、Unitree G1の129,514種類の動作追従を1台のRTX 5090 GPU上でわずか10分で学習可能にした。最新のワールドモデル手法に匹敵する追従精度を達成している。",
+   "summary_en": "This paper presents QMimic, a model-free off-policy reinforcement learning approach for humanoid motion tracking that eliminates the need for learned world models or simulator gradients. By scaling up HE-FastSAC with a simplified motion sampler, QMimic trains a simulated Unitree G1 to track 129,514 motions from BONES-SEED in just 10 minutes on a single RTX 5090 GPU, achieving tracking accuracy comparable to recent world-model-based methods.",
+   "authors": [
+    "Thomas Bi",
+    "Carmelo Sferrazza",
+    "Raffaello D'Andrea"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.LG"
+   ],
+   "tags": [
+    "humanoid",
+    "reinforcement-learning",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.49114",
+   "image": "figures/2026-12-31/2612.49114.jpg"
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 1,
+   "id": "2612.47406",
+   "group": "focus",
+   "title": "One Trajectory, Whole-Body Control",
+   "title_ja": "1つの軌道による全身制御",
+   "summary_ja": "ヒューマノイド制御において手首または足首の1つの時系列3次元パスのみを指定し、全身協調動作を実現する方針を提案した。方針は指定されたエンドポイントを空間上で追従し、他の3肢を相対姿勢の手がかりとして利用する。外部のモーションキャプチャを使わず、関節角と慣性信号からベース変位を推定し、歩行様式やベース運動を明示的に指定することなく多様な全身動作を生成できることをシミュレーションで示した。",
+   "summary_en": "This paper demonstrates that specifying a single timed XYZ trajectory for a wrist or ankle is sufficient to coordinate whole-body humanoid motions. The policy tracks the designated endpoint while treating the other three limbs as body-relative posture cues, estimating base displacement from joint and inertial signals without external motion capture. It removes the need for explicit gait, base trajectory, or end-effector orientation specifications.",
+   "authors": [
+    "Zhongxiang Lei",
+    "Jinyan Liu",
+    "Xuesong Li"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "humanoid",
+    "control",
+    "locomotion"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.47406",
+   "image": "figures/2026-12-31/2612.47406.jpg"
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 2,
+   "id": "2612.47421",
+   "group": "focus",
+   "title": "When the Ground Gives Way: Closed-Loop Foothold Planning with Predicted Foot Placement and Contact-Guided Recovery",
+   "title_ja": "足元が崩れたとき：予測着地と接触主導の回復による閉ループ足場計画",
+   "summary_ja": "脚ロボットが足場の崩れやスリップに直面した際に、同じコントローラを維持したまま転倒を防ぎ進行を再開する閉ループ足場プランナを提案した。深度画像による地形幾何と直近の接触・運動履歴を統合し、足の着地点、機体運動、および荷重支持の確度を予測する。候補ステップごとに支持可能性を評価して脚と着地点を選択することで、危険な踏み込みからの即時撤退と継続的な移動を両立させた。",
+   "summary_en": "This work introduces a closed-loop foothold planner that uses the same fixed tracking controller for both locomotion and recovery when terrain collapses or slips under load. Combining depth imagery with recent motion and contact history, it predicts foot placement, body motion, and the likelihood of sustaining loads for candidate steps. This enables legged robots to withdraw compromised legs, restore stability, and advance toward their goal.",
+   "authors": [
+    "Hao Zhang",
+    "Yuping Yan",
+    "Yitian Hong",
+    "Luying Feng",
+    "Tianhong Wang",
+    "Fengqi Dai",
+    "Wei Chen",
+    "Yaochu Jin"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "planning",
+    "control",
+    "safety"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.47421",
+   "image": "figures/2026-12-31/2612.47421.jpg"
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 3,
+   "id": "2612.47947",
+   "group": "focus",
+   "title": "OpenMotion: Open Infrastructure for Building and Benchmarking Legged Controllers",
+   "title_ja": "OpenMotion: 脚ロボットコントローラの構築とベンチマークのためのオープン基盤",
+   "summary_ja": "脚ロボット向け制御器の公平な比較と再利用を可能にするオープン基盤OpenMotionを提案した。解析的フィードバック、モデル予測制御、強化学習、動作模倣など多様なパラダイムに対し、観測と出力の標準仕様を定義している。同一ロボット上で互換性のあるコントローラを交換し、揃えられた初期状態から反復試験を行うことで、成功率やロバスト性の統一的評価を可能にする。",
+   "summary_en": "OpenMotion provides an open framework for building, reusing, and evaluating legged robot controllers under unified conditions. Covering analytical feedback, model-based optimization, reinforcement learning, and motion imitation, it standardizes observation spaces and actuator command interfaces. This allows researchers to exchange compatible controllers on the same platform and benchmark performance across matched initial states.",
+   "authors": [
+    "Philip Niu",
+    "Xiaofeng Han",
+    "Sylvie Pan",
+    "Yang Wang"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "locomotion",
+    "benchmark",
+    "simulation",
+    "control"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.47947",
+   "image": "figures/2026-12-31/2612.47947.jpg"
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 4,
+   "id": "2612.47591",
+   "group": "focus",
+   "title": "Signal-MPC: Entropy-Constrained Sampling MPC via Natural Gradients",
+   "title_ja": "Signal-MPC: 自然勾配を用いたエントロピー制約付きサンプリングMPC",
+   "summary_ja": "MPPIにおける探索分布の崩壊を防ぐため、自然勾配ステップによって提案分布の平均と共分散を同時に更新し、エントロピー目標を追跡するSignal-MPCを提案した。19自由度のH1ヒューマノイドを用いたシミュレーションにおいて、従来のMPPIの平均歩行成功率54%に対し78%を達成し、箱押しタスクでも最低コストを記録した。256ロールアウト時の追加計算時間は2.9msに抑えられている。",
+   "summary_en": "Signal-MPC addresses exploration collapse in model predictive path integral control by updating both the proposal mean and covariance via natural-gradient steps while tracking an entropy target across planning cycles. In simulations on a 19-DoF H1 humanoid, it boosted average walking success from 54% to 78% across multiple rollout budgets and achieved lower cost in box pushing, adding only 2.9 ms of overhead at 256 rollouts.",
+   "authors": [
+    "Jianghan Zhang",
+    "Irving Fang",
+    "Amey Joshi",
+    "Armand Jordana",
+    "Brian Plancher",
+    "Ludovic Righetti",
+    "Chen Feng"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "control",
+    "humanoid",
+    "locomotion",
+    "planning"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.47591",
+   "image": "figures/2026-12-31/2612.47591.jpg"
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 5,
+   "id": "2612.47511",
+   "group": "general",
+   "title": "When Two Wrongs Almost Make a Right: Systematic Errors in the KITTI Odometry Benchmark",
+   "title_ja": "2つの誤りが正しさに近づくとき：KITTIオドメトリベンチマークにおける系統的誤差",
+   "summary_ja": "15年間にわたり標準ベンチマークとして使われてきたKITTIオドメトリデータセットに、上位手法の性能差を上回る系統的誤差が存在することを明らかにし、その修正値を提示した。LiDAR方位角の約0.035度オフセット、GPS/INSとLiDAR間の約0.3度ヨー角誤差、楕円体投影を球面近似したことによる真値距離歪みを特定し、ベンチマーク精度の再評価を促している。",
+   "summary_en": "This work reveals that the long-standing KITTI odometry benchmark contains systematic errors larger than the fractional margin separating top methods, providing exact corrections. It identifies a ~0.035-degree LiDAR azimuth offset present across KITTI and KITTI-360, a ~0.3-degree yaw error between GPS/INS and LiDAR, and distance distortions in ground truth from spherical projection approximations.",
+   "authors": [
+    "Jos\\'e Luis Blanco-Claraco"
+   ],
+   "categories": [
+    "cs.RO"
+   ],
+   "tags": [
+    "benchmark",
+    "dataset",
+    "perception"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.47511",
+   "image": null
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 6,
+   "id": "2612.47772",
+   "group": "general",
+   "title": "Computational Design of Visuotactile Lattices",
+   "title_ja": "視覚触覚ラティスの計算論的設計",
+   "summary_ja": "埋め込み電子回路や磁石を用いず、一体成形3Dプリントのみで高精度な力推定を実現する視覚触覚ラティス構造の設計システムを提案した。微小な支柱のひずみを変形可能な格子パターンによってカメラ可視の動きに変換する幾何構造を最適化している。これにより、特殊な光学系や高価な製造工程を不要としながら、接触リッチなロボット作業に必要な3軸力センシングを低コストに実現した。",
+   "summary_en": "This paper presents a computational design system for one-piece 3D-printed visuotactile lattices that deliver accurate 3-axis force sensing without embedded electronics, magnets, or specialized fabrication. The lattice geometry converts subtle strut strains into visible movements of a patterned surface tracked by a camera, drastically lowering the manufacturing barrier for tactile sensing in contact-rich tasks.",
+   "authors": [
+    "Zhiyong He",
+    "Chun Yuan",
+    "Zixuan Lu",
+    "Yanjia Huang",
+    "Dewen Guo",
+    "Chenfanfu Jiang",
+    "Yin Yang"
+   ],
+   "categories": [
+    "cs.GR",
+    "cs.CE",
+    "cs.RO"
+   ],
+   "tags": [
+    "hardware",
+    "perception",
+    "grasping"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.47772",
+   "image": "figures/2026-12-31/2612.47772.jpg"
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 7,
+   "id": "2612.48815",
+   "group": "general",
+   "title": "Dual-Sim: Interlocked Physical-Generative World Simulator for Robotic Manipulation",
+   "title_ja": "Dual-Sim: ロボット操作のための物理・生成連動型ワールドシミュレータ",
+   "summary_ja": "動画生成型ワールドモデルの長期ドリフトや固有受容感覚の欠如を解決するため、物理シミュレータと生成モデルを緊密に連動させたDual-Simを提案した。物理シミュレータがロボットの正確な運動学と状態を担保しつつ、生成モデルが写実的な視覚環境を提供する。これにより、未知のエレメントや新しいロボット形態に対しても再学習コストを大幅に抑えながら高精度な操作方針の学習を可能にした。",
+   "summary_en": "Dual-Sim combines a physics simulator with an action-conditioned video world model for robotic manipulation. By allowing the physics simulator to explicitly resolve robot kinematics and proprioceptive states while the generative model handles photorealistic visual outcomes, it mitigates long-horizon action drift and generalizes to new embodiments without requiring separate per-robot video model training.",
+   "authors": [
+    "Chen Gao",
+    "Ke Jin",
+    "Yuhang Zheng",
+    "Xiangrun Meng",
+    "Tianye Zhou",
+    "Zekai Huang",
+    "Jiayi Luo",
+    "Jingxiang Guo",
+    "Weize Li",
+    "Yujie Zang",
+    "Wei Huang",
+    "Xiaobin Hu",
+    "Yue Liao",
+    "Shuicheng Yan"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.CV"
+   ],
+   "tags": [
+    "simulation",
+    "world-model",
+    "manipulation"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.48815",
+   "image": "figures/2026-12-31/2612.48815.jpg"
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 8,
+   "id": "2612.48680",
+   "group": "general",
+   "title": "Bridging Wings, Legs, and Fins: A Transformation-Free Drone for Spatial Intelligence",
+   "title_ja": "翼・脚・ヒレの架橋：形態変形を伴わない空間知能向けドローン",
+   "summary_ja": "飛行昆虫の構造再利用に着想を得て、追加の可動機構や形態変形を伴わずに飛行・歩行・遊泳の3つの移動様式を実現するロボットMetaDroneを開発した。マルチフィジックス設計フレームワークを用いて共通の構造で異なる流体・接触環境に対応できるように最適化されている。メカニズムの重量増や変形遅延を招くことなく、複雑なマルチモーダル環境を移動できる実機を示した。",
+   "summary_en": "Inspired by insects that repurpose limbs across modes, MetaDrone achieves aerial flight, terrestrial walking, and aquatic swimming without morphological reconfiguration or added mechanisms. Developed through a learning-based multiphysics design framework, it unifies the functions of wings, legs, and fins into a single lightweight structure, eliminating reconfiguration latency and hardware complexity in multimodal transit.",
+   "authors": [
+    "Michael Qian Vergnolle",
+    "Yunyue Wei",
+    "Jinhao Xu",
+    "Wanying Cao",
+    "Meili Vergnolle",
+    "Yanan Sui"
+   ],
+   "categories": [
+    "cs.RO",
+    "cs.AI"
+   ],
+   "tags": [
+    "drone",
+    "hardware",
+    "locomotion"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.48680",
+   "image": "figures/2026-12-31/2612.48680.jpg"
+  },
+  {
+   "date": "2026-12-31",
+   "rank": 9,
+   "id": "2612.48625",
+   "group": "general",
+   "title": "Beyond Raw Simulation FPS: Durable Multi-Solver Physics-State Production on Multi-GPU Nodes",
+   "title_ja": "生のシミュレーションFPSを超えて：マルチGPUノードにおける高耐久マルチソルバ物理状態生成",
+   "summary_ja": "ロボット方針学習用GPUシミュレータにおいて、生のレンダリング速度ではなく検証済み軌道をディスクに永続化する実スループットを計測・最適化する基盤HetOptを提案した。剛体・柔体・布のシミュレーションにおいてストレージI/Oや状態初期化の多様化が可逆圧縮率を著しく低下させるボトルネックを分析し、ソルバ別のデータ規約と並列検証を組み合わせることで生成効率を最大化した。",
+   "summary_en": "This work analyzes the true throughput of GPU simulators by measuring validated trajectory seconds committed to disk per GPU-hour across rigid, soft-body, and cloth dynamics. Uncovering critical bottlenecks in storage limits, solver switching overhead, and compression collapse under randomized poses, the authors introduce HetOpt, a multi-solver framework optimizing distributed training data generation pipelines.",
+   "authors": [
+    "Sida He"
+   ],
+   "categories": [
+    "cs.DC",
+    "cs.RO"
+   ],
+   "tags": [
+    "simulation",
+    "benchmark"
+   ],
+   "abs_url": "https://arxiv.org/abs/2612.48625",
+   "image": "figures/2026-12-31/2612.48625.jpg"
+  },
+  {
    "date": "2026-12-30",
    "rank": 0,
    "id": "2612.45543",
