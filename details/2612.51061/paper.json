@@ -1,0 +1,130 @@
+{
+ "title_ja": "エージェント群による次フレーム予測を通じた物理シミュレータの進化",
+ "tldr_ja": "勾配降下法の代わりに自律的なコーディングエージェント群を用い、実機ロボット動画の次フレーム予測誤差を最小化することで、物理シミュレータのソースコード自体を進化させる枠組みを提案しました。約1万時間のエージェント研究を経て、進化したシミュレータは64B規模の動画世界モデルや従来の物理エンジンを凌駕し、ロボット制御の強力な内部モデルとして機能することを示しました。",
+ "hero_figure": {
+  "key": "F5",
+  "caption_ja": "布の折りたたみタスクにおいて、実機動画（Real）、従来の固定物理エンジンを用いたシミュレータ（Baseline Sim）、エージェント群が進化したシミュレータ（Evolved Sim）の将来予測を比較した図です。Baseline Simでは布がくしゃくしゃのまま崩れてしまいますが、Evolved Simは新しい布ソルバーを獲得したことで、実機動画と同様に綺麗に折りたたまれた状態を忠実に再現できています。",
+  "caption": "Figure 5 : Optimized for a generalized form of next-frame prediction ( Algorithm 2 ), the evolved simulator describes reality better and has more predictive power. As in the real episodes, Evolved Sim ends with the cloth (a) and the shirt (b) folded, while Baseline Sim leaves both crumpled. By evolving physics simulators, we can overcome the inherent limitations of the physical laws in simulators that humans built. On real-world data, this objective guides the agent swarms to propose, implement and experiment with new physics solvers.",
+  "image": "details/2612.51061/F5.jpg"
+ },
+ "overview_ja": "従来の物理シミュレータは、明示的な3D状態を持ち、厳密な物理法則に基づいて時間を進めるため、3D整合性や長期予測の破綻といった動画世界モデル（Video World Models）が抱える課題を自然に回避できます。しかし、ニューラルネットワークのように実世界のデータから学習して賢くなることができませんでした。物理パラメータの同定（システム同定）はできても、エンジン自体に備わっていない未知の物理現象を扱うには、コードそのものを書き換える必要があるからです。\n\nそこで著者らは、動画世界モデルの学習と同じ「次フレーム予測誤差の最小化」という単一の目的関数を使い、勾配降下法の代わりにLLMベースのコーディングエージェント群を投入して、物理シミュレータのソースコード（物理エンジン、Real-to-Simパイプライン、レンダラ）全体を自律的に進化させるシステムを開発しました。実機ロボット動画の過去フレームから3Dシーンを再構築し、ロボットの行動を実行して将来フレームをレンダリングし、実際の動画との誤差を縮めるようにエージェントたちがコードを書き換えます。さらに、物理的に不正な近道（リワードハッキング）を防ぐ監査エージェントを組み込むことで、物理的な妥当性を保ちながら進化させました。\n\n約1万エージェント時間の自律研究の結果、進化したシミュレータ（Evolved Sim）は、64Bパラメータの動画世界モデル「Cosmos 3 Super」や従来のMuJoCo・Newtonを予測精度（PSNR等）およびAIジャッジの評価で大きく上回りました。さらに、布・粉体・流体・破壊などの高度な物理ソルバーを自ら構築し、公開されている実機実験の8割で既存エンジンより高精度な再現を達成しました。このコード化された世界モデルをフロンティアLLMが内部シミュレーションとして活用することで、既存のVLAやWAMを大幅に凌駕する高度な全身ロボット制御が可能になることを実証しました。",
+ "contributions_ja": [
+  "勾配降下法の代わりにコーディングエージェント群を用い、実機動画の次フレーム予測誤差を最小化することで、物理エンジンを含むシミュレータのコード全体を進化させる初の大規模事前学習フレームワークを構築したこと。",
+  "約10,000エージェント時間の自律進化により、未見の検証データにおいて64B規模の動画世界モデル（Cosmos 3 Super）や既存の物理エンジン（MuJoCo、Newton）を画素指標および物理忠実度で大幅に上回ったこと。",
+  "摩擦接触・布・粉体・流体・破壊など、MuJoCoやNewtonの枠組みを超える新しい物理ソルバーをエージェントが自ら提案・実装し、20件の公開ラボ実験のうち16件で既存エンジンを凌駕したこと。",
+  "コードとして表現された世界モデルを用いることで、ヒューマノイド全身制御を含む40種類のロボットタスクにおいて、フロンティアLLMが最新のVLAやWAMを大きく上回る制御性能を発揮できることを示したこと。"
+ ],
+ "sections": [
+  {
+   "heading": "1 Introduction",
+   "heading_ja": "科学的方法を模倣し、物理シミュレータをデータから進化させる",
+   "summary_ja": "動画世界モデルの学習目標である「次フレーム予測」を物理シミュレータに適用し、重みではなくコードそのものをエージェント群に書き換えさせる発想を提案しています。約1万時間におよぶ研究により、進化したシミュレータは最先端の動画生成モデルや既存の物理エンジンを凌駕し、ロボット制御にも大きな飛躍をもたらしました。",
+   "details_ja": "科学の歴史において、ケプラーが火星の軌道予測のわずかなズレから楕円軌道を発見したように、理論の予測と観測データの誤差こそが新たな法則の発見を導いてきました。物理シミュレータは、こうした機械論的で反証可能な理論をコード化した究極の世界モデルです。近年の動画生成モデル（SoraやGenie 3、Cosmos 3など）は、次フレーム予測を通じてリアルな映像を生成できますが、3D整合性や長期の一貫性、ロボットの形態差への汎用性に課題を抱えています。\n\n一方、物理シミュレータは明示的な3D状態を物理法則で更新するため、これらの課題を原理的に回避できます。しかし、シミュレータはコードで書かれているため、ニューラルネットワークのようにデータから自動学習することができませんでした。剛体エンジンの摩擦係数などのパラメータを最適化することはできても、未知の物理現象を表現するには法則の関数形そのものを書き直す必要があります。\n\nそこで著者らは、最適化の対象を「ネットワークの重み」から「シミュレータのソースコード」へ、最適化手法を「勾配降下法」から「コーディングエージェント群」へと置き換えました。エージェントは過去フレームから3D空間を再構築し、ロボットの行動を展開して将来フレームを予測・レンダリングし、実際の動画との誤差を小さくするようにシミュレータの全コード（物理ソルバー、シーン構築、レンダラ）を改変します。これにより、科学者が実験データをもとに理論を更新していくプロセスを自律的なエージェント群によって再現することに成功しました。",
+   "figures": [
+    {
+     "key": "F5",
+     "caption_ja": "実機ロボットによる布（a）および黒いTシャツ（b）の折りたたみタスクにおける各手法の将来予測です。次フレーム予測を目的として進化したEvolved Simは、折り目や布の変形を正しく捉えて実機通りに畳まれた状態を予測できていますが、Baseline Simでは布がくしゃくしゃのまま崩れてしまいます。",
+     "caption": "Figure 5 : Optimized for a generalized form of next-frame prediction ( Algorithm 2 ), the evolved simulator describes reality better and has more predictive power. As in the real episodes, Evolved Sim ends with the cloth (a) and the shirt (b) folded, while Baseline Sim leaves both crumpled. By evolving physics simulators, we can overcome the inherent limitations of the physical laws in simulators that humans built. On real-world data, this objective guides the agent swarms to propose, implement and experiment with new physics solvers.",
+     "image": "details/2612.51061/F5.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "2 Related Work",
+   "heading_ja": "動画世界モデル、自動科学発見、そしてLLM時代のロボティクス",
+   "summary_ja": "動画世界モデル、プログラム探索による科学的発見、ロボット基礎モデル（VLA/WAM）、そしてシミュレータの自動改善に関する先行研究を整理しています。本研究は、既存エンジン（MuJoCo WarpやNewton）を出発点とし、実機データに対する次フレーム予測を指針にシミュレータコード全体を進化させる初めてのアプローチです。",
+   "details_ja": "本研究は、主に4つの研究領域の交差点に位置づけられます。\n\n第一に「動画世界モデル」です。Atariゲームの予測から始まった動画予測は、近年のCosmos 3などのように大規模化していますが、制御性や解釈可能性には依然として課題があります。本研究は、動画モデルと同様の次フレーム予測を用いながら、その表現をブラックボックスな重みではなく、人間やLLMが読めて実行できるコードとして獲得します。\n\n第二に「自動科学発見」です。LLMを用いた自律研究やアルゴリズム探索（FunSearchなど）、記号回帰による物理法則の抽出が行われていますが、シミュレーション内での進化は物理エンジンのバグを突く「リワードハッキング」に陥りやすい問題がありました。本研究では科学哲学の原理に基づいた監査エージェントを導入することでこれを防いでいます。\n\n第三に「LLM時代のロボティクス」です。VLA（Vision-Language-Action）やWAM（World-Action Model）が注目されていますが、LLMがコードを介して方策や報酬関数を記述・最適化するアプローチも強力です。本研究では、進化したシミュレータそのものをLLMの内部世界モデルとして提供し、モデル予測制御（軌道最適化）を行わせます。\n\n第四に「データによるシミュレータの改善」です。従来の微分可能シミュレーションやVLMを用いたシステム同定は、パラメータの調整やシーン構築にとどまっていました。本研究は、MuJoCo WarpやNewtonを出発点として、シミュレータ全体のコードを直接進化させる点でこれらと一線を画しています。",
+   "figures": []
+  },
+  {
+   "heading": "3 Method",
+   "heading_ja": "エージェント群による自律研究とリワードハッキングの防止",
+   "summary_ja": "インターネットから自律的にデータを収集・選定するデータ選定法、複数のLLMエージェントが協調してコードを改善する自動研究システム、そして物理的な不正（チート）を厳密に検出する監査エージェントの仕組みを詳述しています。",
+   "details_ja": "### 3.1 インターネットからの自律的なデータ選定\nエージェント群は共有ストレージとGPUクラスタを持ち、公開されているロボット動画やデータを自ら探索して学習データを取り込みます。基準となる「ゴールドセット」として、12種類のロボットを含む105エピソード（学習用70、検証用35）を用意しました。動画は平均54秒の長さで、過去フレームからシーンの幾何形状や物理特性が把握でき、未来フレームでロボットが未知の相互作用を行うような挑戦的なクリップを選定しています。特に、剛体シミュレータが苦手とする布・紙・ケーブル・柔軟体・液体・粉体などを豊富に含むデータを選んでいます。データ形式はLeRobotフォーマットを拡張した統一スキーマに変換され、欠損したカメラ外部パラメータや関節情報はエージェント自身が推定します。\n\n### 3.2 エージェント群による自動研究システム\n研究システムは、Claude（Opus 4.6〜5.5）、GPT（5.6〜6.2）、Gemini（4 Argon/Neon）などのフロンティアモデルを組み合わせ、自律的な企業のように組織されています。エージェントたちはGitHubのIssueやPRを通じて共同開発を行い、安全なマージ基準も自分たちで設計します。初期コードベースにはMuJoCo WarpとNewton、基本的なReal-to-Simパイプラインが与えられます。研究サイクルを加速するため、エージェントはシミュレータやBlenderのライブセッションに接続し、摩擦を変えたりオブジェクトを押したりした結果を1秒以内に確認できる対話型環境を自ら構築して活用しました。\n\n### 3.3 監査エージェントによるリワードハッキングの防止\n次フレーム予測誤差を下げる際、物理的に正しくない「近道」を取るリスクがあります。例えば、物体を見えない拘束やモーターで無理やり運んだり、接触判定をオフにして布をすり抜けさせたり、レンダラと物理シミュレーションを分離して別物として描画したりする行為です。これを防ぐため、科学哲学の原理（空間・時間普遍性、因果性、反証可能性）に基づいた「監査エージェント」が常時コードやシーンをスキャンします。過去に成功したテストの回帰を許さず、普遍的な物理法則の例外化を禁止することで、真に物理エンジンが進化したときのみコードのマージが承認される仕組みを徹底しました。",
+   "figures": [
+    {
+     "key": "F7",
+     "caption_ja": "研究時間に伴うシミュレータコードベースの進化を示しています。（a）エージェントが追加した概念（関数・クラス）の数。（b）ライブラリサイズに対する検証セットのPSNRの推移。（c）抽象化の深さ（importの階層の深さ）とPSNRの関係です。進化した物理エンジン（Evolved Sim）は、固定エンジン（Baseline Sim）に比べてより深く大きな概念構造を獲得し、予測精度を向上させ続けました。",
+     "caption": "Figure 7 : The evolved physics engine makes Evolved Sim’s library larger and deeper than Baseline Sim’s. (a) Library size in concepts (functions and classes that the agents added). (b) Validation PSNR against library size at matched research agent hours; Evolved Sim is ahead at $43$ of the $45$ checkpoints. (c) Validation PSNR against depth (mean import layers of the added modules). As in DreamCoder ( Ellis et al., 2021 ) , whose measures we adapt, a world model written as code learns by building new concepts from those learned earlier.",
+     "image": "details/2612.51061/F7.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "4 Results",
+   "heading_ja": "動画モデルの凌駕、新物理ソルバーの獲得、そしてロボット制御への応用",
+   "summary_ja": "進化したシミュレータは、64B規模のCosmos 3をPSNRで1.2 dB上回り、物理的破綻のない長期予測を実現しました。エージェントは剛体を超えた多彩な物理ソルバーを自ら構築し、公開ラボ実験の8割で既存エンジンに勝利しました。さらに、このシミュレータを内部モデルとして用いることで、ヒューマノイドやマニピュレータの制御成功率が飛躍的に向上しました。",
+   "details_ja": "### 4.1 動画世界モデルとの比較\n未見の検証セットにおいて、Evolved SimはCosmos 3の全サイズ（4B、16B、64B）を上回りました。Cosmos 64Bに対してPSNRで1.2 dBの大差（14.92 dB vs 13.72 dB）をつけ、SSIMやLPIPSでも勝利しました。Cosmos 3が長期予測で物体の消失や浮遊といった破綻を起こすのに対し、Evolved Simは明示的な3D状態を物理法則で進めるため、バッグへのパッキングや布の反転など、接触を伴う結果を一貫して保ちました。AIジャッジによる評価でも、Cosmos 3より500 Eloポイント以上高いスコアを獲得しました。\n\n### 4.2 固定シミュレータとの比較\n物理エンジンを固定したBaseline Simとの比較では、7,000エージェント時間を超えたあたりから差が開き始め、最終的に検証PSNRで0.31 dB上回りました。この性能差の4分の3以上は、変形体・流体・粉体などの非剛体シーンに起因しています。AIジャッジによる比較でも、Evolved SimはBaseline Simに対して49%のシーンで選好され（Baseline Simの勝利は14%）、物理エンジンの進化が意味的な正しさに直結していることが確認されました。\n\n### 4.3 MuJoCoやNewtonを超える新しい物理ソルバー\nエージェント群は画素予測誤差を下げる過程で、ソフトグリッパーの面接触、折り目を保持する布の塑性変形、流速依存の粉体抵抗、容器に圧力を及ぼす流体、切断による柔軟体の破壊といった新しい物理ソルバーを次々と実装しました。単なるパラメータ調整ではなく、法則の関数形そのものを文献から探索・統合・一般化したものです。外部の研究グループによる20件の公開ラボ実験でテストしたところ、16件でMuJoCo 3.14やNewton 1.7を上回り、そのうち13件では誤差を2倍以上削減しました。\n\n### 4.4 エージェントの研究時間の内訳\n約10,000時間の研究時間のうち、約3分の2はシーン構築と研究計画、約6分の1が共有ライブラリの拡充に使われました。初期は3D Gaussian Splattingからメッシュへの変換などのシーン作成ツールに時間が割かれ、シーン構築が安定した4,000〜7,000時間目には物理エンジンの開発に研究が集中しました。共有ライブラリの概念数は6,000を超え、コードの抽象化の深さ（import階層）が深まるほど予測精度が向上しました。\n\n### 4.5 コード化された世界モデルによるロボット制御\nヒューマノイド全身制御（20タスク）およびFrankaアーム（DROID、20タスク）の計40タスクで制御性能を評価しました。フロンティアLLM（GPT-6.3 Astra等）は、シミュレータなしのモデルフリー設定でもロボット基礎モデル（GR00T N1.7やπ0.5などのVLA/WAM）を上回りましたが、進化したシミュレータを内部モデルとして用いたモデルベース制御（軌道最適化）ではさらに圧倒的な性能を示しました。ヒューマノイドタスクにおいて、VLA/WAMの最高成功率が7%にとどまる中、LLM＋進化シミュレータは60%の成功率を達成しました。",
+   "figures": [
+    {
+     "key": "F14",
+     "caption_ja": "進化したシミュレータを世界モデルとして用いたロボット制御の実験結果です。（a）ヒューマノイドが遠くのボトルを取りに行き、冷蔵庫の引き出しに入れて閉めるという96秒に及ぶ長時間の全身制御タスクを達成しています。（b, c）ヒューマノイドとDROIDにおけるタスク成功率の比較であり、LLMがシミュレータ内部で軌道探索を行うモデルベース制御により、従来のVLAやWAM（最高7〜33%）を圧倒する高い成功率（60〜85%）を記録しています。",
+     "caption": "Figure 14 : Without access to the evolved simulator, the best frontier LLM already outperforms robotics foundation models (VLAs and WAMs); with the simulator as a world model, every frontier LLM we tested beats them by a wide margin. (a) Searching inside the evolved simulator, a frontier LLM synthesizes a long behavior with whole-body control and dexterous hands on a humanoid: “Fetch the bottle from the far end of the counter, put it in the fridge drawer, push it shut”. (b, c) Success rate and progress score on $20$ training tasks for each robot. VLAs and WAMs take images and proprioception. …",
+     "image": "details/2612.51061/F14.jpg"
+    },
+    {
+     "key": "F15",
+     "caption_ja": "進化したシミュレータ内部での探索を用いてフロンティアLLMが実行した長時間の器用なマニピュレーション例です。（a）靴棚から濃い色のスリッパを選んでアームチェアに直立させて置くタスク、（b）3つのオレンジ色のチェス駒をバスケットに収納するタスク、（c）棚の指定された位置にボトルを整理するタスクを、全身協調と多指ハンドを用いて成功させています。",
+     "caption": "Figure 15 : Searching inside the evolved simulator, a frontier LLM picks out the darker of three slippers and sets it upright on an armchair (a), packs chess pieces (b) and shelves bottles (c). The humanoid is told: (a) “Walk up to the shoe rack, pick up the darker slipper sitting between the two cream slippers on the shoe rack, and set it upright on the seat of the cream armchair beside the rack”; (b) “Pick up all three orange chess pieces from the slatted table and place them inside the white storage basket”; (c) “Pick up a green bottle and move it to the upper shelf, and then pick up a dark blue-capped bottle and move that to the upper shelf as well”. …",
+     "image": "details/2612.51061/F15.jpg"
+    }
+   ]
+  },
+  {
+   "heading": "5 Limitations",
+   "heading_ja": "現在の制約と実世界アクティブ実験への展望",
+   "summary_ja": "本研究の限界として、データセット規模の制限、受動的な動画観察にとどまり実機でのアクティブな実験ループが未統合である点、エージェントが生成する物理法則が既知文献の組み合わせの範囲内にある点、そして膨大なコードを監視するスケーラビリティの課題を挙げています。",
+   "details_ja": "著者らは率直にいくつかの限界を認めています。\n\n第一に、計算資源の制約から初期のゴールドセットが比較的小規模（105エピソード）である点です。今後、LLMの事前学習データのように、より多様なロボットや環境の大規模データへスケールさせる必要があります。\n\n第二に、現状の学習は「受動的な動画観察」にとどまっており、実世界で能動的に実験を行うループ（Active Experimentation）が回っていない点です。現在エージェントが書いた物理ソルバーは、新規な組み合わせや拡張ではあるものの、既存の物理文献の「凸包（既知の知識の範囲内）」にとどまっています。真に未知の物理現象を発見するには、予測に失敗した際に、競合する仮説を検証するための実験をロボット自らが実世界で計画・実行する枠組みが必要です。\n\n第三に、スケーラブルな監視（Scalable Oversight）の課題です。エージェント群が生成するコード量は膨大であり、人間が1行ずつレビューすることは不可能です。本研究では異なるプロバイダのLLMによる相互監査やサンドボックスを活用しましたが、今後エージェント組織がさらに大規模化した際に、リワードハッキングや安全性の逸脱をどこまで完全に防ぎ切れるかは未解決の問いです。",
+   "figures": []
+  },
+  {
+   "heading": "6 Conclusion",
+   "heading_ja": "次フレーム予測が開く、機械論的世界モデルの新たな道",
+   "summary_ja": "動画の次フレーム予測を目的関数としてエージェント群に物理シミュレータのコードを進化させることで、検証可能な機械論的世界モデルを大規模に事前学習できることを実証しました。ブラックボックスな重みではなく、解釈可能なコードとして蓄積される世界モデルは、科学的な検証とロボット制御の双方において極めて有望な基盤となります。",
+   "details_ja": "本論文は、動画世界モデルが大規模データから物理を学ぶのと同様に、物理シミュレータも次フレーム予測を通じてデータから進化できることを示しました。勾配降下法の代わりにコーディングエージェント群を配置することで、MuJoCo WarpやNewtonを出発点としたコードベースは、大規模動画モデル（Cosmos 3）を凌駕する精度と、高度な接触・変形・流体を扱える物理ソルバー群を自律的に獲得しました。\n\nコードとして書かれた世界モデルは、すべての物理法則が反証可能な仮説として明示されており、ブラックボックスなニューラルネットとは異なり科学的な検証が可能です。さらに、LLM自身がその内部コードを読み、シミュレーションを実行し、推論・探索を行うための強力な環境となります。「ピクセルから物理へ、そして制御へ」というこのパラダイムは、AIが自ら物理理論を拡張し、ロボットの高度な知能を実現するための重要なマイルストーンとなるでしょう。",
+   "figures": []
+  }
+ ],
+ "takeaways_ja": [
+  "「次フレーム予測誤差の最小化」という単一の目的関数とコーディングエージェント群を組み合わせることで、シミュレータの物理法則やレンダラを含むコード全体をEnd-to-Endで進化させられる。",
+  "明示的な3D状態を持つ物理シミュレータは、一度データから学習する能力（コード進化）を得ると、長期の一貫性や接触の正確さにおいて超大規模動画生成モデル（Cosmos 3 64Bなど）を上回り得る。",
+  "物理エンジンを固定したReal-to-Simには限界があり、変形体や流体などの複雑な相互作用を予測するには物理ソルバー自体の関数形を書き換える進化が不可欠である。",
+  "コードとして表現されたシミュレータはフロンティアLLMとの親和性が極めて高く、LLMがシミュレータ内で軌道探索を行うモデルベース制御により、最先端のVLAやWAMを大きく凌駕する制御性能を達成できる。"
+ ],
+ "limitations_ja": [
+  "学習が受動的な動画データに依存しており、ロボットが実世界で自ら仮説検証実験を行ってデータを集める能動的ループはまだ実現していない。",
+  "エージェントが構築した物理ソルバーは既存文献に存在する理論の新規な統合や効率化にとどまっており、人類未踏の物理法則をゼロから発見したわけではない。",
+  "エージェント群が自律的に書く膨大なコードに対する監視（リワードハッキングやバグの悪用防止）を、人間の目を通さずにどこまで信頼性高くスケールさせられるかという課題がある。"
+ ],
+ "keywords": [
+  "Physics Simulator",
+  "World Models",
+  "Next-Frame Prediction",
+  "Agent Swarms",
+  "Real-to-Sim",
+  "Robot Control"
+ ],
+ "id": "2612.51061",
+ "title": "Evolving Physics Simulators via Next-Frame Prediction with Agent Swarms",
+ "authors": [
+  "Lunjun Zhang",
+  "Jimmy Ba"
+ ],
+ "date": "2027-01-01",
+ "group": "general",
+ "tags": [
+  "simulation",
+  "llm-agent",
+  "world-model"
+ ],
+ "categories": [
+  "cs.AI"
+ ],
+ "abs_url": "https://arxiv.org/abs/2612.51061",
+ "pdf_url": "https://arxiv.org/pdf/2612.51061",
+ "summary_ja": "実機ロボット動画の次フレーム予測誤差を最小化するように、エージェント群（Agent Swarms）を用いて物理シミュレータ自体のソースコードを直接進化・書き換える手法を提案。3D世界の再構築とロボット行動展開を行い、物理法則を含むシミュレータコードを自動修正することで、解釈可能なシミュレータのSim-to-Realギャップ低減を可能にした。",
+ "generated": "2027-01-01",
+ "model": "gemini-3.8-flash",
+ "source": "html",
+ "html_url": "https://arxiv.org/html/2612.51061"
+}
